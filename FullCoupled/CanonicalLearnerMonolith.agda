@@ -726,7 +726,8 @@ philoxMixAff key ctr stepIdx =
   let s0 = (ctr * 3528527187 + key * 2654435761 + stepIdx * 2246822519)
   in split2 s0 (\ sa sb ->
        let lo = sa - hsShiftL (hsShiftR sb 26) 26
-       in hsMaxInt 1048576 (hsSelectInt (lo < 66060288) lo 66060288))
+       in split2 lo (\ loCmp loValue ->
+            hsMaxInt 1048576 (hsSelectInt (loCmp < 66060288) loValue 66060288)))
 
 coupledL2PairAff : Int -> Int -> Int -> Int -> (Int × Int)
 coupledL2PairAff sh eps x0 x1 =
@@ -1381,6 +1382,18 @@ module ReflectionAudit where
   isRawDup : Name -> Bool
   isRawDup nm = primQNameEquality nm (quote dupInt)
 
+  appendNames : List Name -> List Name -> List Name
+  appendNames [] ys = ys
+  appendNames (x ∷ xs) ys = x ∷ appendNames xs ys
+
+  nameMember : Name -> List Name -> Bool
+  nameMember _ [] = False
+  nameMember x (y ∷ ys) = primQNameEquality x y || nameMember x ys
+
+  appendNats : List Nat -> List Nat -> List Nat
+  appendNats [] ys = ys
+  appendNats (x ∷ xs) ys = x ∷ appendNats xs ys
+
   trustedAxiom : Name -> Bool
   trustedAxiom nm =
     primQNameEquality nm (quote hsShiftR) ||
@@ -1406,12 +1419,8 @@ module ReflectionAudit where
     primQNameEquality nm (quote Int) ||
     primQNameEquality nm (quote Bool) ||
     primQNameEquality nm (quote Nat) ||
-    primQNameEquality nm (quote IsTrue) ||
-    primQNameEquality nm (quote IsFalse) ||
-    primQNameEquality nm (quote ReflUnit) ||
     primQNameEquality nm (quote List) ||
     primQNameEquality nm (quote _×_) ||
-    primQNameEquality nm (quote AffPair) ||
     primQNameEquality nm (quote Agda.Primitive.Level)
 
   isAllowedDataCon : Name -> Bool
@@ -1467,6 +1476,10 @@ module ReflectionAudit where
   isAllowedRuntimeData : Name -> Bool
   isAllowedRuntimeData nm =
     trustedType nm ||
+    primQNameEquality nm (quote IsTrue) ||
+    primQNameEquality nm (quote IsFalse) ||
+    primQNameEquality nm (quote ReflUnit) ||
+    primQNameEquality nm (quote AffPair) ||
     primQNameEquality nm (quote Hyper) ||
     primQNameEquality nm (quote ParamState) ||
     primQNameEquality nm (quote DuelingRes) ||
@@ -1506,117 +1519,31 @@ module ReflectionAudit where
     primQNameEquality nm (quote dcNat) ||
     primQNameEquality nm (quote inductiveInvariantDC)
 
-  isChadAdmissible : Name -> Bool
-  isChadAdmissible nm =
-    trustedAxiom nm ||
-    trustedPrimitive nm ||
-    trustedType nm ||
-    trustedInstance nm ||
-    trustedUniverse nm ||
-    isAllowedRuntimeData nm ||
-    isAllowedDataCon nm ||
-    primQNameEquality nm (quote withPair) ||
-    primQNameEquality nm (quote withAffPair) ||
-    primQNameEquality nm (quote withParam) ||
-    primQNameEquality nm (quote withHyper) ||
-    primQNameEquality nm (quote withDuelingRes) ||
-    primQNameEquality nm (quote withCellAct) ||
-    primQNameEquality nm (quote split2) ||
-    primQNameEquality nm (quote split3) ||
-    primQNameEquality nm (quote split4) ||
-    primQNameEquality nm (quote split5) ||
-    primQNameEquality nm (quote split6) ||
-    primQNameEquality nm (quote split7) ||
-    primQNameEquality nm (quote split8) ||
-    primQNameEquality nm (quote eqIntAff) ||
-    primQNameEquality nm (quote absAff) ||
-    primQNameEquality nm (quote monusAff) ||
-    primQNameEquality nm (quote reluAff) ||
-    primQNameEquality nm (quote qmulAff) ||
-    primQNameEquality nm (quote bdivAff) ||
-    primQNameEquality nm (quote whbfPairAff) ||
-    primQNameEquality nm (quote qm4Aff) ||
-    primQNameEquality nm (quote qm4GeLUAff) ||
-    primQNameEquality nm (quote qm4GeLUDerivSame) ||
-    primQNameEquality nm (quote bitLenStepAff) ||
-    primQNameEquality nm (quote bitLenPos62Aff) ||
-    primQNameEquality nm (quote nrStep30Aff) ||
-    primQNameEquality nm (quote divClzNrAff) ||
-    primQNameEquality nm (quote invSqrtStep30Aff) ||
-    primQNameEquality nm (quote invSqrtClzNrAff) ||
-    primQNameEquality nm (quote qm4Same) ||
-    primQNameEquality nm (quote qtanhSame) ||
-    primQNameEquality nm (quote qm4GeLUSame) ||
-    primQNameEquality nm (quote qcosPiAff) ||
-    primQNameEquality nm (quote philoxMixAff) ||
-    primQNameEquality nm (quote coupledL2PairAff) ||
-    primQNameEquality nm (quote qlogUnitAff) ||
-    primQNameEquality nm (quote listMaxAff) ||
-    primQNameEquality nm (quote quantmoid4UnnormPairsAff) ||
-    primQNameEquality nm (quote quantmoid4SoftStepAff) ||
-    primQNameEquality nm (quote quantmoid4SoftEvalAff) ||
-    primQNameEquality nm (quote duelingAdvSumAff) ||
-    primQNameEquality nm (quote duelingCenterAff) ||
-    primQNameEquality nm (quote minLstmMonoidComposeAff) ||
-    primQNameEquality nm (quote minLstmApplyMonoidAff) ||
-    primQNameEquality nm (quote pullMulAff) ||
-    primQNameEquality nm (quote pullQm4Aff) ||
-    primQNameEquality nm (quote pullTanh2Aff) ||
-    primQNameEquality nm (quote pullCoupledL2PairAff) ||
-    primQNameEquality nm (quote pullHuberPinAff) ||
-    primQNameEquality nm (quote pullMinLstmCellAff) ||
-    primQNameEquality nm (quote munchBonusAff) ||
-    primQNameEquality nm (quote streamStepParamAff) ||
-    primQNameEquality nm (quote stepActionHeadsAff) ||
-    primQNameEquality nm (quote stepQuantileAccAff) ||
-    primQNameEquality nm (quote stepCellFwd) ||
-    primQNameEquality nm (quote initActionHeads) ||
-    primQNameEquality nm (quote initModel) ||
-    primQNameEquality nm (quote stepModelRaw) ||
-    primQNameEquality nm (quote champHyper)
-
-  isLeafAllowed : Name -> Name -> Bool
-  isLeafAllowed owner fn =
-    trustedAxiom fn ||
-    trustedPrimitive fn ||
-    trustedType fn ||
-    isAllowedDataCon fn ||
-    trustedInstance fn ||
-    trustedUniverse fn ||
-    (isPrimitiveCopyBoundary owner && isRawDup fn)
-
-  @0 dupIntOnlyAtCopyBoundary :
-    isLeafAllowed (quote split2) (quote dupInt) ≡ True
-  dupIntOnlyAtCopyBoundary = refl
-
-  @0 dupIntRejectedOutsideCopyBoundary :
-    isLeafAllowed (quote split3) (quote dupInt) ≡ False
-  dupIntRejectedOutsideCopyBoundary = refl
-
-  appendNames : List Name -> List Name -> List Name
-  appendNames [] ys = ys
-  appendNames (x ∷ xs) ys = x ∷ appendNames xs ys
-
-  nameMember : Name -> List Name -> Bool
-  nameMember _ [] = False
-  nameMember x (y ∷ ys) = primQNameEquality x y || nameMember x ys
-
-  appendNats : List Nat -> List Nat -> List Nat
-  appendNats [] ys = ys
-  appendNats (x ∷ xs) ys = x ∷ appendNats xs ys
+  isLeafAllowed : List Name -> Name -> Name -> Bool
+  isLeafAllowed wl owner fn =
+    nameMember fn wl &&
+    ( trustedAxiom fn ||
+      trustedPrimitive fn ||
+      trustedType fn ||
+      trustedInstance fn ||
+      trustedUniverse fn ||
+      (isPrimitiveCopyBoundary owner && isRawDup fn)
+    )
 
   mutual
-    auditPattern : Refl.Pattern -> Bool
-    auditPattern (Refl.con c ps) = isAllowedDataCon c && auditPatterns ps
-    auditPattern (Refl.var _)    = True
-    auditPattern (Refl.lit _)    = True
-    auditPattern (Refl.dot _)    = False
-    auditPattern (Refl.proj _)   = False
-    auditPattern (Refl.absurd _) = False
+    auditPattern : List Name -> Refl.Pattern -> Bool
+    auditPattern wl (Refl.con c ps) =
+      nameMember c wl && isAllowedDataCon c && auditPatterns wl ps
+    auditPattern _ (Refl.var _)    = True
+    auditPattern _ (Refl.lit _)    = True
+    auditPattern _ (Refl.dot _)    = False
+    auditPattern _ (Refl.proj _)   = False
+    auditPattern _ (Refl.absurd _) = False
 
-    auditPatterns : List (Arg Refl.Pattern) -> Bool
-    auditPatterns []           = True
-    auditPatterns (arg _ p ∷ ps) = auditPattern p && auditPatterns ps
+    auditPatterns : List Name -> List (Arg Refl.Pattern) -> Bool
+    auditPatterns _ [] = True
+    auditPatterns wl (arg _ p ∷ ps) =
+      auditPattern wl p && auditPatterns wl ps
 
     isTypeLevelArg : List Nat -> Term -> Bool
     isTypeLevelArg erasedIdxs (var k [])    = natMem k erasedIdxs
@@ -1639,13 +1566,15 @@ module ReflectionAudit where
       in (incAt x ec , ok)
     auditTermVec wl erasedIdxs _ (con c es) =
       let (ec , ok) = auditElimsVec wl erasedIdxs False es
-      in (ec , ok && isAllowedDataCon c)
+      in (ec , ok && nameMember c wl && isAllowedDataCon c)
     auditTermVec wl erasedIdxs allowDup (def f es) =
       if allowDup && primQNameEquality f (quote withPair)
-        then auditCopyPairSpine wl erasedIdxs es
+        then
+          let (ec , ok) = auditCopyPairSpine wl erasedIdxs es
+          in (ec , ok && nameMember f wl)
         else
           let (ec , ok) = auditElimsVec wl erasedIdxs False es
-          in (ec , ok && (isChadAdmissible f || nameMember f wl))
+          in (ec , ok && nameMember f wl)
     auditTermVec wl erasedIdxs _ (lam _ (reflAbs _ body)) =
       popLam0 (auditTermVec wl (shiftIdxs erasedIdxs) False body)
     auditTermVec _ _ _ (pat-lam [] _) = ([] , False)
@@ -1676,7 +1605,7 @@ module ReflectionAudit where
     auditCopyArgument : List Name -> List Nat -> Term -> (List Nat × Bool)
     auditCopyArgument wl erasedIdxs (def f (a ∷ es)) =
       let (ec , ok) = auditElimsVec wl erasedIdxs False (a ∷ es)
-      in (ec , ok && isRawDup f)
+      in (ec , ok && nameMember f wl && isRawDup f)
     auditCopyArgument _ _ _ = ([] , False)
 
     auditElimsVec : List Name -> List Nat -> Bool -> List (Arg Term) -> (List Nat × Bool)
@@ -1694,7 +1623,7 @@ module ReflectionAudit where
     auditClausesVec _ _ _ [] = ([] , True)
     auditClausesVec _ _ _ (absurd-clause _ _ ∷ _) = ([] , False)
     auditClausesVec wl outerErased allowDup (clause tel ps body ∷ cs) =
-      let pok                    = auditPatterns ps
+      let pok                    = auditPatterns wl ps
           revTel                 = reverseList tel
           innerErased            = appendNats (collectErasedIdxs zero revTel) (shiftNIdxs (listLen tel) outerErased)
           (bcs , bok)            = auditTermVec wl innerErased allowDup body
@@ -1713,7 +1642,7 @@ module ReflectionAudit where
 
   auditClauseBody : List Name -> Bool -> List (Σ ReflString (\ _ -> Arg ReflType)) -> List (Arg Refl.Pattern) -> Term -> (List Occur × Bool)
   auditClauseBody wl allowDup tel ps body =
-    let pok                    = auditPatterns ps
+    let pok                    = auditPatterns wl ps
         revTel                 = reverseList tel
         erasedIdxs             = collectErasedIdxs zero revTel
         (bcs , bok)            = auditTermVec wl erasedIdxs allowDup body
@@ -1886,8 +1815,8 @@ module ReflectionAudit where
     checkNoMutualSelf (quote split4) (quote split2 ∷ []) (quote split2 ∷ []) ≡ False
   ancestorBackEdgeIsCyclic = refl
 
-  auditSingleFn : Bool -> Name -> List Name -> List Name -> Name -> TC (List Occur × List Name)
-  auditSingleFn enforceChad rootFn wl stackSeen fn =
+  auditSingleFn : List Name -> List Name -> Name -> TC (List Occur × List Name)
+  auditSingleFn wl stackSeen fn =
     Agda.Builtin.Reflection.withReconstructed True (getDefinition fn)
       >>=TC \ d -> caseDef d
     where
@@ -1900,9 +1829,9 @@ module ReflectionAudit where
                 dupOK = checkDupPolicy fn refs
                 polOK = auditPolType ty
                 acycOK = checkNoMutualSelf fn stackSeen refs
-                chadOK = (not enforceChad) || primQNameEquality fn rootFn || isChadAdmissible fn
+                chadOK = nameMember fn wl
             in if not chadOK then
-                 typeError (strErr "Iterative-CHAD whitelist violation: " ∷ strErr (primShowQName fn) ∷ [])
+                 typeError (strErr "Iterative-CHAD global whitelist violation: " ∷ strErr (primShowQName fn) ∷ [])
                else if not dupOK then
                  typeError (strErr "Affine copy policy violation in " ∷ strErr (primShowQName fn) ∷ [])
                else if not polOK then
@@ -1910,10 +1839,10 @@ module ReflectionAudit where
                else if not acycOK then
                  typeError (strErr "Mutual recursion cycle banned in live runtime: " ∷ strErr (primShowQName fn) ∷ [])
                else if not affineOK then
-                 typeError (strErr "Affine whitelist violation in " ∷ strErr (primShowQName fn) ∷ [])
+                 typeError (strErr "Affine-use violation in " ∷ strErr (primShowQName fn) ∷ [])
                else returnTC (occs , refs)
       caseDef (data-type _ cs) =
-        if not (isAllowedRuntimeData fn)
+        if not (nameMember fn wl && isAllowedRuntimeData fn)
           then typeError (strErr "Un-whitelisted datatype in live runtime: " ∷ strErr (primShowQName fn) ∷ [])
           else if isAgda2HsErasedConstraint fn
             then returnTC ([] , cs)
@@ -1924,7 +1853,7 @@ module ReflectionAudit where
                   then typeError (strErr "Non-Set0 datatype in live runtime: " ∷ strErr (primShowQName fn) ∷ [])
                   else returnTC ([] , cs)
       caseDef (record-type c _) =
-        if not (isAllowedRuntimeData fn)
+        if not (nameMember fn wl && isAllowedRuntimeData fn)
           then typeError (strErr "Un-whitelisted record in live runtime: " ∷ strErr (primShowQName fn) ∷ [])
           else
             Agda.Builtin.Reflection.withReconstructed True (getType fn)
@@ -1933,7 +1862,8 @@ module ReflectionAudit where
                   then typeError (strErr "Non-Set0 record in live runtime: " ∷ strErr (primShowQName fn) ∷ [])
                   else returnTC ([] , c ∷ [])
       caseDef (data-cons d _) =
-        if not (isAllowedRuntimeData d && isAllowedDataCon fn)
+        if not (nameMember d wl && nameMember fn wl &&
+                isAllowedRuntimeData d && isAllowedDataCon fn)
           then typeError (strErr "Un-whitelisted constructor: " ∷ strErr (primShowQName fn) ∷ [])
           else
             Agda.Builtin.Reflection.withReconstructed True (getType fn)
@@ -1942,48 +1872,56 @@ module ReflectionAudit where
                   then typeError (strErr "Non-positive or dead-wall constructor: " ∷ strErr (primShowQName fn) ∷ [])
                   else returnTC ([] , d ∷ refsPolType ty)
       caseDef axiom =
-        if trustedAxiom fn || trustedType fn then returnTC ([] , []) else
-          typeError (strErr "Un-whitelisted axiom in affine runtime closure: " ∷ strErr (primShowQName fn) ∷ [])
+        if nameMember fn wl && (trustedAxiom fn || trustedType fn || trustedInstance fn)
+          then returnTC ([] , [])
+          else typeError (strErr "Un-whitelisted axiom in affine runtime closure: " ∷ strErr (primShowQName fn) ∷ [])
       caseDef prim-fun =
-        if trustedPrimitive fn then returnTC ([] , []) else
-          typeError (strErr "Un-whitelisted primitive in affine runtime closure: " ∷ strErr (primShowQName fn) ∷ [])
+        if nameMember fn wl && trustedPrimitive fn
+          then returnTC ([] , [])
+          else typeError (strErr "Un-whitelisted primitive in affine runtime closure: " ∷ strErr (primShowQName fn) ∷ [])
 
-  -- DFS keeps active ancestors separate from completed functions. A shared
-  -- dependency reached through two branches is a DAG edge, not a cycle.
+  -- Each live symbol must be in the canonical whitelist before it is treated
+  -- as a completed node. Active ancestors remain distinct from completed DAG
+  -- nodes, so shared helpers are accepted while true mutual recursion fails.
   mutual
-    auditClosure : Bool -> Name -> Nat -> List Name -> List Name -> List Name -> Name -> Name -> TC (List Name)
-    auditClosure enforceChad rootFn zero wl seen ancestors owner fn =
-      if nameMember fn ancestors then
-        typeError (strErr "Mutual recursion cycle banned in live runtime: " ∷ strErr (primShowQName fn) ∷ [])
+    auditClosure : Nat -> List Name -> List Name -> List Name -> Name -> Name -> TC (List Name)
+    auditClosure zero wl seen ancestors owner fn =
+      if not (nameMember fn wl)
+        then typeError (strErr "Symbol absent from global runtime whitelist: " ∷ strErr (primShowQName fn) ∷ [])
+      else if nameMember fn ancestors
+        then typeError (strErr "Mutual recursion cycle banned in live runtime: " ∷ strErr (primShowQName fn) ∷ [])
       else if nameMember fn seen then returnTC seen
-      else if isLeafAllowed owner fn then returnTC (fn ∷ seen)
+      else if isLeafAllowed wl owner fn then returnTC (fn ∷ seen)
       else typeError (strErr "Affine closure traversal exceeded fuel bound" ∷ [])
-    auditClosure enforceChad rootFn (suc fuel) wl seen ancestors owner fn =
-      if nameMember fn ancestors then
-        typeError (strErr "Mutual recursion cycle banned in live runtime: " ∷ strErr (primShowQName fn) ∷ [])
+    auditClosure (suc fuel) wl seen ancestors owner fn =
+      if not (nameMember fn wl)
+        then typeError (strErr "Symbol absent from global runtime whitelist: " ∷ strErr (primShowQName fn) ∷ [])
+      else if nameMember fn ancestors
+        then typeError (strErr "Mutual recursion cycle banned in live runtime: " ∷ strErr (primShowQName fn) ∷ [])
       else if nameMember fn seen then returnTC seen
-      else if isLeafAllowed owner fn then returnTC (fn ∷ seen)
-      else auditSingleFn enforceChad rootFn wl (fn ∷ ancestors) fn >>=TC \ (_ , refs) ->
-        auditRefs enforceChad rootFn fuel wl (fn ∷ seen) fn (fn ∷ ancestors) refs
+      else if isLeafAllowed wl owner fn then returnTC (fn ∷ seen)
+      else auditSingleFn wl (fn ∷ ancestors) fn >>=TC \ (_ , refs) ->
+        auditRefs fuel wl (fn ∷ seen) fn (fn ∷ ancestors) refs
 
-    auditRefs : Bool -> Name -> Nat -> List Name -> List Name -> Name -> List Name -> List Name -> TC (List Name)
-    auditRefs _ _ _ _ seen _ _ [] = returnTC seen
-    auditRefs enforceChad rootFn zero wl seen owner ancestors (_ ∷ _) =
+    auditRefs : Nat -> List Name -> List Name -> Name -> List Name -> List Name -> TC (List Name)
+    auditRefs _ _ seen _ _ [] = returnTC seen
+    auditRefs zero _ _ _ _ (_ ∷ _) =
       typeError (strErr "Affine closure traversal exceeded fuel bound" ∷ [])
-    auditRefs enforceChad rootFn (suc fuel) wl seen owner ancestors (r ∷ rs) =
+    auditRefs (suc fuel) wl seen owner ancestors (r ∷ rs) =
       if primQNameEquality r owner
-        then auditRefs enforceChad rootFn fuel wl seen owner ancestors rs
+        then auditRefs fuel wl seen owner ancestors rs
       else if nameMember r ancestors
         then typeError (strErr "Mutual recursion cycle banned in live runtime: " ∷ strErr (primShowQName r) ∷ [])
-      else auditClosure enforceChad rootFn fuel wl seen ancestors owner r >>=TC \ seen′ ->
-        auditRefs enforceChad rootFn fuel wl seen′ owner ancestors rs
+      else auditClosure fuel wl seen ancestors owner r >>=TC \ seen′ ->
+        auditRefs fuel wl seen′ owner ancestors rs
 
-  collectAndCheck : Bool -> Name -> Nat -> List Name -> List Name -> List Name -> TC (List Name)
-  collectAndCheck _ _ zero _ _ (_ ∷ _) = typeError (strErr "Affine closure traversal exceeded fuel bound" ∷ [])
-  collectAndCheck _ _ _ _ seen [] = returnTC seen
-  collectAndCheck enforceChad rootFn (suc fuel) wl seen (fn ∷ queue) =
-    auditClosure enforceChad rootFn fuel wl seen [] fn fn >>=TC \ seen′ ->
-      collectAndCheck enforceChad rootFn fuel wl seen′ queue
+  collectAndCheck : Nat -> List Name -> List Name -> List Name -> TC (List Name)
+  collectAndCheck zero _ _ (_ ∷ _) =
+    typeError (strErr "Affine closure traversal exceeded fuel bound" ∷ [])
+  collectAndCheck _ _ seen [] = returnTC seen
+  collectAndCheck (suc fuel) wl seen (fn ∷ queue) =
+    auditClosure fuel wl seen [] fn fn >>=TC \ seen′ ->
+      collectAndCheck fuel wl seen′ queue
 
   checkRewriteList : List Name -> TC ReflUnit
   checkRewriteList [] = returnTC reflTT
@@ -2004,21 +1942,6 @@ module ReflectionAudit where
 open ReflectionAudit public
 
 macro
-  checkAffineFn : List Name -> Name -> Term -> TC ReflUnit
-  checkAffineFn manifest fn hole =
-    let wl = fn ∷ manifest
-    in collectAndCheck False fn 4096 wl [] wl >>TC
-      (auditSingleFn False fn wl [] fn >>=TC \ (occs , _) ->
-        quoteTC occs >>=TC \ qOccs ->
-          unify hole (def (quote mkAffCert) (arg (arg-info visible (modality relevant quantity-ω)) qOccs ∷ [])))
-
-  checkChadFn : List Name -> Name -> Term -> TC ReflUnit
-  checkChadFn manifest fn hole =
-    let wl = fn ∷ manifest
-    in collectAndCheck True fn 4096 wl [] wl >>TC
-      (auditSingleFn True fn wl [] fn >>=TC \ (occs , _) ->
-        quoteTC occs >>=TC \ qOccs ->
-          unify hole (def (quote mkAffCert) (arg (arg-info visible (modality relevant quantity-ω)) qOccs ∷ [])))
 
   checkRewriteWhitelist : List Name -> Term -> TC ReflUnit
   checkRewriteWhitelist rules hole =
@@ -2071,9 +1994,66 @@ verifiedSmnDdcManifest =
 @0 verifiedSmnDdcProof : ReflUnit
 verifiedSmnDdcProof = checkSmnDdcWhitelist verifiedSmnDdcManifest
 
-@0 learnerRuntimeManifest : List Name
-learnerRuntimeManifest =
-    quote withPair
+stepModelConnected :
+  (@0 semantics : CanonicalLearnerSemantics) ->
+  Hyper ->
+  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+  Model -> Model
+stepModelConnected _ h x0 x1 eIn eOut r3 tau qIdx actIdx m =
+  stepModelRaw h m x0 x1 eIn eOut r3 tau qIdx actIdx
+
+@0 learnerRuntimeWhitelist : List Name
+learnerRuntimeWhitelist =
+    quote stepModelConnected
+  ∷ quote dupInt
+  ∷ quote hsShiftR
+  ∷ quote hsShiftL
+  ∷ quote hsBangApp
+  ∷ quote hsSeq
+  ∷ quote Number.fromNat
+  ∷ quote Haskell.Prelude.Num._+_
+  ∷ quote Haskell.Prelude.Num._-_
+  ∷ quote Haskell.Prelude.Num._*_
+  ∷ quote Haskell.Prelude.Eq._==_
+  ∷ quote Haskell.Prelude.Ord._<_
+  ∷ quote Haskell.Prelude.Ord._<=_
+  ∷ quote Int
+  ∷ quote Bool
+  ∷ quote Nat
+  ∷ quote IsTrue
+  ∷ quote IsFalse
+  ∷ quote ReflUnit
+  ∷ quote List
+  ∷ quote _×_
+  ∷ quote AffPair
+  ∷ quote Agda.Primitive.Level
+  ∷ quote True
+  ∷ quote False
+  ∷ quote zero
+  ∷ quote suc
+  ∷ quote IsTrue.itsTrue
+  ∷ quote IsFalse.itsFalse
+  ∷ quote reflTT
+  ∷ quote []
+  ∷ quote _∷_
+  ∷ quote _,_
+  ∷ quote MkAffPair
+  ∷ quote MkHyper
+  ∷ quote MkParam
+  ∷ quote MkDuelingRes
+  ∷ quote MkCellAct
+  ∷ quote MkModel
+  ∷ quote Haskell.Prelude.iNumInt
+  ∷ quote Haskell.Prelude.iNumberInt
+  ∷ quote Haskell.Prelude.iEqInt
+  ∷ quote Haskell.Prelude.iOrdInt
+  ∷ quote Agda.Primitive.lzero
+  ∷ quote Agda.Primitive.lsuc
+  ∷ quote Agda.Primitive._⊔_
+  ∷ quote Hyper
+  ∷ quote ParamState
+  ∷ quote Model
+  ∷ quote withPair
   ∷ quote withParam
   ∷ quote withHyper
   ∷ quote withDuelingRes
@@ -2139,22 +2119,41 @@ learnerRuntimeManifest =
   ∷ quote champHyper
   ∷ []
 
-stepModelConnected :
-  (@0 semantics : CanonicalLearnerSemantics) ->
-  Hyper ->
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-  Model -> Model
-stepModelConnected _ h x0 x1 eIn eOut r3 tau qIdx actIdx m =
-  stepModelRaw h m x0 x1 eIn eOut r3 tau qIdx actIdx
+@0 runtimeRootIsWhitelisted :
+  nameMember (quote stepModelConnected) learnerRuntimeWhitelist ≡ True
+runtimeRootIsWhitelisted = refl
+
+@0 rawCopyPrimitiveIsWhitelisted :
+  nameMember (quote dupInt) learnerRuntimeWhitelist ≡ True
+rawCopyPrimitiveIsWhitelisted = refl
+
+@0 dupIntOnlyAtCopyBoundary :
+  isLeafAllowed learnerRuntimeWhitelist (quote split2) (quote dupInt) ≡ True
+dupIntOnlyAtCopyBoundary = refl
+
+@0 dupIntRejectedOutsideCopyBoundary :
+  isLeafAllowed learnerRuntimeWhitelist (quote split3) (quote dupInt) ≡ False
+dupIntRejectedOutsideCopyBoundary = refl
+
+macro
+  checkRuntimeFn : Name -> Term -> TC ReflUnit
+  checkRuntimeFn fn hole =
+    let wl = learnerRuntimeWhitelist
+    in if not (nameMember fn wl)
+         then typeError (strErr "Runtime entry point absent from global affine/CHAD whitelist: " ∷ strErr (primShowQName fn) ∷ [])
+       else collectAndCheck 4096 wl [] wl >>TC
+         (auditSingleFn wl [] fn >>=TC \ (occs , _) ->
+           quoteTC occs >>=TC \ qOccs ->
+             unify hole (def (quote mkAffCert) (arg (arg-info visible (modality relevant quantity-ω)) qOccs ∷ [])))
 
 @0 stepModelConnectedAffProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
-stepModelConnectedAffProof = checkAffineFn learnerRuntimeManifest stepModelConnected
+stepModelConnectedAffProof = checkRuntimeFn stepModelConnected
 
 @0 stepModelConnectedChadProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
-stepModelConnectedChadProof = checkChadFn learnerRuntimeManifest stepModelConnected
+stepModelConnectedChadProof = checkRuntimeFn stepModelConnected
 
 @0 initModelAffProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
-initModelAffProof = checkChadFn learnerRuntimeManifest initModel
+initModelAffProof = checkRuntimeFn initModel
 
 {-# COMPILE AGDA2HS stepModelConnected #-}
 
