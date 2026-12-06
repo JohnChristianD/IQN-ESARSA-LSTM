@@ -31,7 +31,7 @@ import Agda.Builtin.Reflection as Refl
 open import Agda.Builtin.Sigma public using (Σ) renaming (_,_ to _Σ,_)
 open import Agda.Builtin.Unit public renaming (⊤ to ReflUnit; tt to reflTT)
 open import Agda.Builtin.String public using () renaming (String to ReflString)
-open import Agda.Primitive.Erased.Quotients public
+open import Agda.Builtin.Erased.Quotient public
 open import Haskell.Prelude public
 
 {-# FOREIGN AGDA2HS
