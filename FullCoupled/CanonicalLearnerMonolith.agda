@@ -283,7 +283,7 @@ module Metatheory where
           Exists (Nat -> a) (\ seqFn -> AffPair (seqFn zero ≡ x0) (∀ n -> r (seqFn n) (seqFn (suc n))))
   dcNat {a} r x0 step = ddcNat {X = \ _ -> a} (\ _ -> r) x0 (\ _ -> step)
 
-  inductiveInvariantDC :
+  @0 inductiveInvariantDC :
     ∀ {a : Set} (inv : a -> Set) (stepFn : a -> a) (x0 : a) ->
     inv x0 ->
     (∀ x -> inv x -> inv (stepFn x)) ->
@@ -2133,7 +2133,7 @@ connectedRolloutDC h x0 x1 eIn eOut r3 tau qIdx actIdx m0 =
     (stepModelConnected canonicalLearnerSemantics h x0 x1 eIn eOut r3 tau qIdx actIdx)
     m0
 
-connectedTailStableDC :
+@0 connectedTailStableDC :
   (inv : Model -> Set) ->
   (h : Hyper) ->
   (x0 x1 eIn eOut r3 tau qIdx actIdx : Int) ->
