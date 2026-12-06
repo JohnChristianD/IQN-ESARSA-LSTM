@@ -10,7 +10,7 @@
 --without-K
 #-}
 
-module TheoremsMonolith where
+module FullCoupled.TheoremsMonolith where
 
 
 open import Agda.Builtin.Nat public
@@ -55,50 +55,11 @@ infixr 4 _×_
 _×_ : Set → Set → Set
 A × B = Σ A (λ _ → B)
 
-{-# FOREIGN AGDA2HS
-import qualified Data.Bits as Bits
-import qualified Prelude as RawPrelude
-#-}
-
 -- ============================================================================
--- PART I. RUNTIME FFI PRIMITIVES & AFFINE PRODUCT (EXTRACTED BY AGDA2HS)
+-- PART I. PURE SHARED AFFINE CORE
+--   Resource-sensitive products used by the reflected synthetic metatheory.
+--   This theory module is Agda-native: no extraction FFI or backend directives.
 -- ============================================================================
-
-postulate
-  hsShiftR  : Int -> Int -> Int
-  hsShiftL  : Int -> Int -> Int
-  hsQuot    : Int -> Int -> Int
-  hsRem     : Int -> Int -> Int
-  hsBangApp : ∀ {a b : Set} -> (a -> b) -> a -> b
-  hsSeq     : ∀ {a b : Set} -> a -> b -> b
-  dupInt    : Int -> (Int × Int)
-
-  @0 dupIntSpec : ∀ x -> dupInt x ≡ (x , x)
-
-{-# COMPILE AGDA2HS hsShiftR  existing-class #-}
-{-# COMPILE AGDA2HS hsShiftL  existing-class #-}
-{-# COMPILE AGDA2HS hsQuot    existing-class #-}
-{-# COMPILE AGDA2HS hsRem     existing-class #-}
-{-# COMPILE AGDA2HS hsBangApp existing-class #-}
-{-# COMPILE AGDA2HS hsSeq     existing-class #-}
-{-# COMPILE AGDA2HS dupInt    existing-class #-}
-
-{-# FOREIGN AGDA2HS
-hsShiftR :: Int -> Int -> Int
-hsShiftR = Bits.shiftR
-hsShiftL :: Int -> Int -> Int
-hsShiftL = Bits.shiftL
-hsQuot :: Int -> Int -> Int
-hsQuot = Prelude.quot
-hsRem :: Int -> Int -> Int
-hsRem = Prelude.rem
-hsBangApp :: (a -> b) -> a -> b
-hsBangApp = (RawPrelude.$!)
-hsSeq :: a -> b -> b
-hsSeq = RawPrelude.seq
-dupInt :: Int -> (Int, Int)
-dupInt x = (x, x)
-#-}
 
 record AffPair (a b : Set) : Set where
   no-eta-equality; pattern
@@ -109,18 +70,11 @@ record AffPair (a b : Set) : Set where
 
 open AffPair public
 
-withAffPair : ∀ {a b c : Set} -> AffPair a b -> (a -> b -> c) -> c
-withAffPair (MkAffPair x y) k = k x y
-
-{-# COMPILE AGDA2HS AffPair #-}
-{-# COMPILE AGDA2HS withAffPair #-}
 
 -- ============================================================================
 -- PART II. DEMARCATED METATHEORY MODULE (ERASED / COMPILE-TIME ONLY)
 --   1. Depth-Stratified Set0 Codes (Consistent w/ Axiom K & Affine Logic)
---   2. Positive Intensional Synthetic CT + SMN + Constructive Nat-DC
---   3. Trebor-Huang agda-linear Extended to Affine Zeilberger + El Bridge
---   4. Inductive Intuitionistic Tail-Stability Witness over dcNat Trajectories
+--   2. Trebor-Huang agda-linear Extended to Affine Zeilberger + El Bridge
 -- ============================================================================
 
 module Metatheory where
@@ -131,19 +85,12 @@ module Metatheory where
   @0 eqTrans : ∀ {a : Set} {x y z : a} -> x ≡ y -> y ≡ z -> x ≡ z
   eqTrans refl q = q
 
-  @0 eqCong : ∀ {a b : Set} (f : a -> b) {x y : a} -> x ≡ y -> f x ≡ f y
-  eqCong _ refl = refl
-
   @0 eqSubst : ∀ {a : Set} (p : a -> Set) {x y : a} -> x ≡ y -> p x -> p y
   eqSubst _ refl px = px
 
   data Depth : Set where
     dZero : Depth
     dSuc  : Depth -> Depth
-
-  @0 dN : Nat -> Depth
-  dN zero    = dZero
-  dN (suc n) = dSuc (dN n)
 
   data Ty : Set where
     tInt  : Ty
@@ -161,23 +108,36 @@ module Metatheory where
   lookupTy dZero    (cons h _)   = h
   lookupTy (dSuc n) (cons _ rst) = lookupTy n rst
 
-  postulate
-    @0 El     : Depth -> Env -> Ty -> Set
-    @0 elZero : ∀ e c -> El dZero e c ≡ Int
-    @0 elInt  : ∀ d e -> El (dSuc d) e tInt ≡ Int
-    @0 elArr  : ∀ d e a b -> El (dSuc d) e (tArr a b) ≡ (El d e a -> El d e b)
-    @0 elProd : ∀ d e a b -> El (dSuc d) e (tProd a b) ≡ AffPair (El d e a) (El d e b)
-    @0 elVar  : ∀ d e i -> El (dSuc d) e (tVar i) ≡ El d e (lookupTy i e)
-    @0 elAll  : ∀ d e body -> El (dSuc d) e (tAll body) ≡ ((a : Ty) -> El d (cons a e) body)
+  -- Interpretation is structural in the depth index. Each constructor
+  -- consumes one depth layer, so variable lookup cannot recurse at the same
+  -- index and the evaluator is total by construction.
+  @0 El : Depth -> Env -> Ty -> Set
+  El dZero e c = Int
+  El (dSuc d) e tInt = Int
+  El (dSuc d) e (tVar i) = El d e (lookupTy i e)
+  El (dSuc d) e (tArr a b) = El d e a -> El d e b
+  El (dSuc d) e (tProd a b) = AffPair (El d e a) (El d e b)
+  El (dSuc d) e (tAll body) = (a : Ty) -> El d (cons a e) body
+
+  -- Compatibility equations are proved by computation, not postulated.
+  @0 elZero : ∀ e c -> El dZero e c ≡ Int
+  elZero e c = refl
+
+  @0 elInt : ∀ d e -> El (dSuc d) e tInt ≡ Int
+  elInt d e = refl
+
+  @0 elArr : ∀ d e a b -> El (dSuc d) e (tArr a b) ≡ (El d e a -> El d e b)
+  elArr d e a b = refl
+
+  @0 elProd : ∀ d e a b -> El (dSuc d) e (tProd a b) ≡ AffPair (El d e a) (El d e b)
+  elProd d e a b = refl
+
+  @0 elVar : ∀ d e i -> El (dSuc d) e (tVar i) ≡ El d e (lookupTy i e)
+  elVar d e i = refl
+
+  @0 elAll : ∀ d e body -> El (dSuc d) e (tAll body) ≡ ((a : Ty) -> El d (cons a e) body)
+  elAll d e body = refl
   {-# REWRITE elZero elInt elArr elProd elVar elAll #-}
-
-  data Bot : Set where
-
-  Not : Set -> Set
-  Not p = p -> Bot
-
-  DNeg : Set -> Set
-  DNeg p = Not (Not p)
 
   record Exists (dom : Set) (pred : dom -> Set) : Set where
     no-eta-equality
@@ -185,46 +145,6 @@ module Metatheory where
     field
       val : dom
       prf : pred val
-
-  data StepRes : Set where
-    halt : Int -> StepRes
-    loop : StepRes
-
-  -- Positive intensional Synthetic CT (consistent in Intensional MLTT + Axiom K without FunExt/LEM)
-  postulate
-    @0 qStep    : Int -> Int -> Int -> StepRes
-    @0 qSmn     : Int -> Int -> Int
-    @0 qPair    : Int -> Int -> Int
-    @0 qStepSmn : ∀ e idx x s -> qStep (qSmn e idx) x s ≡ qStep e (qPair idx x) s
-    @0 canonCT  : ∀ (f : Int -> Int) ->
-                  Exists Int (\ e -> ∀ x -> Exists Int (\ s -> qStep e x s ≡ halt (f x)))
-  {-# REWRITE qStepSmn #-}
-
-  dcNat : ∀ {a : Set} (r : a -> a -> Set) (x0 : a) ->
-          (∀ x -> Exists a (\ y -> r x y)) ->
-          Exists (Nat -> a) (\ seqFn -> AffPair (seqFn zero ≡ x0) (∀ n -> r (seqFn n) (seqFn (suc n))))
-  dcNat r x0 step = witness seqFn (MkAffPair refl prfStep)
-    where
-      seqFn : Nat -> _
-      seqFn zero    = x0
-      seqFn (suc n) = Exists.val (step (seqFn n))
-
-      prfStep : ∀ n -> r (seqFn n) (seqFn (suc n))
-      prfStep n = Exists.prf (step (seqFn n))
-
-  @0 inductiveInvariantDC :
-    ∀ {a : Set} (inv : a -> Set) (stepFn : a -> a) (x0 : a) ->
-    inv x0 ->
-    (∀ x -> inv x -> inv (stepFn x)) ->
-    (seqFn : Nat -> a) ->
-    seqFn zero ≡ x0 ->
-    (∀ n -> seqFn (suc n) ≡ stepFn (seqFn n)) ->
-    ∀ n -> inv (seqFn n)
-  inductiveInvariantDC inv _ x0 initOk _ seqFn eq0 _ zero =
-    eqSubst inv (eqSym eq0) initOk
-  inductiveInvariantDC inv stepFn x0 initOk stepOk seqFn eq0 eqStep (suc n) =
-    eqSubst inv (eqSym (eqStep n))
-      (stepOk (seqFn n) (inductiveInvariantDC inv stepFn x0 initOk stepOk seqFn eq0 eqStep n))
 
   data Polarity : Set where
     pos : Polarity
@@ -358,73 +278,15 @@ module Metatheory where
   interpT (● a) = interpTy a
 
   @0 optCtx : Ctx
-  @0 optCtx = (ε ∷ᶜ (○ (↓ (↑ 𝟙)) , ■)) ∷ᶜ (● (↑ 𝟙) , □)
+  optCtx = (ε ∷ᶜ (○ (↓ (↑ 𝟙)) , ■)) ∷ᶜ (● (↑ 𝟙) , □)
 
   @0 optIx : optCtx ∋ (○ (↓ (↑ 𝟙)))
-  @0 optIx = sVar (zVar {g = ε} {t = ○ (↓ (↑ 𝟙))} {u = ■})
+  optIx = sVar (zVar {g = ε} {t = ○ (↓ (↑ 𝟙))} {u = ■})
 
   @0 optCert : optCtx ⊢ :- (○ (↓ (↑ 𝟙)))
   optCert = var optIx
 
 open Metatheory public
-
-------------------------------------------------------------------------
--- FINITE LIST COMPUTATION
---
--- Auxiliary constructive witness; separate from the six foundational
--- packages and the Laurent MALLP calculus. Finite coordinates are represented
--- by ordinary Lists and Nat labels.
--- No bounded-index container is introduced. Finite prefixes
--- are enumerated by tabulateList; lookupPrefix records bounded lookup as
--- Maybe, while lookupListOr supplies an explicit default for sparse tails.
-------------------------------------------------------------------------
-
-
-mapList : {A B : Set} → (A → B) → List A → List B
-mapList f [] = []
-mapList f (x ∷ xs) = f x ∷ mapList f xs
-
-replicateList : {A : Set} → Nat → A → List A
-replicateList zero x = []
-replicateList (suc n) x = x ∷ replicateList n x
-
-tabulateList : {A : Set} → (n : Nat) → (Nat → A) → List A
-tabulateList zero f = []
-tabulateList (suc n) f = f zero ∷ tabulateList n (λ i → f (suc i))
-
-lookupPrefix : {A : Set} → (n : Nat) → List A →
-               (i : Nat) → (i < n) ≡ true → Maybe A
-lookupPrefix zero xs i ()
-lookupPrefix (suc n) [] i bound = nothing
-lookupPrefix (suc n) (x ∷ xs) zero refl = just x
-lookupPrefix (suc n) (x ∷ xs) (suc i) bound =
-  lookupPrefix n xs i bound
-
-lookupListOr : {A : Set} → A → Nat → List A → A
-lookupListOr fallback zero [] = fallback
-lookupListOr fallback zero (x ∷ xs) = x
-lookupListOr fallback (suc i) [] = fallback
-lookupListOr fallback (suc i) (x ∷ xs) = lookupListOr fallback i xs
-
-------------------------------------------------------------------------
--- FINITE LIST COMPUTATION: AUXILIARY CONSTRUCTIVE WITNESS
---
--- This theorem remains available to finite-prefix code, separate from the
--- six foundational packages and Laurent MALLP.
-------------------------------------------------------------------------
-
-module FiniteListComputation where
-
-  lookup-tabulate :
-    {A : Set} → (n : Nat) → (f : Nat → A) →
-    (i : Nat) → (bound : (i < n) ≡ true) →
-    lookupPrefix n (tabulateList n f) i bound ≡ just (f i)
-  lookup-tabulate zero f i ()
-  lookup-tabulate (suc n) f zero refl = refl
-  lookup-tabulate (suc n) f (suc i) bound =
-    lookup-tabulate n (λ j → f (suc j)) i bound
-
-open FiniteListComputation public
 
 ------------------------------------------------------------------------
 -- LENGTH-INDEXED VECTORS
@@ -534,144 +396,6 @@ foldConatPrefix step initial (suc n) stream with observeStream stream
 ... | nothing = initial
 ... | just (value , rest) =
       step value (foldConatPrefix step initial n rest)
-
-------------------------------------------------------------------------
--- CODYADIC EXACT REAL CODES
-------------------------------------------------------------------------
-
--- A digit denotes -1, 0, or +1.  A code denotes
---
---   2 ^ binaryShift * Σ (digit[n] * 2 ^ (-(n + 1))).
---
--- The digit stream is genuinely infinite: its codata has a digit and a
--- delayed tail, never an end marker.  binaryShift is a finite signed
--- integer; Conat controls observation precision, never the real scale.
-data SignedBinaryDigit : Set where
-  negativeDigit zeroDigit positiveDigit : SignedBinaryDigit
-
-data CodyadicDigitStream : Set where
-  codyadicDigitStep : SignedBinaryDigit → ∞ CodyadicDigitStream → CodyadicDigitStream
-
-codyadicHead : CodyadicDigitStream → SignedBinaryDigit
-codyadicHead (codyadicDigitStep head tail) = head
-
-codyadicTail : CodyadicDigitStream → CodyadicDigitStream
-codyadicTail (codyadicDigitStep head tail) = ♭ tail
-
-record Codyadic : Set where
-  constructor codyadic
-  field
-    codyadicBinaryShift : Int
-    codyadicMantissa : CodyadicDigitStream
-open Codyadic public
-
--- The unbounded view is productive at every observation.
-codyadicDigitObservations :
-  CodyadicDigitStream → ConatStream SignedBinaryDigit
-codyadicDigitObservations digits =
-  consConatStream
-    (codyadicHead digits)
-    (♯ (codyadicDigitObservations (codyadicTail digits)))
-
--- A Conat requests a finite or infinite prefix without truncating the
--- underlying Codyadic value.
-codyadicDigitPrefix :
-  Conat → CodyadicDigitStream → ConatStream SignedBinaryDigit
-codyadicDigitPrefix horizon digits with observeConat horizon
-... | nothing = emptyConatStream
-... | just rest =
-      consConatStream
-        (codyadicHead digits)
-        (♯ (codyadicDigitPrefix rest (codyadicTail digits)))
-
-codyadicObservations : Codyadic → ConatStream SignedBinaryDigit
-codyadicObservations value =
-  codyadicDigitObservations (codyadicMantissa value)
-
-------------------------------------------------------------------------
--- CONSTRUCTIVE CODYADIC SETOID-FIELD CONTRACT
-------------------------------------------------------------------------
-
-infixr 3 _⊎ᶜ_
-data _⊎ᶜ_ (A B : Set) : Set where
-  codyadicLeft : A → A ⊎ᶜ B
-  codyadicRight : B → A ⊎ᶜ B
-
--- Signed-digit expansions are redundant, so structural stream equality
--- is not the real equality.  A concrete implementation supplies semantic
--- setoid equality, productive operations, and all ring/field laws.
---
--- Division is constructive only with an apartness witness from zero.
--- A proof of mere negated equality does not supply a computable lower
--- bound on the denominator's magnitude.
-record CodyadicFieldInterface : Set₁ where
-  field
-    _≈ᶜ_ : Codyadic → Codyadic → Set
-    _#ᶜ_ : Codyadic → Codyadic → Set
-    _+ᶜ_ _*ᶜ_ : Codyadic → Codyadic → Codyadic
-
-  infix 4 _≈ᶜ_ _#ᶜ_
-  infixl 6 _+ᶜ_
-  infixl 7 _*ᶜ_
-
-  field
-    zeroᶜ oneᶜ : Codyadic
-    negateᶜ : Codyadic → Codyadic
-    reciprocalᶜ : (value : Codyadic) → value #ᶜ zeroᶜ → Codyadic
-
-    ≈ᶜ-refl : (x : Codyadic) → x ≈ᶜ x
-    ≈ᶜ-sym : {x y : Codyadic} → x ≈ᶜ y → y ≈ᶜ x
-    ≈ᶜ-trans :
-      {x y z : Codyadic} → x ≈ᶜ y → y ≈ᶜ z → x ≈ᶜ z
-
-    +ᶜ-cong :
-      {x x′ y y′ : Codyadic} →
-      x ≈ᶜ x′ → y ≈ᶜ y′ → (x +ᶜ y) ≈ᶜ (x′ +ᶜ y′)
-    *ᶜ-cong :
-      {x x′ y y′ : Codyadic} →
-      x ≈ᶜ x′ → y ≈ᶜ y′ → (x *ᶜ y) ≈ᶜ (x′ *ᶜ y′)
-    negateᶜ-cong :
-      {x y : Codyadic} → x ≈ᶜ y → negateᶜ x ≈ᶜ negateᶜ y
-
-    +ᶜ-assoc :
-      (x y z : Codyadic) →
-      ((x +ᶜ y) +ᶜ z) ≈ᶜ (x +ᶜ (y +ᶜ z))
-    +ᶜ-comm :
-      (x y : Codyadic) → (x +ᶜ y) ≈ᶜ (y +ᶜ x)
-    +ᶜ-zeroˡ : (x : Codyadic) → (zeroᶜ +ᶜ x) ≈ᶜ x
-    +ᶜ-zeroʳ : (x : Codyadic) → (x +ᶜ zeroᶜ) ≈ᶜ x
-    +ᶜ-inverseʳ :
-      (x : Codyadic) → (x +ᶜ negateᶜ x) ≈ᶜ zeroᶜ
-
-    *ᶜ-assoc :
-      (x y z : Codyadic) →
-      ((x *ᶜ y) *ᶜ z) ≈ᶜ (x *ᶜ (y *ᶜ z))
-    *ᶜ-comm :
-      (x y : Codyadic) → (x *ᶜ y) ≈ᶜ (y *ᶜ x)
-    *ᶜ-oneˡ : (x : Codyadic) → (oneᶜ *ᶜ x) ≈ᶜ x
-    *ᶜ-oneʳ : (x : Codyadic) → (x *ᶜ oneᶜ) ≈ᶜ x
-    *ᶜ-zeroˡ : (x : Codyadic) → (zeroᶜ *ᶜ x) ≈ᶜ zeroᶜ
-    *ᶜ-distribˡ :
-      (x y z : Codyadic) →
-      (x *ᶜ (y +ᶜ z)) ≈ᶜ ((x *ᶜ y) +ᶜ (x *ᶜ z))
-
-    #ᶜ-irreflexive : (x : Codyadic) → ¬ (x #ᶜ x)
-    #ᶜ-symmetric :
-      {x y : Codyadic} → x #ᶜ y → y #ᶜ x
-    #ᶜ-cotransitive :
-      {x y z : Codyadic} →
-      x #ᶜ z → (x #ᶜ y) ⊎ᶜ (y #ᶜ z)
-    #ᶜ-separates :
-      {x y : Codyadic} → x #ᶜ y → ¬ (x ≈ᶜ y)
-
-    oneᶜ-apart-zeroᶜ : oneᶜ #ᶜ zeroᶜ
-    reciprocalᶜ-left :
-      (x : Codyadic) (apartFromZero : x #ᶜ zeroᶜ) →
-      (reciprocalᶜ x apartFromZero *ᶜ x) ≈ᶜ oneᶜ
-    reciprocalᶜ-right :
-      (x : Codyadic) (apartFromZero : x #ᶜ zeroᶜ) →
-      (x *ᶜ reciprocalᶜ x apartFromZero) ≈ᶜ oneᶜ
-open CodyadicFieldInterface public
 
 ------------------------------------------------------------------------
 -- MODULE 1: SIX FOUNDATIONAL PACKAGES AND LAURENT MALLP

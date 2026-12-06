@@ -86,6 +86,7 @@
               -i "$cache_root" -i . "$@"
           '';
         };
+
       isDoc = name:
         builtins.match ".*\\.(md|markdown|rst|adoc|org)$" name != null;
 
@@ -137,7 +138,7 @@
           command = agda2hsCommand system;
         in {
           agda-ci = pkgs.mkShell {
-            packages = [ command ghc ];
+            packages = [ command ghc pkgs.agda ];
           };
           default = pkgs.mkShell {
             packages = [ command ghc ];
