@@ -481,7 +481,6 @@ withIntListPair (x ∷ xs) k =
     withIntListPair xs (\ xs0 xs1 ->
       k (x0 ∷ xs0) (x1 ∷ xs1)))
 
-{-# COMPILE AGDA2HS withNatPair #-}
 {-# COMPILE AGDA2HS withIntListPair #-}
 
 data CotExpr : Set where
@@ -516,7 +515,7 @@ data CotTapeResult : Set where
 {-# COMPILE AGDA2HS CotTapeResult #-}
 
 withCotTapeResult :
-  ∀ {a : Set} -> CotTapeResult -> (CotTape -> Nat -> Int -> a) -> a
+  ∀ {a : Set} -> CotTapeResult -> (CotTape -> CotFuel -> Int -> a) -> a
 withCotTapeResult (MkCotTapeResult tape size value) k = k tape size value
 
 cotLookup : Int -> List Int -> Int
@@ -599,8 +598,8 @@ iterativeChadMulFanoutRegression =
     (\ p ->
       withPair p
         (\ dy0 dy1 ->
-          cotangentWorklist (suc (suc zero)) (0 ∷ [])
-            ((tapeVar zero , dy0 * 3) ∷ (tapeVar zero , dy1 * 3) ∷ []))
+          cotangentWorklist (cotFuelSuc (cotFuelSuc cotFuelZero)) (0 ∷ [])
+            ((tapeVar 0 , dy0 * 3) ∷ (tapeVar 0 , dy1 * 3) ∷ []))
       ≡ (6 ∷ []))
     (eqSym (dupIntSpec 1))
     refl
@@ -2265,7 +2264,6 @@ learnerRuntimeWhitelist =
   ∷ quote withIntListPair
   ∷ quote cotLookup
   ∷ quote cotTape
-  ∷ quote cotNatAdd
   ∷ quote cotZeros
   ∷ quote cotangentAccumulate
   ∷ quote cotangentWorklist
