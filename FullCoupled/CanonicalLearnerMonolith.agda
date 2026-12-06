@@ -985,6 +985,8 @@ pullMulArg0Aff : Int -> Int -> Int -> Int
 pullMulArg0Aff sh dy rhs =
   withPair (pullMulAff sh dy 0 rhs) (\ da _ -> da)
 
+{-# COMPILE AGDA2HS pullMulArg0Aff #-}
+
 
 
 pullQm4Aff : Int -> Int -> Int -> Int -> Int -> Int -> Int
