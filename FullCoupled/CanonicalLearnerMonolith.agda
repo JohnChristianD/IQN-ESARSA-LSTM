@@ -7,7 +7,7 @@
 --with-K
 --cubical=no-glue
 --erased-quotients
---erased-matches=all
+--erased-matches
 #-}
 
 module FullCoupled.CanonicalLearnerMonolith where
