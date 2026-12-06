@@ -2138,7 +2138,7 @@ macro
   checkRuntimeFn fn hole =
     let wl = learnerRuntimeWhitelist
     in if not (nameMember fn wl)
-         then typeError (strErr "Runtime entry point absent from global affine/CHAD whitelist: " ∷ strErr (primShowQName fn) ∷ [])
+         then typeError (strErr (primShowQName fn) ∷ [])
        -- The whitelist is a membership set, not a list of synthetic roots.
        -- Audit only the requested entry; its complete live closure is traversed
        -- recursively, preserving caller-sensitive leaves such as dupInt/split2.
