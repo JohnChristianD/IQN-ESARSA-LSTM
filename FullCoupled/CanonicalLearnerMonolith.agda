@@ -568,6 +568,8 @@ cotangentPair [] = (0 , 0)
 cotangentPair (x ∷ []) = (x , 0)
 cotangentPair (x ∷ y ∷ _) = (x , y)
 
+{-# COMPILE AGDA2HS cotangentPair #-}
+
 -- The worklist accumulates both product-rule paths at one shared variable.
 @0 iterativeChadMulFanoutRegression :
   cotangentWorklist (CotFuelSuc (CotFuelSuc (CotFuelSuc CotFuelZero))) (0 ∷ [])
