@@ -6,8 +6,8 @@
 --no-fast-reduce
 --with-K
 --cubical=no-glue
---injective-type-constructors
 --erased-quotients
+--erased-matches=all
 #-}
 
 module FullCoupled.CanonicalLearnerMonolith where
