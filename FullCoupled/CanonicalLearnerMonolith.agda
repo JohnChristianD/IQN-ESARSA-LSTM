@@ -2141,7 +2141,10 @@ macro
     let wl = learnerRuntimeWhitelist
     in if not (nameMember fn wl)
          then typeError (strErr "Runtime entry point absent from global affine/CHAD whitelist: " ∷ strErr (primShowQName fn) ∷ [])
-       else collectAndCheck 4096 wl [] wl >>TC
+       -- The whitelist is a membership set, not a list of synthetic roots.
+       -- Audit only the requested entry; its complete live closure is traversed
+       -- recursively, preserving caller-sensitive leaves such as dupInt/split2.
+       else collectAndCheck 4096 wl [] (fn ∷ []) >>TC
          (auditSingleFn wl [] fn >>=TC \ (occs , _) ->
            quoteTC occs >>=TC \ qOccs ->
              unify hole (def (quote mkAffCert) (arg (arg-info visible (modality relevant quantity-ω)) qOccs ∷ [])))
