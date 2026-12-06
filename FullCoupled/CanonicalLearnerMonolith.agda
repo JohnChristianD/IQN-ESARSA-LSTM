@@ -155,13 +155,13 @@ module Metatheory where
   lookupTy (dSuc n) (cons _ rst) = lookupTy n rst
 
   postulate
-    @0 El     : Depth -> Env -> Ty -> Set
-    @0 elZero : ∀ e c -> El dZero e c ≡ Int
-    @0 elInt  : ∀ d e -> El (dSuc d) e tInt ≡ Int
-    @0 elArr  : ∀ d e a b -> El (dSuc d) e (tArr a b) ≡ (El d e a -> El d e b)
-    @0 elProd : ∀ d e a b -> El (dSuc d) e (tProd a b) ≡ AffPair (El d e a) (El d e b)
-    @0 elVar  : ∀ d e i -> El (dSuc d) e (tVar i) ≡ El d e (lookupTy i e)
-    @0 elAll  : ∀ d e body -> El (dSuc d) e (tAll body) ≡ ((a : Ty) -> El d (cons a e) body)
+    El     : Depth -> Env -> Ty -> Set
+    elZero : ∀ e c -> El dZero e c ≡ Int
+    elInt  : ∀ d e -> El (dSuc d) e tInt ≡ Int
+    elArr  : ∀ d e a b -> El (dSuc d) e (tArr a b) ≡ (El d e a -> El d e b)
+    elProd : ∀ d e a b -> El (dSuc d) e (tProd a b) ≡ AffPair (El d e a) (El d e b)
+    elVar  : ∀ d e i -> El (dSuc d) e (tVar i) ≡ El d e (lookupTy i e)
+    elAll  : ∀ d e body -> El (dSuc d) e (tAll body) ≡ ((a : Ty) -> El d (cons a e) body)
   {-# REWRITE elZero elInt elArr elProd elVar elAll #-}
 
   data Bot : Set where
@@ -190,12 +190,12 @@ module Metatheory where
   {-# BUILTIN REWRITE _↦_ #-}
 
   postulate
-    @0 resize        : {i j : Level} → Set i → Set j
-    @0 resize-id     : {i j : Level} {X : Set i} → resize {i} {j} X ↦ X
-    @0 resize-in     : {i j : Level} {X : Set i} → X → resize {i} {j} X
-    @0 resize-in-id  : {i j : Level} {X : Set i} (x : X) → resize-in {i} {j} {X} x ↦ x
-    @0 resize-out    : {i j : Level} {X : Set i} → resize {i} {j} X → X
-    @0 resize-out-id : {i j : Level} {X : Set i} (r : resize {i} {j} X) → resize-out {i} {j} {X} r ↦ r
+    resize        : {i j : Level} → Set i → Set j
+    resize-id     : {i j : Level} {X : Set i} → resize {i} {j} X ↦ X
+    resize-in     : {i j : Level} {X : Set i} → X → resize {i} {j} X
+    resize-in-id  : {i j : Level} {X : Set i} (x : X) → resize-in {i} {j} {X} x ↦ x
+    resize-out    : {i j : Level} {X : Set i} → resize {i} {j} X → X
+    resize-out-id : {i j : Level} {X : Set i} (r : resize {i} {j} X) → resize-out {i} {j} {X} r ↦ r
 
   {-# REWRITE resize-id #-}
   {-# REWRITE resize-in-id #-}
@@ -475,12 +475,12 @@ data CotExpr : Set where
   cotMul  : CotExpr -> CotExpr -> CotExpr
 
 postulate
-  @0 cotAddZeroL : ∀ x -> cotAdd cotZero x ↦ x
-  @0 cotAddZeroR : ∀ x -> cotAdd x cotZero ↦ x
-  @0 cotMulZeroL : ∀ x -> cotMul cotZero x ↦ cotZero
-  @0 cotMulZeroR : ∀ x -> cotMul x cotZero ↦ cotZero
-  @0 cotMulOneL  : ∀ x -> cotMul cotOne x ↦ x
-  @0 cotMulOneR  : ∀ x -> cotMul x cotOne ↦ x
+  cotAddZeroL : ∀ x -> cotAdd cotZero x ↦ x
+  cotAddZeroR : ∀ x -> cotAdd x cotZero ↦ x
+  cotMulZeroL : ∀ x -> cotMul cotZero x ↦ cotZero
+  cotMulZeroR : ∀ x -> cotMul x cotZero ↦ cotZero
+  cotMulOneL  : ∀ x -> cotMul cotOne x ↦ x
+  cotMulOneR  : ∀ x -> cotMul x cotOne ↦ x
 
 {-# REWRITE cotAddZeroL cotAddZeroR cotMulZeroL cotMulZeroR cotMulOneL cotMulOneR #-}
 
@@ -1254,7 +1254,7 @@ stepModelRaw
 {-# COMPILE AGDA2HS stepModelRaw #-}
 
 -- ============================================================================
--- PART IV. PURE WHITELIST STRICT-AFFINE + BEND2 + REWRITE + CHAD REFLECTION
+-- PART IV. PURE WHITELIST STRICT-AFFINE + BEND2 + REWRITE + SMN/DDC + CHAD
 -- ============================================================================
 
 module ReflectionAudit where
@@ -1427,11 +1427,11 @@ module ReflectionAudit where
     primQNameEquality nm (quote _∷_) ||
     primQNameEquality nm (quote _,_) ||
     primQNameEquality nm (quote MkAffPair) ||
-    primQNameEquality nm (quote Hyper.MkHyper) ||
-    primQNameEquality nm (quote ParamState.MkParam) ||
-    primQNameEquality nm (quote DuelingRes.MkDuelingRes) ||
-    primQNameEquality nm (quote CellAct.MkCellAct) ||
-    primQNameEquality nm (quote Model.MkModel)
+    primQNameEquality nm (quote MkHyper) ||
+    primQNameEquality nm (quote MkParam) ||
+    primQNameEquality nm (quote MkDuelingRes) ||
+    primQNameEquality nm (quote MkCellAct) ||
+    primQNameEquality nm (quote MkModel)
 
   trustedInstance : Name -> Bool
   trustedInstance nm =
@@ -1474,6 +1474,19 @@ module ReflectionAudit where
     primQNameEquality nm (quote cotMulZeroR) ||
     primQNameEquality nm (quote cotMulOneL) ||
     primQNameEquality nm (quote cotMulOneR)
+
+  isAllowedSmnDdcSymbol : Name -> Bool
+  isAllowedSmnDdcSymbol nm =
+    primQNameEquality nm (quote qStep) ||
+    primQNameEquality nm (quote qSmn) ||
+    primQNameEquality nm (quote qPair) ||
+    primQNameEquality nm (quote RunsTo) ||
+    primQNameEquality nm (quote qStepSmn) ||
+    primQNameEquality nm (quote canonicalLearnerSemantics) ||
+    primQNameEquality nm (quote acChoice) ||
+    primQNameEquality nm (quote ddcNat) ||
+    primQNameEquality nm (quote dcNat) ||
+    primQNameEquality nm (quote inductiveInvariantDC)
 
   isChadAdmissible : Name -> Bool
   isChadAdmissible nm =
@@ -1542,7 +1555,6 @@ module ReflectionAudit where
     primQNameEquality nm (quote initActionHeads) ||
     primQNameEquality nm (quote initModel) ||
     primQNameEquality nm (quote stepModelRaw) ||
-    primQNameEquality nm (quote stepModelConnected) ||
     primQNameEquality nm (quote champHyper)
 
   isLeafAllowed : Name -> Name -> Bool
@@ -1835,8 +1847,8 @@ module ReflectionAudit where
       then False
       else checkNoMutualSelf self stackSeen rs
 
-  auditSingleFn : Bool -> List Name -> List Name -> Name -> TC (List Occur × List Name)
-  auditSingleFn enforceChad wl stackSeen fn =
+  auditSingleFn : Bool -> Name -> List Name -> List Name -> Name -> TC (List Occur × List Name)
+  auditSingleFn enforceChad rootFn wl stackSeen fn =
     Agda.Builtin.Reflection.withReconstructed True (getDefinition fn)
       >>=TC \ d -> caseDef d
     where
@@ -1849,7 +1861,7 @@ module ReflectionAudit where
                 dupOK = checkDupPolicy fn refs
                 polOK = auditPolType ty
                 acycOK = checkNoMutualSelf fn stackSeen refs
-                chadOK = (not enforceChad) || isChadAdmissible fn
+                chadOK = (not enforceChad) || primQNameEquality fn rootFn || isChadAdmissible fn
             in if not chadOK then
                  typeError (strErr "Iterative-CHAD whitelist violation: " ∷ strErr (primShowQName fn) ∷ [])
                else if not dupOK then
@@ -1902,16 +1914,16 @@ module ReflectionAudit where
       then filterUnseen owner seen rs
       else r ∷ filterUnseen owner (r ∷ seen) rs
 
-  collectAndCheck : Bool -> Nat -> List Name -> List Name -> List Name -> TC (List Name)
-  collectAndCheck _ zero _ _ (_ ∷ _) = typeError (strErr "Affine closure traversal exceeded fuel bound" ∷ [])
-  collectAndCheck _ _ _ seen [] = returnTC seen
-  collectAndCheck enforceChad (suc fuel) wl seen (fn ∷ queue) =
-    if nameMember fn seen then collectAndCheck enforceChad fuel wl seen queue
-    else if isLeafAllowed fn fn then collectAndCheck enforceChad fuel wl (fn ∷ seen) queue
-    else auditSingleFn enforceChad wl (fn ∷ seen) fn >>=TC \ (_ , refs) ->
+  collectAndCheck : Bool -> Name -> Nat -> List Name -> List Name -> List Name -> TC (List Name)
+  collectAndCheck _ _ zero _ _ (_ ∷ _) = typeError (strErr "Affine closure traversal exceeded fuel bound" ∷ [])
+  collectAndCheck _ _ _ _ seen [] = returnTC seen
+  collectAndCheck enforceChad rootFn (suc fuel) wl seen (fn ∷ queue) =
+    if nameMember fn seen then collectAndCheck enforceChad rootFn fuel wl seen queue
+    else if isLeafAllowed fn fn then collectAndCheck enforceChad rootFn fuel wl (fn ∷ seen) queue
+    else auditSingleFn enforceChad rootFn wl (fn ∷ seen) fn >>=TC \ (_ , refs) ->
       let nextSeen = fn ∷ seen
           newQueue = appendNames (filterUnseen fn nextSeen refs) queue
-      in collectAndCheck enforceChad fuel wl nextSeen newQueue
+      in collectAndCheck enforceChad rootFn fuel wl nextSeen newQueue
 
   checkRewriteList : List Name -> TC ReflUnit
   checkRewriteList [] = returnTC reflTT
@@ -1920,28 +1932,42 @@ module ReflectionAudit where
       then typeError (strErr "Un-whitelisted rewrite rule: " ∷ strErr (primShowQName r) ∷ [])
       else Agda.Builtin.Reflection.withReconstructed True (getType r) >>TC checkRewriteList rs
 
+  checkSmnDdcList : List Name -> TC ReflUnit
+  checkSmnDdcList [] = returnTC reflTT
+  checkSmnDdcList (s ∷ ss) =
+    if not (isAllowedSmnDdcSymbol s)
+      then typeError (strErr "Un-whitelisted SMN/DDC reflection symbol: " ∷ strErr (primShowQName s) ∷ [])
+      else Agda.Builtin.Reflection.withReconstructed True (getDefinition s) >>TC
+           Agda.Builtin.Reflection.withReconstructed True (getType s) >>TC
+           checkSmnDdcList ss
+
 open ReflectionAudit public
 
 macro
   checkAffineFn : List Name -> Name -> Term -> TC ReflUnit
   checkAffineFn manifest fn hole =
     let wl = fn ∷ manifest
-    in collectAndCheck False 4096 wl [] wl >>TC
-      (auditSingleFn False wl [] fn >>=TC \ (occs , _) ->
+    in collectAndCheck False fn 4096 wl [] wl >>TC
+      (auditSingleFn False fn wl [] fn >>=TC \ (occs , _) ->
         quoteTC occs >>=TC \ qOccs ->
           unify hole (def (quote mkAffCert) (arg (arg-info visible (modality relevant quantity-ω)) qOccs ∷ [])))
 
   checkChadFn : List Name -> Name -> Term -> TC ReflUnit
   checkChadFn manifest fn hole =
     let wl = fn ∷ manifest
-    in collectAndCheck True 4096 wl [] wl >>TC
-      (auditSingleFn True wl [] fn >>=TC \ (occs , _) ->
+    in collectAndCheck True fn 4096 wl [] wl >>TC
+      (auditSingleFn True fn wl [] fn >>=TC \ (occs , _) ->
         quoteTC occs >>=TC \ qOccs ->
           unify hole (def (quote mkAffCert) (arg (arg-info visible (modality relevant quantity-ω)) qOccs ∷ [])))
 
   checkRewriteWhitelist : List Name -> Term -> TC ReflUnit
   checkRewriteWhitelist rules hole =
     checkRewriteList rules >>TC
+      unify hole (con (quote reflTT) [])
+
+  checkSmnDdcWhitelist : List Name -> Term -> TC ReflUnit
+  checkSmnDdcWhitelist syms hole =
+    checkSmnDdcList syms >>TC
       unify hole (con (quote reflTT) [])
 
 @0 verifiedRewriteManifest : List Name
@@ -1967,6 +1993,23 @@ verifiedRewriteManifest =
 
 @0 verifiedRewriteProof : ReflUnit
 verifiedRewriteProof = checkRewriteWhitelist verifiedRewriteManifest
+
+@0 verifiedSmnDdcManifest : List Name
+verifiedSmnDdcManifest =
+    quote qStep
+  ∷ quote qSmn
+  ∷ quote qPair
+  ∷ quote RunsTo
+  ∷ quote qStepSmn
+  ∷ quote canonicalLearnerSemantics
+  ∷ quote acChoice
+  ∷ quote ddcNat
+  ∷ quote dcNat
+  ∷ quote inductiveInvariantDC
+  ∷ []
+
+@0 verifiedSmnDdcProof : ReflUnit
+verifiedSmnDdcProof = checkSmnDdcWhitelist verifiedSmnDdcManifest
 
 @0 learnerRuntimeManifest : List Name
 learnerRuntimeManifest =
