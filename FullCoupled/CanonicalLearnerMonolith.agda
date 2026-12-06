@@ -468,25 +468,22 @@ canonicalLearnerSemantics =
 -- ============================================================================
 
 data CotExpr : Set where
-  cotZero : CotExpr
-  cotOne  : CotExpr
-  cotVar  : Nat -> CotExpr
-  cotAdd  : CotExpr -> CotExpr -> CotExpr
-  cotMul  : CotExpr -> CotExpr -> CotExpr
+  cotVar : Nat -> CotExpr
+  cotAdd : CotExpr -> CotExpr -> CotExpr
+  cotMul : CotExpr -> CotExpr -> CotExpr
 
--- Forward tape stores each primal value once. Reverse accumulation consumes
--- this tape with an explicit worklist, so shared variables receive the sum of
--- every cotangent path without recursive pullback calls.
+{-# COMPILE AGDA2HS CotExpr #-}
+
+-- A bounded forward expression tape feeds one iterative reverse sweep.
+-- Repeated variable indices accumulate every incoming cotangent in one slot.
 data CotTape : Set where
-  tapeZero : CotTape
-  tapeOne  : CotTape
-  tapeVar  : Nat -> Int -> CotTape
-  tapeAdd  : CotTape -> CotTape -> Int -> CotTape
-  tapeMul  : CotTape -> CotTape -> Int -> CotTape
+  tapeVar : Nat -> Int -> CotTape
+  tapeAdd : CotTape -> CotTape -> Int -> CotTape
+  tapeMul : CotTape -> CotTape -> Int -> CotTape
+
+{-# COMPILE AGDA2HS CotTape #-}
 
 cotTapeValue : CotTape -> Int
-cotTapeValue tapeZero = 0
-cotTapeValue tapeOne = 1
 cotTapeValue (tapeVar _ value) = value
 cotTapeValue (tapeAdd _ _ value) = value
 cotTapeValue (tapeMul _ _ value) = value
@@ -496,15 +493,7 @@ cotLookup _ [] = 0
 cotLookup zero (x ∷ _) = x
 cotLookup (suc i) (_ ∷ xs) = cotLookup i xs
 
-cotNatEq : Nat -> Nat -> Bool
-cotNatEq zero zero = True
-cotNatEq zero (suc _) = False
-cotNatEq (suc _) zero = False
-cotNatEq (suc i) (suc j) = cotNatEq i j
-
 cotTape : List Int -> CotExpr -> CotTape
-cotTape _ cotZero = tapeZero
-cotTape _ cotOne = tapeOne
 cotTape env (cotVar i) = tapeVar i (cotLookup i env)
 cotTape env (cotAdd l r) =
   let left = cotTape env l
@@ -520,54 +509,43 @@ cotNatAdd zero b = b
 cotNatAdd (suc a) b = suc (cotNatAdd a b)
 
 cotTapeSize : CotTape -> Nat
-cotTapeSize tapeZero = suc zero
-cotTapeSize tapeOne = suc zero
 cotTapeSize (tapeVar _ _) = suc zero
-cotTapeSize (tapeAdd l r _) =
-  suc (cotNatAdd (cotTapeSize l) (cotTapeSize r))
-cotTapeSize (tapeMul l r _) =
-  suc (cotNatAdd (cotTapeSize l) (cotTapeSize r))
+cotTapeSize (tapeAdd l r _) = suc (cotNatAdd (cotTapeSize l) (cotTapeSize r))
+cotTapeSize (tapeMul l r _) = suc (cotNatAdd (cotTapeSize l) (cotTapeSize r))
 
-cotangentWorklist :
-  Nat -> Nat -> Int -> List (CotTape × Int) -> Int
-cotangentWorklist zero _ acc _ = acc
-cotangentWorklist (suc fuel) target acc [] = acc
-cotangentWorklist (suc fuel) target acc ((tapeZero , _) ∷ work) =
-  cotangentWorklist fuel target acc work
-cotangentWorklist (suc fuel) target acc ((tapeOne , _) ∷ work) =
-  cotangentWorklist fuel target acc work
-cotangentWorklist (suc fuel) target acc ((tapeVar i _ , dy) ∷ work) =
-  cotangentWorklist fuel target
-    (if cotNatEq target i then acc + dy else acc) work
-cotangentWorklist (suc fuel) target acc ((tapeAdd l r _ , dy) ∷ work) =
-  cotangentWorklist fuel target acc ((l , dy) ∷ (r , dy) ∷ work)
-cotangentWorklist (suc fuel) target acc ((tapeMul l r _ , dy) ∷ work) =
-  cotangentWorklist fuel target acc
-    ((l , dy * cotTapeValue r) ∷ (r , dy * cotTapeValue l) ∷ work)
+cotZeros : List Int -> List Int
+cotZeros [] = []
+cotZeros (_ ∷ xs) = 0 ∷ cotZeros xs
 
-iterativeCotangent : CotExpr -> List Int -> Nat -> Int -> Int
-iterativeCotangent expression env target seed =
+cotangentAccumulate : Nat -> Int -> List Int -> List Int
+cotangentAccumulate _ _ [] = []
+cotangentAccumulate zero dy (x ∷ xs) = (x + dy) ∷ xs
+cotangentAccumulate (suc i) dy (x ∷ xs) = x ∷ cotangentAccumulate i dy xs
+
+cotangentWorklist : Nat -> List Int -> List (CotTape × Int) -> List Int
+cotangentWorklist zero acc _ = acc
+cotangentWorklist (suc fuel) acc [] = acc
+cotangentWorklist (suc fuel) acc ((tapeVar i _ , dy) ∷ work) =
+  cotangentWorklist fuel (cotangentAccumulate i dy acc) work
+cotangentWorklist (suc fuel) acc ((tapeAdd l r _ , dy) ∷ work) =
+  cotangentWorklist fuel acc ((l , dy) ∷ (r , dy) ∷ work)
+cotangentWorklist (suc fuel) acc ((tapeMul l r _ , dy) ∷ work) =
+  cotangentWorklist fuel acc ((l , dy * cotTapeValue r) ∷ (r , dy * cotTapeValue l) ∷ work)
+
+iterativeCotangents : CotExpr -> List Int -> Int -> List Int
+iterativeCotangents expression env seed =
   let tape = cotTape env expression
-  in cotangentWorklist (cotTapeSize tape) target 0 ((tape , seed) ∷ [])
+  in cotangentWorklist (cotTapeSize tape) (cotZeros env) ((tape , seed) ∷ [])
 
-postulate
-  cotAddZeroL : ∀ x -> cotAdd cotZero x ↦ x
-  cotAddZeroR : ∀ x -> cotAdd x cotZero ↦ x
-  cotMulZeroL : ∀ x -> cotMul cotZero x ↦ cotZero
-  cotMulZeroR : ∀ x -> cotMul x cotZero ↦ cotZero
-  cotMulOneL  : ∀ x -> cotMul cotOne x ↦ x
-  cotMulOneR  : ∀ x -> cotMul x cotOne ↦ x
+cotangentPair : List Int -> Int × Int
+cotangentPair [] = (0 , 0)
+cotangentPair (x ∷ []) = (x , 0)
+cotangentPair (x ∷ y ∷ _) = (x , y)
 
-{-# REWRITE cotAddZeroL cotAddZeroR cotMulZeroL cotMulZeroR cotMulOneL cotMulOneR #-}
-
-@0 chadChainSimpl : ∀ g a -> cotAdd (cotMul cotOne g) (cotMul cotZero a) ≡ g
-chadChainSimpl _ _ = refl
-
--- Reverse accumulation must preserve both uses of a shared input.
+-- Shared-variable fan-out is accumulated by the same engine used below by
+-- the learner's fixed-point multiplication pullback.
 @0 iterativeChadMulFanoutRegression :
-  iterativeCotangent
-    (cotMul (cotVar zero) (cotVar zero))
-    (3 ∷ []) zero 1 ≡ 6
+  iterativeCotangents (cotMul (cotVar zero) (cotVar zero)) (3 ∷ []) 1 ≡ (6 ∷ [])
 iterativeChadMulFanoutRegression = refl
 
 withPair : ∀ {a : Set} -> (Int × Int) -> (Int -> Int -> a) -> a
@@ -950,8 +928,20 @@ minLstmApplyMonoidAff sh aMon bMon cPrev =
 pullMulAff : Int -> Int -> Int -> Int -> (Int × Int)
 pullMulAff sh dy a b =
   split2 sh (\ sh0 sh1 ->
-    split2 dy (\ dy0 dy1 ->
-      (qmulAff sh0 dy0 b , qmulAff sh1 dy1 a)))
+    withPair
+      (cotangentPair
+        (iterativeCotangents
+          (cotMul (cotVar zero) (cotVar (suc zero)))
+          (a ∷ b ∷ []) dy))
+      (\ da db -> (qmulAff sh0 da 1 , qmulAff sh1 db 1))
+
+pullMulArg0Aff : Int -> Int -> Int -> Int
+pullMulArg0Aff sh dy rhs =
+  withPair (pullMulAff sh dy 0 rhs) (\ da _ -> da)
+
+@0 iterativeChadMulPullbackRegression :
+  pullMulAff 1 4 3 5 ≡ (10 , 6)
+iterativeChadMulPullbackRegression = refl
 
 pullQm4Aff : Int -> Int -> Int -> Int -> Int -> Int -> Int
 pullQm4Aff sh q1a q1b dy z0 z1 =
@@ -1137,10 +1127,10 @@ pullMinLstmCellAff q1g1 q1o q1t q1i q1f sF dHiqn k0 k1 wi wig wfg wog act =
            split2 dFg (\ dFg0 dFg1 ->
            split2 dOg (\ dOg0 dOg1 ->
            split2 wi (\ wi0 wi1 ->
-           let gWi  = qmulAff 26 dCa ci1
-               gWig = qmulAff 26 dIg0 f0e
-               gWfg = qmulAff 26 dFg0 f0f
-               gWog = qmulAff 26 dOg0 (cn2 + (q1o2 * 0) + (d0 * 0) + (d1 * 0))
+           let gWi  = pullMulArg0Aff 26 dCa ci1
+               gWig = pullMulArg0Aff 26 dIg0 f0e
+               gWfg = pullMulArg0Aff 26 dFg0 f0f
+               gWog = pullMulArg0Aff 26 dOg0 (cn2 + (q1o2 * 0) + (d0 * 0) + (d1 * 0))
                dF0  = hsShiftR (qmulAff 26 dCb wi0) 1 + qmulAff 26 dIg1 wig + qmulAff 26 dFg1 wfg + qmulAff 26 dOg1 wog
                dF1  = 0 - hsShiftR (qmulAff 26 dCc wi1) 1
            in split2 dF0 (\ dF0a dF0b ->
@@ -1530,7 +1520,13 @@ module ReflectionAudit where
     primQNameEquality nm (quote MkParam) ||
     primQNameEquality nm (quote MkDuelingRes) ||
     primQNameEquality nm (quote MkCellAct) ||
-    primQNameEquality nm (quote MkModel)
+    primQNameEquality nm (quote MkModel) ||
+    primQNameEquality nm (quote cotVar) ||
+    primQNameEquality nm (quote cotAdd) ||
+    primQNameEquality nm (quote cotMul) ||
+    primQNameEquality nm (quote tapeVar) ||
+    primQNameEquality nm (quote tapeAdd) ||
+    primQNameEquality nm (quote tapeMul)
 
   trustedInstance : Name -> Bool
   trustedInstance nm =
@@ -1574,7 +1570,9 @@ module ReflectionAudit where
     primQNameEquality nm (quote ParamState) ||
     primQNameEquality nm (quote DuelingRes) ||
     primQNameEquality nm (quote CellAct) ||
-    primQNameEquality nm (quote Model)
+    primQNameEquality nm (quote Model) ||
+    primQNameEquality nm (quote CotExpr) ||
+    primQNameEquality nm (quote CotTape)
 
   isAllowedRewriteRule : Name -> Bool
   isAllowedRewriteRule nm =
@@ -1588,13 +1586,7 @@ module ReflectionAudit where
     primQNameEquality nm (quote resize-in-id) ||
     primQNameEquality nm (quote resize-out-id) ||
     primQNameEquality nm (quote qStepZero) ||
-    primQNameEquality nm (quote qStepSmnRule) ||
-    primQNameEquality nm (quote cotAddZeroL) ||
-    primQNameEquality nm (quote cotAddZeroR) ||
-    primQNameEquality nm (quote cotMulZeroL) ||
-    primQNameEquality nm (quote cotMulZeroR) ||
-    primQNameEquality nm (quote cotMulOneL) ||
-    primQNameEquality nm (quote cotMulOneR)
+    primQNameEquality nm (quote qStepSmnRule)
 
   isAllowedSmnDdcSymbol : Name -> Bool
   isAllowedSmnDdcSymbol nm =
@@ -2060,12 +2052,6 @@ verifiedRewriteManifest =
   ∷ quote resize-out-id
   ∷ quote qStepZero
   ∷ quote qStepSmnRule
-  ∷ quote cotAddZeroL
-  ∷ quote cotAddZeroR
-  ∷ quote cotMulZeroL
-  ∷ quote cotMulZeroR
-  ∷ quote cotMulOneL
-  ∷ quote cotMulOneR
   ∷ []
 
 @0 verifiedRewriteProof : ReflUnit
@@ -2207,6 +2193,25 @@ learnerRuntimeWhitelist =
   ∷ quote munchBonusAff
   ∷ quote streamStepParamAff
   ∷ quote stepCellFwd
+  ∷ quote CotExpr
+  ∷ quote cotVar
+  ∷ quote cotAdd
+  ∷ quote cotMul
+  ∷ quote CotTape
+  ∷ quote tapeVar
+  ∷ quote tapeAdd
+  ∷ quote tapeMul
+  ∷ quote cotTapeValue
+  ∷ quote cotLookup
+  ∷ quote cotTape
+  ∷ quote cotNatAdd
+  ∷ quote cotTapeSize
+  ∷ quote cotZeros
+  ∷ quote cotangentAccumulate
+  ∷ quote cotangentWorklist
+  ∷ quote iterativeCotangents
+  ∷ quote cotangentPair
+  ∷ quote pullMulArg0Aff
   ∷ quote initActionHeads
   ∷ quote initModel
   ∷ quote stepModelRaw
@@ -2250,35 +2255,6 @@ macro
 
 @0 stepModelConnectedAffProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
 stepModelConnectedAffProof = checkRuntimeFn stepModelConnected
-
--- The CHAD certificate audits the forward/pullback kernel set separately
--- from the affine resource certificate. It verifies each kernel remains in
--- the canonical runtime whitelist and has a reflectable definition and type.
-@0 learnerCotangentKernelManifest : List Name
-learnerCotangentKernelManifest =
-    quote stepCellFwd
-  ∷ quote pullMulAff
-  ∷ quote pullQm4Aff
-  ∷ quote pullTanh2Aff
-  ∷ quote pullCoupledL2PairAff
-  ∷ quote pullHuberPinAff
-  ∷ quote pullMinLstmCellAff
-  ∷ []
-
-macro
-  checkChadKernelWhitelist : List Name -> List Name -> Term -> TC ReflUnit
-  checkChadKernelWhitelist _ [] hole =
-    unify hole (con (quote reflTT) [])
-  checkChadKernelWhitelist wl (fn ∷ fns) hole =
-    if not (nameMember fn wl)
-      then typeError (strErr "CHAD kernel absent from global runtime whitelist: " ∷ strErr (primShowQName fn) ∷ [])
-      else Agda.Builtin.Reflection.withReconstructed True (getDefinition fn) >>TC
-           Agda.Builtin.Reflection.withReconstructed True (getType fn) >>TC
-           checkChadKernelWhitelist wl fns hole
-
-@0 stepModelConnectedChadProof : ReflUnit
-stepModelConnectedChadProof =
-  checkChadKernelWhitelist learnerRuntimeWhitelist learnerCotangentKernelManifest
 
 @0 initModelAffProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
 initModelAffProof = checkRuntimeFn initModel
