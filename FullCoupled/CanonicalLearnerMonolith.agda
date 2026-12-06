@@ -1390,6 +1390,11 @@ module ReflectionAudit where
   nameMember _ [] = False
   nameMember x (y ∷ ys) = primQNameEquality x y || nameMember x ys
 
+  removeName : Name -> List Name -> List Name
+  removeName _ [] = []
+  removeName x (y ∷ ys) =
+    if primQNameEquality x y then removeName x ys else y ∷ removeName x ys
+
   appendNats : List Nat -> List Nat -> List Nat
   appendNats [] ys = ys
   appendNats (x ∷ xs) ys = x ∷ appendNats xs ys
@@ -1868,7 +1873,10 @@ module ReflectionAudit where
               >>=TC \ ty ->
                 if not (auditStrictlyPositive d ty)
                   then typeError (strErr "Non-positive or dead-wall constructor: " ∷ strErr (primShowQName fn) ∷ [])
-                  else returnTC ([] , d ∷ refsPolType ty)
+                  -- The constructor's result type necessarily names its
+                  -- owning datatype. That edge is already covered by the
+                  -- parent data-type audit, not a runtime recursion edge.
+                  else returnTC ([] , removeName d (refsPolType ty))
       caseDef axiom =
         if nameMember fn wl && (trustedAxiom fn || trustedType fn || trustedInstance fn)
           then returnTC ([] , [])
@@ -2132,6 +2140,11 @@ dupIntOnlyAtCopyBoundary = refl
 @0 dupIntRejectedOutsideCopyBoundary :
   isLeafAllowed learnerRuntimeWhitelist (quote split3) (quote dupInt) ≡ False
 dupIntRejectedOutsideCopyBoundary = refl
+
+@0 constructorOwnerIsNotADependency :
+  removeName (quote Model) (quote Model ∷ quote ParamState ∷ []) ≡
+    (quote ParamState ∷ [])
+constructorOwnerIsNotADependency = refl
 
 macro
   checkRuntimeFn : Name -> Term -> TC ReflUnit
