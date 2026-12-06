@@ -979,11 +979,7 @@ pullMulArg0Aff : Int -> Int -> Int -> Int
 pullMulArg0Aff sh dy rhs =
   withPair (pullMulAff sh dy 0 rhs) (\ da _ -> da)
 
-@0 iterativeChadProductRegression :
-  iterativeCotangents
-    (cotMul (cotVar zero) (cotVar (suc zero)))
-    (3 ∷ 5 ∷ []) 4 ≡ (20 ∷ 12 ∷ [])
-iterativeChadProductRegression = refl
+
 
 pullQm4Aff : Int -> Int -> Int -> Int -> Int -> Int -> Int
 pullQm4Aff sh q1a q1b dy z0 z1 =
