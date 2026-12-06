@@ -1858,6 +1858,53 @@ module ReflectionAudit where
   auditPolType (lit _)    = True
   auditPolType _          = False
 
+  appendTerms : List Term -> List Term -> List Term
+  appendTerms [] ys = ys
+  appendTerms (x ∷ xs) ys = x ∷ appendTerms xs ys
+
+  auditValTypeFailures : Term -> List Term
+  auditValTypeFailures (var _ es) = auditValTypeArgsFailures es
+  auditValTypeFailures (def d es) =
+    if isAllowedRuntimeData d then auditValTypeArgsFailures es else def d es ∷ []
+  auditValTypeFailures (con c es) =
+    if isAllowedDataCon c then auditValTypeArgsFailures es else con c es ∷ []
+  auditValTypeFailures (lit _) = []
+  auditValTypeFailures (reflPi (arg info d) (reflAbs _ c)) with isErasedDomain (arg info d)
+  ... | True = auditValTypeFailures c
+  ... | False =
+    appendTerms
+      (if auditValType d then [] else auditValTypeFailures d)
+      (auditValTypeFailures c)
+  auditValTypeFailures t = t ∷ []
+
+  auditValTypeArgsFailures : List (Arg Term) -> List Term
+  auditValTypeArgsFailures [] = []
+  auditValTypeArgsFailures (arg info t ∷ es) =
+    if isRuntimeArg info
+      then appendTerms
+        (if auditValType t then [] else auditValTypeFailures t)
+        (auditValTypeArgsFailures es)
+      else auditValTypeArgsFailures es
+
+  auditPolTypeFailures : ReflType -> List Term
+  auditPolTypeFailures (reflPi (arg info d) (reflAbs _ c)) with isErasedDomain (arg info d)
+  ... | True = auditPolTypeFailures c
+  ... | False =
+    appendTerms
+      (if auditValType d then [] else auditValTypeFailures d)
+      (auditPolTypeFailures c)
+  auditPolTypeFailures (var _ es) = auditValTypeArgsFailures es
+  auditPolTypeFailures (def d es) =
+    if isAllowedRuntimeData d then auditValTypeArgsFailures es else def d es ∷ []
+  auditPolTypeFailures (con c es) =
+    if isAllowedDataCon c then auditValTypeArgsFailures es else con c es ∷ []
+  auditPolTypeFailures (lit _) = []
+  auditPolTypeFailures t = t ∷ []
+
+  auditFailuresErr : List Term -> List ErrorPart
+  auditFailuresErr [] = []
+  auditFailuresErr (t ∷ ts) = termErr t ∷ auditFailuresErr ts
+
   checkNoMutualSelf : Name -> List Name -> List Name -> Bool
   checkNoMutualSelf _ _ [] = True
   checkNoMutualSelf self stackSeen (r ∷ rs) =
@@ -1896,7 +1943,7 @@ module ReflectionAudit where
                else if not dupOK then
                  typeError (strErr "Affine copy policy violation in " ∷ strErr (primShowQName fn) ∷ [])
                else if not polOK then
-                 typeError (strErr "Bend/QTT live-dead wall violation in " ∷ strErr (primShowQName fn) ∷ termErr ty ∷ [])
+                 typeError (strErr "Bend/QTT live-dead wall violation in " ∷ strErr (primShowQName fn) ∷ auditFailuresErr (auditPolTypeFailures ty))
                else if not acycOK then
                  typeError (strErr "Mutual recursion cycle banned in live runtime: " ∷ strErr (primShowQName fn) ∷ [])
                else if not affineOK then
