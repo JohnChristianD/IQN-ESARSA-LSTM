@@ -563,6 +563,8 @@ iterativeCotangents expression zeroShape seed =
   withCotTapeResult (cotTape expression) (\ tape size _ ->
     cotangentWorklist size (cotZeros zeroShape) ((tape , seed) ∷ []))
 
+{-# COMPILE AGDA2HS iterativeCotangents #-}
+
 cotangentPair : List Int -> Int × Int
 cotangentPair [] = (0 , 0)
 cotangentPair (x ∷ []) = (x , 0)
