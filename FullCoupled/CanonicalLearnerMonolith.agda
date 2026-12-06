@@ -1569,12 +1569,10 @@ module ReflectionAudit where
       in (ec , ok && nameMember c wl && isAllowedDataCon c)
     auditTermVec wl erasedIdxs allowDup (def f es) =
       if allowDup && primQNameEquality f (quote withPair)
-        then
-          let (ec , ok) = auditCopyPairSpine wl erasedIdxs es
-          in (ec , ok && nameMember f wl)
-        else
-          let (ec , ok) = auditElimsVec wl erasedIdxs False es
-          in (ec , ok && nameMember f wl)
+        then (let (ec , ok) = auditCopyPairSpine wl erasedIdxs es
+              in (ec , ok && nameMember f wl))
+        else (let (ec , ok) = auditElimsVec wl erasedIdxs False es
+              in (ec , ok && nameMember f wl))
     auditTermVec wl erasedIdxs _ (lam _ (reflAbs _ body)) =
       popLam0 (auditTermVec wl (shiftIdxs erasedIdxs) False body)
     auditTermVec _ _ _ (pat-lam [] _) = ([] , False)
