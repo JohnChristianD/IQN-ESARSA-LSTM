@@ -504,6 +504,8 @@ cotFuelAdd : CotFuel -> CotFuel -> CotFuel
 cotFuelAdd CotFuelZero b = b
 cotFuelAdd (CotFuelSuc a) b = CotFuelSuc (cotFuelAdd a b)
 
+{-# COMPILE AGDA2HS cotFuelAdd #-}
+
 -- Forward construction returns tape, exact worklist fuel, and primal value
 -- as one affine package.
 data CotTapeResult : Set where
@@ -514,6 +516,8 @@ data CotTapeResult : Set where
 withCotTapeResult :
   ∀ {a : Set} -> CotTapeResult -> (CotTape -> CotFuel -> Int -> a) -> a
 withCotTapeResult (MkCotTapeResult tape size value) k = k tape size value
+
+{-# COMPILE AGDA2HS withCotTapeResult #-}
 
 cotTape : CotExpr -> CotTapeResult
 cotTape (CotVar i value) =
@@ -535,15 +539,21 @@ cotTape (CotMul l r) =
             (CotFuelSuc (cotFuelAdd leftSize rightSize))
             (leftValueForProduct * rightValueForProduct)))))
 
+{-# COMPILE AGDA2HS cotTape #-}
+
 cotZeros : List Int -> List Int
 cotZeros [] = []
 cotZeros (_ ∷ xs) = 0 ∷ cotZeros xs
+
+{-# COMPILE AGDA2HS cotZeros #-}
 
 cotangentAccumulate : CotIndex -> Int -> List Int -> List Int
 cotangentAccumulate _ _ [] = []
 cotangentAccumulate CotIndexZero dy (x ∷ xs) = (x + dy) ∷ xs
 cotangentAccumulate (CotIndexSuc i) dy (x ∷ xs) =
   x ∷ cotangentAccumulate i dy xs
+
+{-# COMPILE AGDA2HS cotangentAccumulate #-}
 
 cotangentWorklist : CotFuel -> List Int -> List (CotTape × Int) -> List Int
 cotangentWorklist CotFuelZero acc _ = acc
@@ -557,6 +567,8 @@ cotangentWorklist (CotFuelSuc fuel) acc ((TapeMul l r leftValue rightValue , dy)
   split2 dy (\ dy0 dy1 ->
     cotangentWorklist fuel acc
       ((l , dy0 * rightValue) ∷ (r , dy1 * leftValue) ∷ work))
+
+{-# COMPILE AGDA2HS cotangentWorklist #-}
 
 iterativeCotangents : CotExpr -> List Int -> Int -> List Int
 iterativeCotangents expression zeroShape seed =
