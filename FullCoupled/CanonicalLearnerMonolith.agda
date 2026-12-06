@@ -1,6 +1,7 @@
 {-# OPTIONS
 --erasure
 --rewriting
+--confluence-check
 --no-eta-equality
 --no-projection-like
 --no-fast-reduce
