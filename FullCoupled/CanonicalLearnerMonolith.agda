@@ -4,10 +4,7 @@
 --no-eta-equality
 --no-projection-like
 --no-fast-reduce
---with-K
---cubical=no-glue
 --erased-quotients
---erased-matches
 #-}
 
 module FullCoupled.CanonicalLearnerMonolith where
