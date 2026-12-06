@@ -484,6 +484,13 @@ data CotTape : Set where
   tapeAdd  : CotTape -> CotTape -> Int -> CotTape
   tapeMul  : CotTape -> CotTape -> Int -> CotTape
 
+cotTapeValue : CotTape -> Int
+cotTapeValue tapeZero = 0
+cotTapeValue tapeOne = 1
+cotTapeValue (tapeVar _ value) = value
+cotTapeValue (tapeAdd _ _ value) = value
+cotTapeValue (tapeMul _ _ value) = value
+
 cotLookup : Nat -> List Int -> Int
 cotLookup _ [] = 0
 cotLookup zero (x ∷ _) = x
@@ -507,13 +514,6 @@ cotTape env (cotMul l r) =
   let left = cotTape env l
       right = cotTape env r
   in tapeMul left right (cotTapeValue left * cotTapeValue right)
-
-cotTapeValue : CotTape -> Int
-cotTapeValue tapeZero = 0
-cotTapeValue tapeOne = 1
-cotTapeValue (tapeVar _ value) = value
-cotTapeValue (tapeAdd _ _ value) = value
-cotTapeValue (tapeMul _ _ value) = value
 
 cotNatAdd : Nat -> Nat -> Nat
 cotNatAdd zero b = b
