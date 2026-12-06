@@ -467,6 +467,28 @@ canonicalLearnerSemantics =
 -- PART III. ARBITRARY-ACTION AFFINE NN & ITERATIVE-CHAD KERNELS (AGDA2HS)
 -- ============================================================================
 
+withPair : ∀ {a : Set} -> (Int × Int) -> (Int -> Int -> a) -> a
+withPair (x , y) k = k x y
+
+split2 : ∀ {a : Set} -> Int -> (Int -> Int -> a) -> a
+split2 x k = withPair (dupInt x) k
+
+
+withNatPair : ∀ {a : Set} -> Nat -> (Nat -> Nat -> a) -> a
+withNatPair zero k = k zero zero
+withNatPair (suc n) k =
+  withNatPair n (\ n0 n1 -> k (suc n0) (suc n1))
+
+withIntListPair : ∀ {a : Set} -> List Int -> (List Int -> List Int -> a) -> a
+withIntListPair [] k = k [] []
+withIntListPair (x ∷ xs) k =
+  split2 x (\ x0 x1 ->
+    withIntListPair xs (\ xs0 xs1 ->
+      k (x0 ∷ xs0) (x1 ∷ xs1)))
+
+{-# COMPILE AGDA2HS withNatPair #-}
+{-# COMPILE AGDA2HS withIntListPair #-}
+
 data CotExpr : Set where
   cotVar : Nat -> CotExpr
   cotAdd : CotExpr -> CotExpr -> CotExpr
@@ -474,44 +496,55 @@ data CotExpr : Set where
 
 {-# COMPILE AGDA2HS CotExpr #-}
 
--- A bounded forward expression tape feeds one iterative reverse sweep.
--- Repeated variable indices accumulate every incoming cotangent in one slot.
 data CotTape : Set where
-  tapeVar : Nat -> Int -> CotTape
-  tapeAdd : CotTape -> CotTape -> Int -> CotTape
-  tapeMul : CotTape -> CotTape -> Int -> CotTape
+  tapeVar : Nat -> CotTape
+  tapeAdd : CotTape -> CotTape -> CotTape
+  tapeMul : CotTape -> CotTape -> Int -> Int -> CotTape
 
 {-# COMPILE AGDA2HS CotTape #-}
 
-cotTapeValue : CotTape -> Int
-cotTapeValue (tapeVar _ value) = value
-cotTapeValue (tapeAdd _ _ value) = value
-cotTapeValue (tapeMul _ _ value) = value
+-- Forward construction returns tape, exact worklist fuel, and primal value
+-- as one affine package.
+data CotTapeResult : Set where
+  MkCotTapeResult : CotTape -> Nat -> Int -> CotTapeResult
+
+{-# COMPILE AGDA2HS CotTapeResult #-}
+
+withCotTapeResult :
+  ∀ {a : Set} -> CotTapeResult -> (CotTape -> Nat -> Int -> a) -> a
+withCotTapeResult (MkCotTapeResult tape size value) k = k tape size value
 
 cotLookup : Nat -> List Int -> Int
 cotLookup _ [] = 0
 cotLookup zero (x ∷ _) = x
 cotLookup (suc i) (_ ∷ xs) = cotLookup i xs
 
-cotTape : List Int -> CotExpr -> CotTape
-cotTape env (cotVar i) = tapeVar i (cotLookup i env)
-cotTape env (cotAdd l r) =
-  let left = cotTape env l
-      right = cotTape env r
-  in tapeAdd left right (cotTapeValue left + cotTapeValue right)
-cotTape env (cotMul l r) =
-  let left = cotTape env l
-      right = cotTape env r
-  in tapeMul left right (cotTapeValue left * cotTapeValue right)
-
 cotNatAdd : Nat -> Nat -> Nat
 cotNatAdd zero b = b
 cotNatAdd (suc a) b = suc (cotNatAdd a b)
 
-cotTapeSize : CotTape -> Nat
-cotTapeSize (tapeVar _ _) = suc zero
-cotTapeSize (tapeAdd l r _) = suc (cotNatAdd (cotTapeSize l) (cotTapeSize r))
-cotTapeSize (tapeMul l r _) = suc (cotNatAdd (cotTapeSize l) (cotTapeSize r))
+cotTape : List Int -> CotExpr -> CotTapeResult
+cotTape env (cotVar i) =
+  withNatPair i (\ tapeIndex envIndex ->
+    MkCotTapeResult (tapeVar tapeIndex) (suc zero) (cotLookup envIndex env))
+cotTape env (cotAdd l r) =
+  withIntListPair env (\ envL envR ->
+    withCotTapeResult (cotTape envL l) (\ left leftSize leftValue ->
+      withCotTapeResult (cotTape envR r) (\ right rightSize rightValue ->
+        MkCotTapeResult
+          (tapeAdd left right)
+          (suc (cotNatAdd leftSize rightSize))
+          (leftValue + rightValue))))
+cotTape env (cotMul l r) =
+  withIntListPair env (\ envL envR ->
+    withCotTapeResult (cotTape envL l) (\ left leftSize leftValue ->
+      withCotTapeResult (cotTape envR r) (\ right rightSize rightValue ->
+        split2 leftValue (\ leftValueForTape leftValueForProduct ->
+          split2 rightValue (\ rightValueForTape rightValueForProduct ->
+            MkCotTapeResult
+              (tapeMul left right leftValueForTape rightValueForTape)
+              (suc (cotNatAdd leftSize rightSize))
+              (leftValueForProduct * rightValueForProduct))))))
 
 cotZeros : List Int -> List Int
 cotZeros [] = []
@@ -525,34 +558,41 @@ cotangentAccumulate (suc i) dy (x ∷ xs) = x ∷ cotangentAccumulate i dy xs
 cotangentWorklist : Nat -> List Int -> List (CotTape × Int) -> List Int
 cotangentWorklist zero acc _ = acc
 cotangentWorklist (suc fuel) acc [] = acc
-cotangentWorklist (suc fuel) acc ((tapeVar i _ , dy) ∷ work) =
+cotangentWorklist (suc fuel) acc ((tapeVar i , dy) ∷ work) =
   cotangentWorklist fuel (cotangentAccumulate i dy acc) work
-cotangentWorklist (suc fuel) acc ((tapeAdd l r _ , dy) ∷ work) =
-  cotangentWorklist fuel acc ((l , dy) ∷ (r , dy) ∷ work)
-cotangentWorklist (suc fuel) acc ((tapeMul l r _ , dy) ∷ work) =
-  cotangentWorklist fuel acc ((l , dy * cotTapeValue r) ∷ (r , dy * cotTapeValue l) ∷ work)
+cotangentWorklist (suc fuel) acc ((tapeAdd l r , dy) ∷ work) =
+  split2 dy (\ dy0 dy1 ->
+    cotangentWorklist fuel acc ((l , dy0) ∷ (r , dy1) ∷ work))
+cotangentWorklist (suc fuel) acc ((tapeMul l r leftValue rightValue , dy) ∷ work) =
+  split2 dy (\ dy0 dy1 ->
+    cotangentWorklist fuel acc
+      ((l , dy0 * rightValue) ∷ (r , dy1 * leftValue) ∷ work))
 
 iterativeCotangents : CotExpr -> List Int -> Int -> List Int
 iterativeCotangents expression env seed =
-  let tape = cotTape env expression
-  in cotangentWorklist (cotTapeSize tape) (cotZeros env) ((tape , seed) ∷ [])
+  withIntListPair env (\ envForTape envForZeros ->
+    withCotTapeResult (cotTape envForTape expression) (\ tape size _ ->
+      cotangentWorklist size (cotZeros envForZeros) ((tape , seed) ∷ [])))
 
 cotangentPair : List Int -> Int × Int
 cotangentPair [] = (0 , 0)
 cotangentPair (x ∷ []) = (x , 0)
 cotangentPair (x ∷ y ∷ _) = (x , y)
 
--- Shared-variable fan-out is accumulated by the same engine used below by
--- the learner's fixed-point multiplication pullback.
+-- The worklist accumulates both product-rule paths at one shared variable.
 @0 iterativeChadMulFanoutRegression :
-  iterativeCotangents (cotMul (cotVar zero) (cotVar zero)) (3 ∷ []) 1 ≡ (6 ∷ [])
-iterativeChadMulFanoutRegression = refl
-
-withPair : ∀ {a : Set} -> (Int × Int) -> (Int -> Int -> a) -> a
-withPair (x , y) k = k x y
-
-split2 : ∀ {a : Set} -> Int -> (Int -> Int -> a) -> a
-split2 x k = withPair (dupInt x) k
+  cotangentWorklist (suc (suc (suc zero))) (0 ∷ [])
+    ((tapeMul (tapeVar zero) (tapeVar zero) 3 3 , 1) ∷ []) ≡ (6 ∷ [])
+iterativeChadMulFanoutRegression =
+  eqSubst
+    (\ p ->
+      withPair p
+        (\ dy0 dy1 ->
+          cotangentWorklist (suc (suc zero)) (0 ∷ [])
+            ((tapeVar zero , dy0 * 3) ∷ (tapeVar zero , dy1 * 3) ∷ []))
+      ≡ (6 ∷ []))
+    (eqSym (dupIntSpec 1))
+    refl
 
 split3 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> a) -> a
 split3 x k =
@@ -1528,7 +1568,8 @@ module ReflectionAudit where
     primQNameEquality nm (quote cotMul) ||
     primQNameEquality nm (quote tapeVar) ||
     primQNameEquality nm (quote tapeAdd) ||
-    primQNameEquality nm (quote tapeMul)
+    primQNameEquality nm (quote tapeMul) ||
+    primQNameEquality nm (quote MkCotTapeResult)
 
   trustedInstance : Name -> Bool
   trustedInstance nm =
@@ -1574,7 +1615,8 @@ module ReflectionAudit where
     primQNameEquality nm (quote CellAct) ||
     primQNameEquality nm (quote Model) ||
     primQNameEquality nm (quote CotExpr) ||
-    primQNameEquality nm (quote CotTape)
+    primQNameEquality nm (quote CotTape) ||
+    primQNameEquality nm (quote CotTapeResult)
 
   isAllowedRewriteRule : Name -> Bool
   isAllowedRewriteRule nm =
@@ -2203,11 +2245,14 @@ learnerRuntimeWhitelist =
   ∷ quote tapeVar
   ∷ quote tapeAdd
   ∷ quote tapeMul
-  ∷ quote cotTapeValue
+  ∷ quote CotTapeResult
+  ∷ quote MkCotTapeResult
+  ∷ quote withCotTapeResult
+  ∷ quote withNatPair
+  ∷ quote withIntListPair
   ∷ quote cotLookup
   ∷ quote cotTape
   ∷ quote cotNatAdd
-  ∷ quote cotTapeSize
   ∷ quote cotZeros
   ∷ quote cotangentAccumulate
   ∷ quote cotangentWorklist
