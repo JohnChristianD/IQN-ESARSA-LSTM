@@ -475,34 +475,34 @@ split2 x k = withPair (dupInt x) k
 
 
 data CotIndex : Set where
-  cotIndexZero : CotIndex
-  cotIndexSuc : CotIndex -> CotIndex
+  CotIndexZero : CotIndex
+  CotIndexSuc : CotIndex -> CotIndex
 
 {-# COMPILE AGDA2HS CotIndex #-}
 
 data CotExpr : Set where
-  cotVar : CotIndex -> Int -> CotExpr
-  cotAdd : CotExpr -> CotExpr -> CotExpr
-  cotMul : CotExpr -> CotExpr -> CotExpr
+  CotVar : CotIndex -> Int -> CotExpr
+  CotAdd : CotExpr -> CotExpr -> CotExpr
+  CotMul : CotExpr -> CotExpr -> CotExpr
 
 {-# COMPILE AGDA2HS CotExpr #-}
 
 data CotTape : Set where
-  tapeVar : CotIndex -> CotTape
-  tapeAdd : CotTape -> CotTape -> CotTape
-  tapeMul : CotTape -> CotTape -> Int -> Int -> CotTape
+  TapeVar : CotIndex -> CotTape
+  TapeAdd : CotTape -> CotTape -> CotTape
+  TapeMul : CotTape -> CotTape -> Int -> Int -> CotTape
 
 {-# COMPILE AGDA2HS CotTape #-}
 
 data CotFuel : Set where
-  cotFuelZero : CotFuel
-  cotFuelSuc : CotFuel -> CotFuel
+  CotFuelZero : CotFuel
+  CotFuelSuc : CotFuel -> CotFuel
 
 {-# COMPILE AGDA2HS CotFuel #-}
 
 cotFuelAdd : CotFuel -> CotFuel -> CotFuel
-cotFuelAdd cotFuelZero b = b
-cotFuelAdd (cotFuelSuc a) b = cotFuelSuc (cotFuelAdd a b)
+cotFuelAdd CotFuelZero b = b
+cotFuelAdd (CotFuelSuc a) b = CotFuelSuc (cotFuelAdd a b)
 
 -- Forward construction returns tape, exact worklist fuel, and primal value
 -- as one affine package.
@@ -516,23 +516,23 @@ withCotTapeResult :
 withCotTapeResult (MkCotTapeResult tape size value) k = k tape size value
 
 cotTape : CotExpr -> CotTapeResult
-cotTape (cotVar i value) =
-  MkCotTapeResult (tapeVar i) (cotFuelSuc cotFuelZero) value
-cotTape (cotAdd l r) =
+cotTape (CotVar i value) =
+  MkCotTapeResult (TapeVar i) (CotFuelSuc CotFuelZero) value
+cotTape (CotAdd l r) =
   withCotTapeResult (cotTape l) (\ left leftSize leftValue ->
     withCotTapeResult (cotTape r) (\ right rightSize rightValue ->
       MkCotTapeResult
-        (tapeAdd left right)
-        (cotFuelSuc (cotFuelAdd leftSize rightSize))
+        (TapeAdd left right)
+        (CotFuelSuc (cotFuelAdd leftSize rightSize))
         (leftValue + rightValue)))
-cotTape (cotMul l r) =
+cotTape (CotMul l r) =
   withCotTapeResult (cotTape l) (\ left leftSize leftValue ->
     withCotTapeResult (cotTape r) (\ right rightSize rightValue ->
       split2 leftValue (\ leftValueForTape leftValueForProduct ->
         split2 rightValue (\ rightValueForTape rightValueForProduct ->
           MkCotTapeResult
-            (tapeMul left right leftValueForTape rightValueForTape)
-            (cotFuelSuc (cotFuelAdd leftSize rightSize))
+            (TapeMul left right leftValueForTape rightValueForTape)
+            (CotFuelSuc (cotFuelAdd leftSize rightSize))
             (leftValueForProduct * rightValueForProduct)))))
 
 cotZeros : List Int -> List Int
@@ -541,19 +541,19 @@ cotZeros (_ ∷ xs) = 0 ∷ cotZeros xs
 
 cotangentAccumulate : CotIndex -> Int -> List Int -> List Int
 cotangentAccumulate _ _ [] = []
-cotangentAccumulate cotIndexZero dy (x ∷ xs) = (x + dy) ∷ xs
-cotangentAccumulate (cotIndexSuc i) dy (x ∷ xs) =
+cotangentAccumulate CotIndexZero dy (x ∷ xs) = (x + dy) ∷ xs
+cotangentAccumulate (CotIndexSuc i) dy (x ∷ xs) =
   x ∷ cotangentAccumulate i dy xs
 
 cotangentWorklist : CotFuel -> List Int -> List (CotTape × Int) -> List Int
-cotangentWorklist cotFuelZero acc _ = acc
-cotangentWorklist (cotFuelSuc fuel) acc [] = acc
-cotangentWorklist (cotFuelSuc fuel) acc ((tapeVar i , dy) ∷ work) =
+cotangentWorklist CotFuelZero acc _ = acc
+cotangentWorklist (CotFuelSuc fuel) acc [] = acc
+cotangentWorklist (CotFuelSuc fuel) acc ((TapeVar i , dy) ∷ work) =
   cotangentWorklist fuel (cotangentAccumulate i dy acc) work
-cotangentWorklist (cotFuelSuc fuel) acc ((tapeAdd l r , dy) ∷ work) =
+cotangentWorklist (CotFuelSuc fuel) acc ((TapeAdd l r , dy) ∷ work) =
   split2 dy (\ dy0 dy1 ->
     cotangentWorklist fuel acc ((l , dy0) ∷ (r , dy1) ∷ work))
-cotangentWorklist (cotFuelSuc fuel) acc ((tapeMul l r leftValue rightValue , dy) ∷ work) =
+cotangentWorklist (CotFuelSuc fuel) acc ((TapeMul l r leftValue rightValue , dy) ∷ work) =
   split2 dy (\ dy0 dy1 ->
     cotangentWorklist fuel acc
       ((l , dy0 * rightValue) ∷ (r , dy1 * leftValue) ∷ work))
@@ -570,15 +570,15 @@ cotangentPair (x ∷ y ∷ _) = (x , y)
 
 -- The worklist accumulates both product-rule paths at one shared variable.
 @0 iterativeChadMulFanoutRegression :
-  cotangentWorklist (cotFuelSuc (cotFuelSuc (cotFuelSuc cotFuelZero))) (0 ∷ [])
-    ((tapeMul (tapeVar cotIndexZero) (tapeVar cotIndexZero) 3 3 , 1) ∷ []) ≡ (6 ∷ [])
+  cotangentWorklist (CotFuelSuc (CotFuelSuc (CotFuelSuc CotFuelZero))) (0 ∷ [])
+    ((TapeMul (TapeVar CotIndexZero) (TapeVar CotIndexZero) 3 3 , 1) ∷ []) ≡ (6 ∷ [])
 iterativeChadMulFanoutRegression =
   eqSubst
     (\ p ->
       withPair p
         (\ dy0 dy1 ->
-          cotangentWorklist (cotFuelSuc (cotFuelSuc cotFuelZero)) (0 ∷ [])
-            ((tapeVar cotIndexZero , dy0 * 3) ∷ (tapeVar cotIndexZero , dy1 * 3) ∷ []))
+          cotangentWorklist (CotFuelSuc (CotFuelSuc CotFuelZero)) (0 ∷ [])
+            ((TapeVar CotIndexZero , dy0 * 3) ∷ (TapeVar CotIndexZero , dy1 * 3) ∷ []))
       ≡ (6 ∷ []))
     (eqSym (dupIntSpec 1))
     refl
@@ -960,8 +960,8 @@ pullMulAff sh dy a b =
     withPair
       (cotangentPair
         (iterativeCotangents
-          (cotMul (cotVar cotIndexZero a)
-                  (cotVar (cotIndexSuc cotIndexZero) b))
+          (CotMul (CotVar CotIndexZero a)
+                  (CotVar (CotIndexSuc CotIndexZero) b))
           (0 ∷ 0 ∷ []) dy))
       (\ da db -> (qmulAff sh0 da 1 , qmulAff sh1 db 1)))
 
@@ -1549,16 +1549,16 @@ module ReflectionAudit where
     primQNameEquality nm (quote MkDuelingRes) ||
     primQNameEquality nm (quote MkCellAct) ||
     primQNameEquality nm (quote MkModel) ||
-    primQNameEquality nm (quote cotIndexZero) ||
-    primQNameEquality nm (quote cotIndexSuc) ||
-    primQNameEquality nm (quote cotVar) ||
-    primQNameEquality nm (quote cotAdd) ||
-    primQNameEquality nm (quote cotMul) ||
-    primQNameEquality nm (quote tapeVar) ||
-    primQNameEquality nm (quote tapeAdd) ||
-    primQNameEquality nm (quote tapeMul) ||
-    primQNameEquality nm (quote cotFuelZero) ||
-    primQNameEquality nm (quote cotFuelSuc) ||
+    primQNameEquality nm (quote CotIndexZero) ||
+    primQNameEquality nm (quote CotIndexSuc) ||
+    primQNameEquality nm (quote CotVar) ||
+    primQNameEquality nm (quote CotAdd) ||
+    primQNameEquality nm (quote CotMul) ||
+    primQNameEquality nm (quote TapeVar) ||
+    primQNameEquality nm (quote TapeAdd) ||
+    primQNameEquality nm (quote TapeMul) ||
+    primQNameEquality nm (quote CotFuelZero) ||
+    primQNameEquality nm (quote CotFuelSuc) ||
     primQNameEquality nm (quote MkCotTapeResult)
 
   trustedInstance : Name -> Bool
@@ -2230,19 +2230,19 @@ learnerRuntimeWhitelist =
   ∷ quote streamStepParamAff
   ∷ quote stepCellFwd
   ∷ quote CotIndex
-  ∷ quote cotIndexZero
-  ∷ quote cotIndexSuc
+  ∷ quote CotIndexZero
+  ∷ quote CotIndexSuc
   ∷ quote CotExpr
-  ∷ quote cotVar
-  ∷ quote cotAdd
-  ∷ quote cotMul
+  ∷ quote CotVar
+  ∷ quote CotAdd
+  ∷ quote CotMul
   ∷ quote CotTape
-  ∷ quote tapeVar
-  ∷ quote tapeAdd
-  ∷ quote tapeMul
+  ∷ quote TapeVar
+  ∷ quote TapeAdd
+  ∷ quote TapeMul
   ∷ quote CotFuel
-  ∷ quote cotFuelZero
-  ∷ quote cotFuelSuc
+  ∷ quote CotFuelZero
+  ∷ quote CotFuelSuc
   ∷ quote cotFuelAdd
   ∷ quote CotTapeResult
   ∷ quote MkCotTapeResult
