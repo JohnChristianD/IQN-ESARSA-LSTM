@@ -1,11 +1,14 @@
 {-# OPTIONS
 --erasure
 --rewriting
+--confluence-check
+--exact-split
 --no-eta-equality
 --no-projection-like
 --no-fast-reduce
 --with-K
 --cubical=no-glue
+--injective-type-constructors
 #-}
 
 module FullCoupled.CanonicalLearnerMonolith where
