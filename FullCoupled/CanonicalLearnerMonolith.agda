@@ -487,6 +487,14 @@ postulate
 @0 chadChainSimpl : ∀ g a -> cotAdd (cotMul cotOne g) (cotMul cotZero a) ≡ g
 chadChainSimpl _ _ = refl
 
+-- RED regression: reverse accumulation must preserve both uses of a shared
+-- input. The implementation is introduced after this test is observed red.
+@0 iterativeChadMulFanoutRegression :
+  iterativeCotangent
+    (cotMul (cotVar zero) (cotVar zero))
+    (3 ∷ []) zero 1 ≡ 6
+iterativeChadMulFanoutRegression = refl
+
 withPair : ∀ {a : Set} -> (Int × Int) -> (Int -> Int -> a) -> a
 withPair (x , y) k = k x y
 
