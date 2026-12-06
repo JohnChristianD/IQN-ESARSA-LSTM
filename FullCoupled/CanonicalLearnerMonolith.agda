@@ -1409,6 +1409,7 @@ module ReflectionAudit where
     primQNameEquality nm (quote Bool) ||
     primQNameEquality nm (quote Nat) ||
     primQNameEquality nm (quote IsTrue) ||
+    primQNameEquality nm (quote IsFalse) ||
     primQNameEquality nm (quote ReflUnit) ||
     primQNameEquality nm (quote List) ||
     primQNameEquality nm (quote _×_) ||
@@ -1422,6 +1423,7 @@ module ReflectionAudit where
     primQNameEquality nm (quote zero) ||
     primQNameEquality nm (quote suc) ||
     primQNameEquality nm (quote IsTrue.itsTrue) ||
+    primQNameEquality nm (quote IsFalse.itsFalse) ||
     primQNameEquality nm (quote reflTT) ||
     primQNameEquality nm (quote []) ||
     primQNameEquality nm (quote _∷_) ||
@@ -1445,6 +1447,14 @@ module ReflectionAudit where
     primQNameEquality nm (quote Agda.Primitive.lzero) ||
     primQNameEquality nm (quote Agda.Primitive.lsuc) ||
     primQNameEquality nm (quote Agda.Primitive._⊔_)
+
+  -- Agda2HS accepts these indexed singleton constraints as compile-time
+  -- evidence for literal desugaring. Its compiler checks each instance and
+  -- erases the evidence; they are not extracted runtime datatypes.
+  isAgda2HsErasedConstraint : Name -> Bool
+  isAgda2HsErasedConstraint nm =
+    primQNameEquality nm (quote IsTrue) ||
+    primQNameEquality nm (quote IsFalse)
 
   isAllowedRuntimeData : Name -> Bool
   isAllowedRuntimeData nm =
@@ -1876,6 +1886,8 @@ module ReflectionAudit where
       caseDef (data-type _ cs) =
         if not (isAllowedRuntimeData fn)
           then typeError (strErr "Un-whitelisted datatype in live runtime: " ∷ strErr (primShowQName fn) ∷ [])
+          else if isAgda2HsErasedConstraint fn
+            then returnTC ([] , cs)
           else
             Agda.Builtin.Reflection.withReconstructed True (getType fn)
               >>=TC \ ty ->
