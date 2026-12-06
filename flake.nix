@@ -26,7 +26,7 @@
           useLLVM = true;
         }) (ps: [ ps.ieee754 ps.vector ]);
 
-      -- All interactive and CI invocations use the same optimized LLVM flags.
+      # All interactive and CI invocations use the same optimized LLVM flags.
       ghcCommandFor = system:
         let
           pkgs = pkgsFor system;
