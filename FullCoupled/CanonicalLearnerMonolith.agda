@@ -1735,13 +1735,16 @@ module ReflectionAudit where
 
     posField : Name -> Term -> Bool
     posField d (reflPi (arg info dom) (reflAbs _ cod)) =
-      if isRuntimeArg info then noOccIn d dom && posField d cod else posField d cod
+      if isErasedDomain (arg info dom)
+        then posField d cod
+        else noOccIn d dom && posField d cod
     posField _ t = auditValType t
 
     auditStrictlyPositive : Name -> ReflType -> Bool
     auditStrictlyPositive d (reflPi (arg info dom) (reflAbs _ cod)) =
-      if isRuntimeArg info then posField d dom && auditStrictlyPositive d cod
-      else auditStrictlyPositive d cod
+      if isErasedDomain (arg info dom)
+        then auditStrictlyPositive d cod
+        else posField d dom && auditStrictlyPositive d cod
     auditStrictlyPositive _ t = auditValType t
 
     auditValType : Term -> Bool
