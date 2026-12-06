@@ -1862,44 +1862,45 @@ module ReflectionAudit where
   appendTerms [] ys = ys
   appendTerms (x ∷ xs) ys = x ∷ appendTerms xs ys
 
-  auditValTypeFailures : Term -> List Term
-  auditValTypeFailures (var _ es) = auditValTypeArgsFailures es
-  auditValTypeFailures (def d es) =
-    if isAllowedRuntimeData d then auditValTypeArgsFailures es else def d es ∷ []
-  auditValTypeFailures (con c es) =
-    if isAllowedDataCon c then auditValTypeArgsFailures es else con c es ∷ []
-  auditValTypeFailures (lit _) = []
-  auditValTypeFailures (reflPi (arg info d) (reflAbs _ c)) with isErasedDomain (arg info d)
-  ... | True = auditValTypeFailures c
-  ... | False =
-    appendTerms
-      (if auditValType d then [] else auditValTypeFailures d)
-      (auditValTypeFailures c)
-  auditValTypeFailures t = t ∷ []
+  mutual
+    auditValTypeFailures : Term -> List Term
+    auditValTypeFailures (var _ es) = auditValTypeArgsFailures es
+    auditValTypeFailures (def d es) =
+      if isAllowedRuntimeData d then auditValTypeArgsFailures es else def d es ∷ []
+    auditValTypeFailures (con c es) =
+      if isAllowedDataCon c then auditValTypeArgsFailures es else con c es ∷ []
+    auditValTypeFailures (lit _) = []
+    auditValTypeFailures (reflPi (arg info d) (reflAbs _ c)) with isErasedDomain (arg info d)
+    ... | True = auditValTypeFailures c
+    ... | False =
+      appendTerms
+        (if auditValType d then [] else auditValTypeFailures d)
+        (auditValTypeFailures c)
+    auditValTypeFailures t = t ∷ []
 
-  auditValTypeArgsFailures : List (Arg Term) -> List Term
-  auditValTypeArgsFailures [] = []
-  auditValTypeArgsFailures (arg info t ∷ es) =
-    if isRuntimeArg info
-      then appendTerms
-        (if auditValType t then [] else auditValTypeFailures t)
-        (auditValTypeArgsFailures es)
-      else auditValTypeArgsFailures es
+    auditValTypeArgsFailures : List (Arg Term) -> List Term
+    auditValTypeArgsFailures [] = []
+    auditValTypeArgsFailures (arg info t ∷ es) =
+      if isRuntimeArg info
+        then appendTerms
+          (if auditValType t then [] else auditValTypeFailures t)
+          (auditValTypeArgsFailures es)
+        else auditValTypeArgsFailures es
 
-  auditPolTypeFailures : ReflType -> List Term
-  auditPolTypeFailures (reflPi (arg info d) (reflAbs _ c)) with isErasedDomain (arg info d)
-  ... | True = auditPolTypeFailures c
-  ... | False =
-    appendTerms
-      (if auditValType d then [] else auditValTypeFailures d)
-      (auditPolTypeFailures c)
-  auditPolTypeFailures (var _ es) = auditValTypeArgsFailures es
-  auditPolTypeFailures (def d es) =
-    if isAllowedRuntimeData d then auditValTypeArgsFailures es else def d es ∷ []
-  auditPolTypeFailures (con c es) =
-    if isAllowedDataCon c then auditValTypeArgsFailures es else con c es ∷ []
-  auditPolTypeFailures (lit _) = []
-  auditPolTypeFailures t = t ∷ []
+    auditPolTypeFailures : ReflType -> List Term
+    auditPolTypeFailures (reflPi (arg info d) (reflAbs _ c)) with isErasedDomain (arg info d)
+    ... | True = auditPolTypeFailures c
+    ... | False =
+      appendTerms
+        (if auditValType d then [] else auditValTypeFailures d)
+        (auditPolTypeFailures c)
+    auditPolTypeFailures (var _ es) = auditValTypeArgsFailures es
+    auditPolTypeFailures (def d es) =
+      if isAllowedRuntimeData d then auditValTypeArgsFailures es else def d es ∷ []
+    auditPolTypeFailures (con c es) =
+      if isAllowedDataCon c then auditValTypeArgsFailures es else con c es ∷ []
+    auditPolTypeFailures (lit _) = []
+    auditPolTypeFailures t = t ∷ []
 
   auditFailuresErr : List Term -> List ErrorPart
   auditFailuresErr [] = []
