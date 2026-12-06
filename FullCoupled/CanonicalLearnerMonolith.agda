@@ -467,31 +467,137 @@ canonicalLearnerSemantics =
 -- PART III. ARBITRARY-ACTION AFFINE NN & ITERATIVE-CHAD KERNELS (AGDA2HS)
 -- ============================================================================
 
-data CotExpr : Set where
-  cotZero : CotExpr
-  cotOne  : CotExpr
-  cotVar  : Nat -> CotExpr
-  cotAdd  : CotExpr -> CotExpr -> CotExpr
-  cotMul  : CotExpr -> CotExpr -> CotExpr
-
-postulate
-  cotAddZeroL : ∀ x -> cotAdd cotZero x ↦ x
-  cotAddZeroR : ∀ x -> cotAdd x cotZero ↦ x
-  cotMulZeroL : ∀ x -> cotMul cotZero x ↦ cotZero
-  cotMulZeroR : ∀ x -> cotMul x cotZero ↦ cotZero
-  cotMulOneL  : ∀ x -> cotMul cotOne x ↦ x
-  cotMulOneR  : ∀ x -> cotMul x cotOne ↦ x
-
-{-# REWRITE cotAddZeroL cotAddZeroR cotMulZeroL cotMulZeroR cotMulOneL cotMulOneR #-}
-
-@0 chadChainSimpl : ∀ g a -> cotAdd (cotMul cotOne g) (cotMul cotZero a) ≡ g
-chadChainSimpl _ _ = refl
-
 withPair : ∀ {a : Set} -> (Int × Int) -> (Int -> Int -> a) -> a
 withPair (x , y) k = k x y
 
 split2 : ∀ {a : Set} -> Int -> (Int -> Int -> a) -> a
 split2 x k = withPair (dupInt x) k
+
+
+data CotIndex : Set where
+  CotIndexZero : CotIndex
+  CotIndexSuc : CotIndex -> CotIndex
+
+{-# COMPILE AGDA2HS CotIndex #-}
+
+data CotExpr : Set where
+  CotVar : CotIndex -> Int -> CotExpr
+  CotAdd : CotExpr -> CotExpr -> CotExpr
+  CotMul : CotExpr -> CotExpr -> CotExpr
+
+{-# COMPILE AGDA2HS CotExpr #-}
+
+data CotTape : Set where
+  TapeVar : CotIndex -> CotTape
+  TapeAdd : CotTape -> CotTape -> CotTape
+  TapeMul : CotTape -> CotTape -> Int -> Int -> CotTape
+
+{-# COMPILE AGDA2HS CotTape #-}
+
+data CotFuel : Set where
+  CotFuelZero : CotFuel
+  CotFuelSuc : CotFuel -> CotFuel
+
+{-# COMPILE AGDA2HS CotFuel #-}
+
+cotFuelAdd : CotFuel -> CotFuel -> CotFuel
+cotFuelAdd CotFuelZero b = b
+cotFuelAdd (CotFuelSuc a) b = CotFuelSuc (cotFuelAdd a b)
+
+{-# COMPILE AGDA2HS cotFuelAdd #-}
+
+-- Forward construction returns tape, exact worklist fuel, and primal value
+-- as one affine package.
+data CotTapeResult : Set where
+  MkCotTapeResult : CotTape -> CotFuel -> Int -> CotTapeResult
+
+{-# COMPILE AGDA2HS CotTapeResult #-}
+
+withCotTapeResult :
+  ∀ {a : Set} -> CotTapeResult -> (CotTape -> CotFuel -> Int -> a) -> a
+withCotTapeResult (MkCotTapeResult tape size value) k = k tape size value
+
+{-# COMPILE AGDA2HS withCotTapeResult #-}
+
+cotTape : CotExpr -> CotTapeResult
+cotTape (CotVar i value) =
+  MkCotTapeResult (TapeVar i) (CotFuelSuc CotFuelZero) value
+cotTape (CotAdd l r) =
+  withCotTapeResult (cotTape l) (\ left leftSize leftValue ->
+    withCotTapeResult (cotTape r) (\ right rightSize rightValue ->
+      MkCotTapeResult
+        (TapeAdd left right)
+        (CotFuelSuc (cotFuelAdd leftSize rightSize))
+        (leftValue + rightValue)))
+cotTape (CotMul l r) =
+  withCotTapeResult (cotTape l) (\ left leftSize leftValue ->
+    withCotTapeResult (cotTape r) (\ right rightSize rightValue ->
+      split2 leftValue (\ leftValueForTape leftValueForProduct ->
+        split2 rightValue (\ rightValueForTape rightValueForProduct ->
+          MkCotTapeResult
+            (TapeMul left right leftValueForTape rightValueForTape)
+            (CotFuelSuc (cotFuelAdd leftSize rightSize))
+            (leftValueForProduct * rightValueForProduct)))))
+
+{-# COMPILE AGDA2HS cotTape #-}
+
+cotZeros : List Int -> List Int
+cotZeros [] = []
+cotZeros (_ ∷ xs) = 0 ∷ cotZeros xs
+
+{-# COMPILE AGDA2HS cotZeros #-}
+
+cotangentAccumulate : CotIndex -> Int -> List Int -> List Int
+cotangentAccumulate _ _ [] = []
+cotangentAccumulate CotIndexZero dy (x ∷ xs) = (x + dy) ∷ xs
+cotangentAccumulate (CotIndexSuc i) dy (x ∷ xs) =
+  x ∷ cotangentAccumulate i dy xs
+
+{-# COMPILE AGDA2HS cotangentAccumulate #-}
+
+cotangentWorklist : CotFuel -> List Int -> List (CotTape × Int) -> List Int
+cotangentWorklist CotFuelZero acc _ = acc
+cotangentWorklist (CotFuelSuc fuel) acc [] = acc
+cotangentWorklist (CotFuelSuc fuel) acc ((TapeVar i , dy) ∷ work) =
+  cotangentWorklist fuel (cotangentAccumulate i dy acc) work
+cotangentWorklist (CotFuelSuc fuel) acc ((TapeAdd l r , dy) ∷ work) =
+  split2 dy (\ dy0 dy1 ->
+    cotangentWorklist fuel acc ((l , dy0) ∷ (r , dy1) ∷ work))
+cotangentWorklist (CotFuelSuc fuel) acc ((TapeMul l r leftValue rightValue , dy) ∷ work) =
+  split2 dy (\ dy0 dy1 ->
+    cotangentWorklist fuel acc
+      ((l , dy0 * rightValue) ∷ (r , dy1 * leftValue) ∷ work))
+
+{-# COMPILE AGDA2HS cotangentWorklist #-}
+
+iterativeCotangents : CotExpr -> List Int -> Int -> List Int
+iterativeCotangents expression zeroShape seed =
+  withCotTapeResult (cotTape expression) (\ tape size _ ->
+    cotangentWorklist size (cotZeros zeroShape) ((tape , seed) ∷ []))
+
+{-# COMPILE AGDA2HS iterativeCotangents #-}
+
+cotangentPair : List Int -> Int × Int
+cotangentPair [] = (0 , 0)
+cotangentPair (x ∷ []) = (x , 0)
+cotangentPair (x ∷ y ∷ _) = (x , y)
+
+{-# COMPILE AGDA2HS cotangentPair #-}
+
+-- The worklist accumulates both product-rule paths at one shared variable.
+@0 iterativeChadMulFanoutRegression :
+  cotangentWorklist (CotFuelSuc (CotFuelSuc (CotFuelSuc CotFuelZero))) (0 ∷ [])
+    ((TapeMul (TapeVar CotIndexZero) (TapeVar CotIndexZero) 3 3 , 1) ∷ []) ≡ (6 ∷ [])
+iterativeChadMulFanoutRegression =
+  eqSubst
+    (\ p ->
+      withPair p
+        (\ dy0 dy1 ->
+          cotangentWorklist (CotFuelSuc (CotFuelSuc CotFuelZero)) (0 ∷ [])
+            ((TapeVar CotIndexZero , dy0 * 3) ∷ (TapeVar CotIndexZero , dy1 * 3) ∷ []))
+      ≡ (6 ∷ []))
+    (eqSym (dupIntSpec 1))
+    refl
 
 split3 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> a) -> a
 split3 x k =
@@ -867,8 +973,21 @@ minLstmApplyMonoidAff sh aMon bMon cPrev =
 pullMulAff : Int -> Int -> Int -> Int -> (Int × Int)
 pullMulAff sh dy a b =
   split2 sh (\ sh0 sh1 ->
-    split2 dy (\ dy0 dy1 ->
-      (qmulAff sh0 dy0 b , qmulAff sh1 dy1 a)))
+    withPair
+      (cotangentPair
+        (iterativeCotangents
+          (CotMul (CotVar CotIndexZero a)
+                  (CotVar (CotIndexSuc CotIndexZero) b))
+          (0 ∷ 0 ∷ []) dy))
+      (\ da db -> (qmulAff sh0 da 1 , qmulAff sh1 db 1)))
+
+pullMulArg0Aff : Int -> Int -> Int -> Int
+pullMulArg0Aff sh dy rhs =
+  withPair (pullMulAff sh dy 0 rhs) (\ da _ -> da)
+
+{-# COMPILE AGDA2HS pullMulArg0Aff #-}
+
+
 
 pullQm4Aff : Int -> Int -> Int -> Int -> Int -> Int -> Int
 pullQm4Aff sh q1a q1b dy z0 z1 =
@@ -1054,10 +1173,10 @@ pullMinLstmCellAff q1g1 q1o q1t q1i q1f sF dHiqn k0 k1 wi wig wfg wog act =
            split2 dFg (\ dFg0 dFg1 ->
            split2 dOg (\ dOg0 dOg1 ->
            split2 wi (\ wi0 wi1 ->
-           let gWi  = qmulAff 26 dCa ci1
-               gWig = qmulAff 26 dIg0 f0e
-               gWfg = qmulAff 26 dFg0 f0f
-               gWog = qmulAff 26 dOg0 (cn2 + (q1o2 * 0) + (d0 * 0) + (d1 * 0))
+           let gWi  = pullMulArg0Aff 26 dCa ci1
+               gWig = pullMulArg0Aff 26 dIg0 f0e
+               gWfg = pullMulArg0Aff 26 dFg0 f0f
+               gWog = pullMulArg0Aff 26 dOg0 (cn2 + (q1o2 * 0) + (d0 * 0) + (d1 * 0))
                dF0  = hsShiftR (qmulAff 26 dCb wi0) 1 + qmulAff 26 dIg1 wig + qmulAff 26 dFg1 wfg + qmulAff 26 dOg1 wog
                dF1  = 0 - hsShiftR (qmulAff 26 dCc wi1) 1
            in split2 dF0 (\ dF0a dF0b ->
@@ -1447,7 +1566,18 @@ module ReflectionAudit where
     primQNameEquality nm (quote MkParam) ||
     primQNameEquality nm (quote MkDuelingRes) ||
     primQNameEquality nm (quote MkCellAct) ||
-    primQNameEquality nm (quote MkModel)
+    primQNameEquality nm (quote MkModel) ||
+    primQNameEquality nm (quote CotIndexZero) ||
+    primQNameEquality nm (quote CotIndexSuc) ||
+    primQNameEquality nm (quote CotVar) ||
+    primQNameEquality nm (quote CotAdd) ||
+    primQNameEquality nm (quote CotMul) ||
+    primQNameEquality nm (quote TapeVar) ||
+    primQNameEquality nm (quote TapeAdd) ||
+    primQNameEquality nm (quote TapeMul) ||
+    primQNameEquality nm (quote CotFuelZero) ||
+    primQNameEquality nm (quote CotFuelSuc) ||
+    primQNameEquality nm (quote MkCotTapeResult)
 
   trustedInstance : Name -> Bool
   trustedInstance nm =
@@ -1491,7 +1621,12 @@ module ReflectionAudit where
     primQNameEquality nm (quote ParamState) ||
     primQNameEquality nm (quote DuelingRes) ||
     primQNameEquality nm (quote CellAct) ||
-    primQNameEquality nm (quote Model)
+    primQNameEquality nm (quote Model) ||
+    primQNameEquality nm (quote CotIndex) ||
+    primQNameEquality nm (quote CotExpr) ||
+    primQNameEquality nm (quote CotTape) ||
+    primQNameEquality nm (quote CotFuel) ||
+    primQNameEquality nm (quote CotTapeResult)
 
   isAllowedRewriteRule : Name -> Bool
   isAllowedRewriteRule nm =
@@ -1505,13 +1640,7 @@ module ReflectionAudit where
     primQNameEquality nm (quote resize-in-id) ||
     primQNameEquality nm (quote resize-out-id) ||
     primQNameEquality nm (quote qStepZero) ||
-    primQNameEquality nm (quote qStepSmnRule) ||
-    primQNameEquality nm (quote cotAddZeroL) ||
-    primQNameEquality nm (quote cotAddZeroR) ||
-    primQNameEquality nm (quote cotMulZeroL) ||
-    primQNameEquality nm (quote cotMulZeroR) ||
-    primQNameEquality nm (quote cotMulOneL) ||
-    primQNameEquality nm (quote cotMulOneR)
+    primQNameEquality nm (quote qStepSmnRule)
 
   isAllowedSmnDdcSymbol : Name -> Bool
   isAllowedSmnDdcSymbol nm =
@@ -1977,12 +2106,6 @@ verifiedRewriteManifest =
   ∷ quote resize-out-id
   ∷ quote qStepZero
   ∷ quote qStepSmnRule
-  ∷ quote cotAddZeroL
-  ∷ quote cotAddZeroR
-  ∷ quote cotMulZeroL
-  ∷ quote cotMulZeroR
-  ∷ quote cotMulOneL
-  ∷ quote cotMulOneR
   ∷ []
 
 @0 verifiedRewriteProof : ReflUnit
@@ -2124,6 +2247,31 @@ learnerRuntimeWhitelist =
   ∷ quote munchBonusAff
   ∷ quote streamStepParamAff
   ∷ quote stepCellFwd
+  ∷ quote CotIndex
+  ∷ quote CotIndexZero
+  ∷ quote CotIndexSuc
+  ∷ quote CotExpr
+  ∷ quote CotVar
+  ∷ quote CotAdd
+  ∷ quote CotMul
+  ∷ quote CotTape
+  ∷ quote TapeVar
+  ∷ quote TapeAdd
+  ∷ quote TapeMul
+  ∷ quote CotFuel
+  ∷ quote CotFuelZero
+  ∷ quote CotFuelSuc
+  ∷ quote cotFuelAdd
+  ∷ quote CotTapeResult
+  ∷ quote MkCotTapeResult
+  ∷ quote withCotTapeResult
+  ∷ quote cotTape
+  ∷ quote cotZeros
+  ∷ quote cotangentAccumulate
+  ∷ quote cotangentWorklist
+  ∷ quote iterativeCotangents
+  ∷ quote cotangentPair
+  ∷ quote pullMulArg0Aff
   ∷ quote initActionHeads
   ∷ quote initModel
   ∷ quote stepModelRaw
@@ -2167,9 +2315,6 @@ macro
 
 @0 stepModelConnectedAffProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
 stepModelConnectedAffProof = checkRuntimeFn stepModelConnected
-
-@0 stepModelConnectedChadProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
-stepModelConnectedChadProof = checkRuntimeFn stepModelConnected
 
 @0 initModelAffProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
 initModelAffProof = checkRuntimeFn initModel

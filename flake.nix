@@ -26,6 +26,19 @@
           useLLVM = true;
         }) (ps: [ ps.ieee754 ps.vector ]);
 
+      # All interactive and CI invocations use the same optimized LLVM flags.
+      ghcCommandFor = system:
+        let
+          pkgs = pkgsFor system;
+          ghc = ghcFor system;
+        in pkgs.writeShellApplication {
+          name = "ghc";
+          runtimeInputs = [ ghc ];
+          text = ''
+            exec ${ghc}/bin/ghc -O2 -fllvm "$@"
+          '';
+        };
+
       baseLibFor = system:
         agda2hs-upstream.packages.${system}.base-lib;
 
@@ -134,7 +147,7 @@
       devShells = forAllSystems (system:
         let
           pkgs = pkgsFor system;
-          ghc = ghcFor system;
+          ghc = ghcCommandFor system;
           command = agda2hsCommand system;
         in {
           agda-ci = pkgs.mkShell {
