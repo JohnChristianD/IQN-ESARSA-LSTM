@@ -474,24 +474,21 @@ split2 : ∀ {a : Set} -> Int -> (Int -> Int -> a) -> a
 split2 x k = withPair (dupInt x) k
 
 
-withIntListPair : ∀ {a : Set} -> List Int -> (List Int -> List Int -> a) -> a
-withIntListPair [] k = k [] []
-withIntListPair (x ∷ xs) k =
-  split2 x (\ x0 x1 ->
-    withIntListPair xs (\ xs0 xs1 ->
-      k (x0 ∷ xs0) (x1 ∷ xs1)))
+data CotIndex : Set where
+  cotIndexZero : CotIndex
+  cotIndexSuc : CotIndex -> CotIndex
 
-{-# COMPILE AGDA2HS withIntListPair #-}
+{-# COMPILE AGDA2HS CotIndex #-}
 
 data CotExpr : Set where
-  cotVar : Int -> CotExpr
+  cotVar : CotIndex -> Int -> CotExpr
   cotAdd : CotExpr -> CotExpr -> CotExpr
   cotMul : CotExpr -> CotExpr -> CotExpr
 
 {-# COMPILE AGDA2HS CotExpr #-}
 
 data CotTape : Set where
-  tapeVar : Int -> CotTape
+  tapeVar : CotIndex -> CotTape
   tapeAdd : CotTape -> CotTape -> CotTape
   tapeMul : CotTape -> CotTape -> Int -> Int -> CotTape
 
@@ -518,52 +515,35 @@ withCotTapeResult :
   ∀ {a : Set} -> CotTapeResult -> (CotTape -> CotFuel -> Int -> a) -> a
 withCotTapeResult (MkCotTapeResult tape size value) k = k tape size value
 
-cotLookup : Int -> List Int -> Int
-cotLookup _ [] = 0
-cotLookup index (x ∷ xs) =
-  split2 index (\ indexCheck indexPath ->
-    if indexCheck < 0
-      then 0
-      else split2 indexPath (\ indexZero indexNext ->
-        if indexZero < 1 then x else cotLookup (indexNext - 1) xs))
-
-cotTape : List Int -> CotExpr -> CotTapeResult
-cotTape env (cotVar i) =
-  split2 i (\ tapeIndex envIndex ->
-    MkCotTapeResult (tapeVar tapeIndex) (cotFuelSuc cotFuelZero) (cotLookup envIndex env))
-cotTape env (cotAdd l r) =
-  withIntListPair env (\ envL envR ->
-    withCotTapeResult (cotTape envL l) (\ left leftSize leftValue ->
-      withCotTapeResult (cotTape envR r) (\ right rightSize rightValue ->
-        MkCotTapeResult
-          (tapeAdd left right)
-          (cotFuelSuc (cotFuelAdd leftSize rightSize))
-          (leftValue + rightValue))))
-cotTape env (cotMul l r) =
-  withIntListPair env (\ envL envR ->
-    withCotTapeResult (cotTape envL l) (\ left leftSize leftValue ->
-      withCotTapeResult (cotTape envR r) (\ right rightSize rightValue ->
-        split2 leftValue (\ leftValueForTape leftValueForProduct ->
-          split2 rightValue (\ rightValueForTape rightValueForProduct ->
-            MkCotTapeResult
-              (tapeMul left right leftValueForTape rightValueForTape)
-              (cotFuelSuc (cotFuelAdd leftSize rightSize))
-              (leftValueForProduct * rightValueForProduct))))))
+cotTape : CotExpr -> CotTapeResult
+cotTape (cotVar i value) =
+  MkCotTapeResult (tapeVar i) (cotFuelSuc cotFuelZero) value
+cotTape (cotAdd l r) =
+  withCotTapeResult (cotTape l) (\ left leftSize leftValue ->
+    withCotTapeResult (cotTape r) (\ right rightSize rightValue ->
+      MkCotTapeResult
+        (tapeAdd left right)
+        (cotFuelSuc (cotFuelAdd leftSize rightSize))
+        (leftValue + rightValue)))
+cotTape (cotMul l r) =
+  withCotTapeResult (cotTape l) (\ left leftSize leftValue ->
+    withCotTapeResult (cotTape r) (\ right rightSize rightValue ->
+      split2 leftValue (\ leftValueForTape leftValueForProduct ->
+        split2 rightValue (\ rightValueForTape rightValueForProduct ->
+          MkCotTapeResult
+            (tapeMul left right leftValueForTape rightValueForTape)
+            (cotFuelSuc (cotFuelAdd leftSize rightSize))
+            (leftValueForProduct * rightValueForProduct))))
 
 cotZeros : List Int -> List Int
 cotZeros [] = []
 cotZeros (_ ∷ xs) = 0 ∷ cotZeros xs
 
-cotangentAccumulate : Int -> Int -> List Int -> List Int
+cotangentAccumulate : CotIndex -> Int -> List Int -> List Int
 cotangentAccumulate _ _ [] = []
-cotangentAccumulate index dy (x ∷ xs) =
-  split2 index (\ indexCheck indexPath ->
-    if indexCheck < 0
-      then x ∷ xs
-      else split2 indexPath (\ indexZero indexNext ->
-        if indexZero < 1
-          then (x + dy) ∷ xs
-          else x ∷ cotangentAccumulate (indexNext - 1) dy xs))
+cotangentAccumulate cotIndexZero dy (x ∷ xs) = (x + dy) ∷ xs
+cotangentAccumulate (cotIndexSuc i) dy (x ∷ xs) =
+  x ∷ cotangentAccumulate i dy xs
 
 cotangentWorklist : CotFuel -> List Int -> List (CotTape × Int) -> List Int
 cotangentWorklist cotFuelZero acc _ = acc
@@ -579,10 +559,9 @@ cotangentWorklist (cotFuelSuc fuel) acc ((tapeMul l r leftValue rightValue , dy)
       ((l , dy0 * rightValue) ∷ (r , dy1 * leftValue) ∷ work))
 
 iterativeCotangents : CotExpr -> List Int -> Int -> List Int
-iterativeCotangents expression env seed =
-  withIntListPair env (\ envForTape envForZeros ->
-    withCotTapeResult (cotTape envForTape expression) (\ tape size _ ->
-      cotangentWorklist size (cotZeros envForZeros) ((tape , seed) ∷ [])))
+iterativeCotangents expression zeroShape seed =
+  withCotTapeResult (cotTape expression) (\ tape size _ ->
+    cotangentWorklist size (cotZeros zeroShape) ((tape , seed) ∷ []))
 
 cotangentPair : List Int -> Int × Int
 cotangentPair [] = (0 , 0)
@@ -592,14 +571,14 @@ cotangentPair (x ∷ y ∷ _) = (x , y)
 -- The worklist accumulates both product-rule paths at one shared variable.
 @0 iterativeChadMulFanoutRegression :
   cotangentWorklist (cotFuelSuc (cotFuelSuc (cotFuelSuc cotFuelZero))) (0 ∷ [])
-    ((tapeMul (tapeVar 0) (tapeVar 0) 3 3 , 1) ∷ []) ≡ (6 ∷ [])
+    ((tapeMul (tapeVar cotIndexZero) (tapeVar cotIndexZero) 3 3 , 1) ∷ []) ≡ (6 ∷ [])
 iterativeChadMulFanoutRegression =
   eqSubst
     (\ p ->
       withPair p
         (\ dy0 dy1 ->
           cotangentWorklist (cotFuelSuc (cotFuelSuc cotFuelZero)) (0 ∷ [])
-            ((tapeVar 0 , dy0 * 3) ∷ (tapeVar 0 , dy1 * 3) ∷ []))
+            ((tapeVar cotIndexZero , dy0 * 3) ∷ (tapeVar cotIndexZero , dy1 * 3) ∷ []))
       ≡ (6 ∷ []))
     (eqSym (dupIntSpec 1))
     refl
@@ -981,7 +960,8 @@ pullMulAff sh dy a b =
     withPair
       (cotangentPair
         (iterativeCotangents
-          (cotMul (cotVar 0) (cotVar 1))
+          (cotMul (cotVar cotIndexZero a)
+                  (cotVar (cotIndexSuc cotIndexZero) b))
           (a ∷ b ∷ []) dy))
       (\ da db -> (qmulAff sh0 da 1 , qmulAff sh1 db 1)))
 
@@ -1569,6 +1549,8 @@ module ReflectionAudit where
     primQNameEquality nm (quote MkDuelingRes) ||
     primQNameEquality nm (quote MkCellAct) ||
     primQNameEquality nm (quote MkModel) ||
+    primQNameEquality nm (quote cotIndexZero) ||
+    primQNameEquality nm (quote cotIndexSuc) ||
     primQNameEquality nm (quote cotVar) ||
     primQNameEquality nm (quote cotAdd) ||
     primQNameEquality nm (quote cotMul) ||
@@ -1622,6 +1604,7 @@ module ReflectionAudit where
     primQNameEquality nm (quote DuelingRes) ||
     primQNameEquality nm (quote CellAct) ||
     primQNameEquality nm (quote Model) ||
+    primQNameEquality nm (quote CotIndex) ||
     primQNameEquality nm (quote CotExpr) ||
     primQNameEquality nm (quote CotTape) ||
     primQNameEquality nm (quote CotFuel) ||
@@ -2246,6 +2229,9 @@ learnerRuntimeWhitelist =
   ∷ quote munchBonusAff
   ∷ quote streamStepParamAff
   ∷ quote stepCellFwd
+  ∷ quote CotIndex
+  ∷ quote cotIndexZero
+  ∷ quote cotIndexSuc
   ∷ quote CotExpr
   ∷ quote cotVar
   ∷ quote cotAdd
@@ -2261,8 +2247,6 @@ learnerRuntimeWhitelist =
   ∷ quote CotTapeResult
   ∷ quote MkCotTapeResult
   ∷ quote withCotTapeResult
-  ∷ quote withIntListPair
-  ∷ quote cotLookup
   ∷ quote cotTape
   ∷ quote cotZeros
   ∷ quote cotangentAccumulate
