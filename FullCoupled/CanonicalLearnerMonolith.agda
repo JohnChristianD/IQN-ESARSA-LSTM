@@ -1857,6 +1857,17 @@ module ReflectionAudit where
       then False
       else checkNoMutualSelf self stackSeen rs
 
+
+  -- A completed helper may be shared; only references into the active path
+  -- constitute a mutual-recursion back edge.
+  @0 sharedDependencyIsAcyclic :
+    checkNoMutualSelf (quote split4) [] (quote split2 ∷ []) ≡ True
+  sharedDependencyIsAcyclic = refl
+
+  @0 ancestorBackEdgeIsCyclic :
+    checkNoMutualSelf (quote split4) (quote split2 ∷ []) (quote split2 ∷ []) ≡ False
+  ancestorBackEdgeIsCyclic = refl
+
   auditSingleFn : Bool -> Name -> List Name -> List Name -> Name -> TC (List Occur × List Name)
   auditSingleFn enforceChad rootFn wl stackSeen fn =
     Agda.Builtin.Reflection.withReconstructed True (getDefinition fn)
@@ -1919,23 +1930,42 @@ module ReflectionAudit where
         if trustedPrimitive fn then returnTC ([] , []) else
           typeError (strErr "Un-whitelisted primitive in affine runtime closure: " ∷ strErr (primShowQName fn) ∷ [])
 
-  filterUnseen : Name -> List Name -> List Name -> List Name
-  filterUnseen _ _ [] = []
-  filterUnseen owner seen (r ∷ rs) =
-    if isLeafAllowed owner r || nameMember r seen
-      then filterUnseen owner seen rs
-      else r ∷ filterUnseen owner (r ∷ seen) rs
+  -- DFS keeps active ancestors separate from completed functions. A shared
+  -- dependency reached through two branches is a DAG edge, not a cycle.
+  mutual
+    auditClosure : Bool -> Name -> Nat -> List Name -> List Name -> List Name -> Name -> TC (List Name)
+    auditClosure enforceChad rootFn zero wl seen ancestors fn =
+      if nameMember fn ancestors then
+        typeError (strErr "Mutual recursion cycle banned in live runtime: " ∷ strErr (primShowQName fn) ∷ [])
+      else if nameMember fn seen then returnTC seen
+      else if isLeafAllowed fn fn then returnTC (fn ∷ seen)
+      else typeError (strErr "Affine closure traversal exceeded fuel bound" ∷ [])
+    auditClosure enforceChad rootFn (suc fuel) wl seen ancestors fn =
+      if nameMember fn ancestors then
+        typeError (strErr "Mutual recursion cycle banned in live runtime: " ∷ strErr (primShowQName fn) ∷ [])
+      else if nameMember fn seen then returnTC seen
+      else if isLeafAllowed fn fn then returnTC (fn ∷ seen)
+      else auditSingleFn enforceChad rootFn wl (fn ∷ ancestors) fn >>=TC \\ (_ , refs) ->
+        auditRefs enforceChad rootFn fuel wl (fn ∷ seen) fn (fn ∷ ancestors) refs
+
+    auditRefs : Bool -> Name -> Nat -> List Name -> List Name -> Name -> List Name -> List Name -> TC (List Name)
+    auditRefs _ _ _ _ seen _ _ [] = returnTC seen
+    auditRefs enforceChad rootFn zero wl seen owner ancestors (_ ∷ _) =
+      typeError (strErr "Affine closure traversal exceeded fuel bound" ∷ [])
+    auditRefs enforceChad rootFn (suc fuel) wl seen owner ancestors (r ∷ rs) =
+      if primQNameEquality r owner
+        then auditRefs enforceChad rootFn fuel wl seen owner ancestors rs
+      else if nameMember r ancestors
+        then typeError (strErr "Mutual recursion cycle banned in live runtime: " ∷ strErr (primShowQName r) ∷ [])
+      else auditClosure enforceChad rootFn fuel wl seen ancestors r >>=TC \\ seen′ ->
+        auditRefs enforceChad rootFn fuel wl seen′ owner ancestors rs
 
   collectAndCheck : Bool -> Name -> Nat -> List Name -> List Name -> List Name -> TC (List Name)
   collectAndCheck _ _ zero _ _ (_ ∷ _) = typeError (strErr "Affine closure traversal exceeded fuel bound" ∷ [])
   collectAndCheck _ _ _ _ seen [] = returnTC seen
   collectAndCheck enforceChad rootFn (suc fuel) wl seen (fn ∷ queue) =
-    if nameMember fn seen then collectAndCheck enforceChad rootFn fuel wl seen queue
-    else if isLeafAllowed fn fn then collectAndCheck enforceChad rootFn fuel wl (fn ∷ seen) queue
-    else auditSingleFn enforceChad rootFn wl (fn ∷ seen) fn >>=TC \ (_ , refs) ->
-      let nextSeen = fn ∷ seen
-          newQueue = appendNames (filterUnseen fn nextSeen refs) queue
-      in collectAndCheck enforceChad rootFn fuel wl nextSeen newQueue
+    auditClosure enforceChad rootFn fuel wl seen [] fn >>=TC \\ seen′ ->
+      collectAndCheck enforceChad rootFn fuel wl seen′ queue
 
   checkRewriteList : List Name -> TC ReflUnit
   checkRewriteList [] = returnTC reflTT
