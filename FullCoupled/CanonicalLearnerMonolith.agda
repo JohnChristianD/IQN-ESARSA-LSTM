@@ -2000,7 +2000,7 @@ stepModelConnected :
 stepModelConnected _ h x0 x1 eIn eOut r3 tau qIdx actIdx m =
   stepModelRaw h m x0 x1 eIn eOut r3 tau qIdx actIdx
 
-@0 learnerRuntimeWhitelist : List Name
+learnerRuntimeWhitelist : List Name
 learnerRuntimeWhitelist =
     quote stepModelConnected
   ∷ quote dupInt
