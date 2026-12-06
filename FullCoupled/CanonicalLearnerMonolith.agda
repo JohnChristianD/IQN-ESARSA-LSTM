@@ -25,7 +25,7 @@ open import Agda.Builtin.Reflection public
     ; Term; var; con; def; lam; pat-lam; lit; meta; unknown; agda-sort
     ; Clause; clause; absurd-clause
     ; Definition; function; data-type; record-type; data-cons; axiom; prim-fun
-    ; ErrorPart; strErr
+    ; ErrorPart; strErr; termErr
     ; TC; bindTC; returnTC; unify; typeError; quoteTC; getDefinition; getType
     )
   renaming (Type to ReflType; abs to reflAbs; pi to reflPi)
@@ -1896,7 +1896,7 @@ module ReflectionAudit where
                else if not dupOK then
                  typeError (strErr "Affine copy policy violation in " ∷ strErr (primShowQName fn) ∷ [])
                else if not polOK then
-                 typeError (strErr "Bend/QTT live-dead wall violation in " ∷ strErr (primShowQName fn) ∷ [])
+                 typeError (strErr "Bend/QTT live-dead wall violation in " ∷ strErr (primShowQName fn) ∷ termErr ty ∷ [])
                else if not acycOK then
                  typeError (strErr "Mutual recursion cycle banned in live runtime: " ∷ strErr (primShowQName fn) ∷ [])
                else if not affineOK then
