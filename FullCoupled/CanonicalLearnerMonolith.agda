@@ -933,7 +933,7 @@ pullMulAff sh dy a b =
         (iterativeCotangents
           (cotMul (cotVar zero) (cotVar (suc zero)))
           (a ∷ b ∷ []) dy))
-      (\ da db -> (qmulAff sh0 da 1 , qmulAff sh1 db 1))
+      (\ da db -> (qmulAff sh0 da 1 , qmulAff sh1 db 1)))
 
 pullMulArg0Aff : Int -> Int -> Int -> Int
 pullMulArg0Aff sh dy rhs =
