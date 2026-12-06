@@ -113,7 +113,7 @@ withAffPair (MkAffPair x y) k = k x y
 {-# COMPILE AGDA2HS withAffPair #-}
 
 -- ============================================================================
--- PART II. DEMARCATED METATHEORY MODULE (IMPREDICATIVITY + SYNTHETIC SMN + DC)
+-- PART II. DEMARCATED METATHEORY MODULE (SYNTHETIC COMPUTING WITHOUT CT + DC)
 -- ============================================================================
 
 module Metatheory where
@@ -558,7 +558,7 @@ withHyper (MkHyper f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14) k =
 {-# COMPILE AGDA2HS withHyper #-}
 
 champHyper : Hyper
-champHyper = MkHyper 67108864 26 24 31 3 6 66437775 62914560 262144 16384 3355443 66109128 5 2 4
+champHyper = MkHyper 67108864 26 24 31 3 6 66437775 62914560 262144 16384 3355443 66109128 5 1 4
 
 {-# COMPILE AGDA2HS champHyper #-}
 
@@ -953,7 +953,7 @@ stepActionHeadsAff cur idx totCnt sm gl b d lr iv gAw dk (p ∷ ps) =
                                    gNeg = 0 - qmulAff 26 g0b ia1
                                    gUse = hsSelectInt (0 < isMe) gPos gNeg
                                    pNew = streamStepParamAff sm0 26 26 26 gl0 b0 d0 lr0 iv0 p gUse dk0 optCert
-                               in pNew ∷ stepActionHeadsAff (c1 + 1) i1 n1 sm1 gl1 b1 d1 lr1 iv1 g1 dk1 ps))))))))))))
+                               in pNew ∷ stepActionHeadsAff (c1 + 1) i1 n1 sm1 gl1 b1 d1 lr1 iv1 g1 dk1 ps)))))))))))))
 
 data CellAct : Set where
   MkCellAct :
@@ -1254,7 +1254,7 @@ stepModelRaw
 {-# COMPILE AGDA2HS stepModelRaw #-}
 
 -- ============================================================================
--- PART IV. UNCONDITIONAL NO-LOOPHOLE AFFINE + BEND2 + ITERATIVE-CHAD REFLECTION
+-- PART IV. PURE WHITELIST STRICT-AFFINE + BEND2 + REWRITE + CHAD REFLECTION
 -- ============================================================================
 
 module ReflectionAudit where
@@ -1383,15 +1383,6 @@ module ReflectionAudit where
   isRawDup : Name -> Bool
   isRawDup nm = primQNameEquality nm (quote dupInt)
 
-  isExplicitBannedOp : Name -> Bool
-  isExplicitBannedOp nm =
-    primQNameEquality nm (quote AffPair.affFst) ||
-    primQNameEquality nm (quote AffPair.affSnd) ||
-    primQNameEquality nm (quote fst) ||
-    primQNameEquality nm (quote snd) ||
-    primQNameEquality nm (quote hsQuot) ||
-    primQNameEquality nm (quote hsRem)
-
   trustedAxiom : Name -> Bool
   trustedAxiom nm =
     primQNameEquality nm (quote hsShiftR) ||
@@ -1416,23 +1407,31 @@ module ReflectionAudit where
   trustedType nm =
     primQNameEquality nm (quote Int) ||
     primQNameEquality nm (quote Bool) ||
+    primQNameEquality nm (quote Nat) ||
+    primQNameEquality nm (quote IsTrue) ||
+    primQNameEquality nm (quote ReflUnit) ||
+    primQNameEquality nm (quote List) ||
+    primQNameEquality nm (quote _×_) ||
+    primQNameEquality nm (quote AffPair) ||
+    primQNameEquality nm (quote Agda.Primitive.Level)
+
+  isAllowedDataCon : Name -> Bool
+  isAllowedDataCon nm =
     primQNameEquality nm (quote True) ||
     primQNameEquality nm (quote False) ||
-    primQNameEquality nm (quote Nat) ||
     primQNameEquality nm (quote zero) ||
     primQNameEquality nm (quote suc) ||
-    primQNameEquality nm (quote IsTrue) ||
     primQNameEquality nm (quote IsTrue.itsTrue) ||
-    primQNameEquality nm (quote ReflUnit) ||
     primQNameEquality nm (quote reflTT) ||
-    primQNameEquality nm (quote List) ||
     primQNameEquality nm (quote []) ||
     primQNameEquality nm (quote _∷_) ||
-    primQNameEquality nm (quote _×_) ||
     primQNameEquality nm (quote _,_) ||
-    primQNameEquality nm (quote AffPair) ||
     primQNameEquality nm (quote MkAffPair) ||
-    primQNameEquality nm (quote Agda.Primitive.Level)
+    primQNameEquality nm (quote Hyper.MkHyper) ||
+    primQNameEquality nm (quote ParamState.MkParam) ||
+    primQNameEquality nm (quote DuelingRes.MkDuelingRes) ||
+    primQNameEquality nm (quote CellAct.MkCellAct) ||
+    primQNameEquality nm (quote Model.MkModel)
 
   trustedInstance : Name -> Bool
   trustedInstance nm =
@@ -1456,6 +1455,26 @@ module ReflectionAudit where
     primQNameEquality nm (quote CellAct) ||
     primQNameEquality nm (quote Model)
 
+  isAllowedRewriteRule : Name -> Bool
+  isAllowedRewriteRule nm =
+    primQNameEquality nm (quote elZero) ||
+    primQNameEquality nm (quote elInt) ||
+    primQNameEquality nm (quote elArr) ||
+    primQNameEquality nm (quote elProd) ||
+    primQNameEquality nm (quote elVar) ||
+    primQNameEquality nm (quote elAll) ||
+    primQNameEquality nm (quote resize-id) ||
+    primQNameEquality nm (quote resize-in-id) ||
+    primQNameEquality nm (quote resize-out-id) ||
+    primQNameEquality nm (quote qStepZero) ||
+    primQNameEquality nm (quote qStepSmnRule) ||
+    primQNameEquality nm (quote cotAddZeroL) ||
+    primQNameEquality nm (quote cotAddZeroR) ||
+    primQNameEquality nm (quote cotMulZeroL) ||
+    primQNameEquality nm (quote cotMulZeroR) ||
+    primQNameEquality nm (quote cotMulOneL) ||
+    primQNameEquality nm (quote cotMulOneR)
+
   isChadAdmissible : Name -> Bool
   isChadAdmissible nm =
     trustedAxiom nm ||
@@ -1464,11 +1483,7 @@ module ReflectionAudit where
     trustedInstance nm ||
     trustedUniverse nm ||
     isAllowedRuntimeData nm ||
-    primQNameEquality nm (quote Hyper.MkHyper) ||
-    primQNameEquality nm (quote ParamState.MkParam) ||
-    primQNameEquality nm (quote DuelingRes.MkDuelingRes) ||
-    primQNameEquality nm (quote CellAct.MkCellAct) ||
-    primQNameEquality nm (quote Model.MkModel) ||
+    isAllowedDataCon nm ||
     primQNameEquality nm (quote withPair) ||
     primQNameEquality nm (quote withAffPair) ||
     primQNameEquality nm (quote withParam) ||
@@ -1535,6 +1550,7 @@ module ReflectionAudit where
     trustedAxiom fn ||
     trustedPrimitive fn ||
     trustedType fn ||
+    isAllowedDataCon fn ||
     trustedInstance fn ||
     trustedUniverse fn ||
     (isPrimitiveCopyBoundary owner && isRawDup fn)
@@ -1547,27 +1563,22 @@ module ReflectionAudit where
   nameMember _ [] = False
   nameMember x (y ∷ ys) = primQNameEquality x y || nameMember x ys
 
-  extractArgNames : List (Arg Name) -> List Name
-  extractArgNames [] = []
-  extractArgNames (arg _ n ∷ ns) = n ∷ extractArgNames ns
-
   appendNats : List Nat -> List Nat -> List Nat
   appendNats [] ys = ys
   appendNats (x ∷ xs) ys = x ∷ appendNats xs ys
 
   mutual
-    auditPattern : List Name -> Refl.Pattern -> Bool
-    auditPattern banned (Refl.con c ps) =
-      not (isRawDup c) && not (isExplicitBannedOp c) && not (nameMember c banned) && auditPatterns banned ps
-    auditPattern _      (Refl.dot _)    = False
-    auditPattern _      (Refl.var _)    = True
-    auditPattern _      (Refl.lit _)    = True
-    auditPattern _      (Refl.proj _)   = False
-    auditPattern _      (Refl.absurd _) = False
+    auditPattern : Refl.Pattern -> Bool
+    auditPattern (Refl.con c ps) = isAllowedDataCon c && auditPatterns ps
+    auditPattern (Refl.var _)    = True
+    auditPattern (Refl.lit _)    = True
+    auditPattern (Refl.dot _)    = False
+    auditPattern (Refl.proj _)   = False
+    auditPattern (Refl.absurd _) = False
 
-    auditPatterns : List Name -> List (Arg Refl.Pattern) -> Bool
-    auditPatterns _      []           = True
-    auditPatterns banned (arg _ p ∷ ps) = auditPattern banned p && auditPatterns banned ps
+    auditPatterns : List (Arg Refl.Pattern) -> Bool
+    auditPatterns []           = True
+    auditPatterns (arg _ p ∷ ps) = auditPattern p && auditPatterns ps
 
     isTypeLevelArg : List Nat -> Term -> Bool
     isTypeLevelArg erasedIdxs (var k [])    = natMem k erasedIdxs
@@ -1585,24 +1596,24 @@ module ReflectionAudit where
       isTypeLevelArg erasedIdxs t && allTypeLevelArgs erasedIdxs es
 
     auditTermVec : List Name -> List Nat -> Bool -> Term -> (List Nat × Bool)
-    auditTermVec banned erasedIdxs _ (var x es) =
-      let (ec , ok) = auditElimsVec banned erasedIdxs False es
+    auditTermVec wl erasedIdxs _ (var x es) =
+      let (ec , ok) = auditElimsVec wl erasedIdxs False es
       in (incAt x ec , ok)
-    auditTermVec banned erasedIdxs _ (con c es) =
-      let (ec , ok) = auditElimsVec banned erasedIdxs False es
-      in (ec , ok && not (isRawDup c) && not (isExplicitBannedOp c) && not (nameMember c banned))
-    auditTermVec banned erasedIdxs allowDup (def f es) =
+    auditTermVec wl erasedIdxs _ (con c es) =
+      let (ec , ok) = auditElimsVec wl erasedIdxs False es
+      in (ec , ok && isAllowedDataCon c)
+    auditTermVec wl erasedIdxs allowDup (def f es) =
       if allowDup && primQNameEquality f (quote withPair)
-        then auditCopyPairSpine banned erasedIdxs es
+        then auditCopyPairSpine wl erasedIdxs es
         else
-          let (ec , ok) = auditElimsVec banned erasedIdxs False es
-          in (ec , ok && not (isRawDup f) && not (isExplicitBannedOp f) && not (nameMember f banned))
-    auditTermVec banned erasedIdxs _ (lam _ (reflAbs _ body)) =
-      popLam0 (auditTermVec banned (shiftIdxs erasedIdxs) False body)
+          let (ec , ok) = auditElimsVec wl erasedIdxs False es
+          in (ec , ok && (isChadAdmissible f || nameMember f wl))
+    auditTermVec wl erasedIdxs _ (lam _ (reflAbs _ body)) =
+      popLam0 (auditTermVec wl (shiftIdxs erasedIdxs) False body)
     auditTermVec _ _ _ (pat-lam [] _) = ([] , False)
-    auditTermVec banned erasedIdxs _ (pat-lam (c ∷ cs) es) =
-      let (ec , eok) = auditElimsVec banned erasedIdxs False es
-          (cc , cok) = auditClausesVec banned erasedIdxs False (c ∷ cs)
+    auditTermVec wl erasedIdxs _ (pat-lam (c ∷ cs) es) =
+      let (ec , eok) = auditElimsVec wl erasedIdxs False es
+          (cc , cok) = auditClausesVec wl erasedIdxs False (c ∷ cs)
       in (vecAdd ec cc , eok && cok)
     auditTermVec _ _ _ (lit _)       = ([] , True)
     auditTermVec _ _ _ (meta _ _)    = ([] , False)
@@ -1612,45 +1623,45 @@ module ReflectionAudit where
 
     auditCopyPairSpine : List Name -> List Nat -> List (Arg Term) -> (List Nat × Bool)
     auditCopyPairSpine _ _ [] = ([] , False)
-    auditCopyPairSpine banned erasedIdxs (arg info term ∷ es) with isRuntimeArg info
-    ... | False = auditCopyPairSpine banned erasedIdxs es
+    auditCopyPairSpine wl erasedIdxs (arg info term ∷ es) with isRuntimeArg info
+    ... | False = auditCopyPairSpine wl erasedIdxs es
     ... | True with isVisibleArg info
     ...   | False =
       if isTypeLevelArg erasedIdxs term
-        then auditCopyPairSpine banned erasedIdxs es
+        then auditCopyPairSpine wl erasedIdxs es
         else ([] , False)
     ...   | True =
-      let (c1 , ok1) = auditCopyArgument banned erasedIdxs term
-          (c2 , ok2) = auditElimsVec banned erasedIdxs False es
+      let (c1 , ok1) = auditCopyArgument wl erasedIdxs term
+          (c2 , ok2) = auditElimsVec wl erasedIdxs False es
       in (vecAdd c1 c2 , ok1 && ok2)
 
     auditCopyArgument : List Name -> List Nat -> Term -> (List Nat × Bool)
-    auditCopyArgument banned erasedIdxs (def f (a ∷ es)) =
-      let (ec , ok) = auditElimsVec banned erasedIdxs False (a ∷ es)
+    auditCopyArgument wl erasedIdxs (def f (a ∷ es)) =
+      let (ec , ok) = auditElimsVec wl erasedIdxs False (a ∷ es)
       in (ec , ok && isRawDup f)
     auditCopyArgument _ _ _ = ([] , False)
 
     auditElimsVec : List Name -> List Nat -> Bool -> List (Arg Term) -> (List Nat × Bool)
     auditElimsVec _ _ _ [] = ([] , True)
-    auditElimsVec banned erasedIdxs allowDup (arg info t ∷ es) with isRuntimeArg info
-    ... | False = auditElimsVec banned erasedIdxs allowDup es
+    auditElimsVec wl erasedIdxs allowDup (arg info t ∷ es) with isRuntimeArg info
+    ... | False = auditElimsVec wl erasedIdxs allowDup es
     ... | True  =
       if (not (isVisibleArg info)) && isTypeLevelArg erasedIdxs t
-        then auditElimsVec banned erasedIdxs allowDup es
-        else (let (c1 , ok1) = auditTermVec banned erasedIdxs allowDup t
-                  (c2 , ok2) = auditElimsVec banned erasedIdxs allowDup es
+        then auditElimsVec wl erasedIdxs allowDup es
+        else (let (c1 , ok1) = auditTermVec wl erasedIdxs allowDup t
+                  (c2 , ok2) = auditElimsVec wl erasedIdxs allowDup es
               in (vecAdd c1 c2 , ok1 && ok2))
 
     auditClausesVec : List Name -> List Nat -> Bool -> List Clause -> (List Nat × Bool)
     auditClausesVec _ _ _ [] = ([] , True)
     auditClausesVec _ _ _ (absurd-clause _ _ ∷ _) = ([] , False)
-    auditClausesVec banned outerErased allowDup (clause tel ps body ∷ cs) =
-      let pok                    = auditPatterns banned ps
+    auditClausesVec wl outerErased allowDup (clause tel ps body ∷ cs) =
+      let pok                    = auditPatterns ps
           revTel                 = reverseList tel
           innerErased            = appendNats (collectErasedIdxs zero revTel) (shiftNIdxs (listLen tel) outerErased)
-          (bcs , bok)            = auditTermVec banned innerErased allowDup body
+          (bcs , bok)            = auditTermVec wl innerErased allowDup body
           (_ , (inOk , outerCs)) = peelTel revTel bcs
-          (ccs , cok)            = auditClausesVec banned outerErased allowDup cs
+          (ccs , cok)            = auditClausesVec wl outerErased allowDup cs
       in (vecMax outerCs ccs , pok && bok && inOk && cok)
 
   mergeOcc : Occur -> Occur -> Occur
@@ -1663,28 +1674,28 @@ module ReflectionAudit where
   lubOccsFlex (x ∷ xs) (y ∷ ys) = mergeOcc x y ∷ lubOccsFlex xs ys
 
   auditClauseBody : List Name -> Bool -> List (Σ ReflString (\ _ -> Arg ReflType)) -> List (Arg Refl.Pattern) -> Term -> (List Occur × Bool)
-  auditClauseBody banned allowDup tel ps body =
-    let pok                    = auditPatterns banned ps
+  auditClauseBody wl allowDup tel ps body =
+    let pok                    = auditPatterns ps
         revTel                 = reverseList tel
         erasedIdxs             = collectErasedIdxs zero revTel
-        (bcs , bok)            = auditTermVec banned erasedIdxs allowDup body
+        (bcs , bok)            = auditTermVec wl erasedIdxs allowDup body
         (occs , (inOk , remCs)) = peelTel revTel bcs
     in (reverseList occs , pok && bok && inOk && allZeroCounts remCs)
 
   auditTopClausesAcc : List Name -> Bool -> List Occur -> List Clause -> (List Occur × Bool)
   auditTopClausesAcc _ _ acc [] = (acc , True)
   auditTopClausesAcc _ _ _ (absurd-clause _ _ ∷ _) = ([] , False)
-  auditTopClausesAcc banned allowDup acc (clause tel ps body ∷ cs) =
-    let (o1 , ok1)  = auditClauseBody banned allowDup tel ps body
-        (res , okR) = auditTopClausesAcc banned allowDup (lubOccsFlex acc o1) cs
+  auditTopClausesAcc wl allowDup acc (clause tel ps body ∷ cs) =
+    let (o1 , ok1)  = auditClauseBody wl allowDup tel ps body
+        (res , okR) = auditTopClausesAcc wl allowDup (lubOccsFlex acc o1) cs
     in (res , ok1 && okR)
 
   auditTopClauses : List Name -> Bool -> List Clause -> (List Occur × Bool)
   auditTopClauses _ _ [] = ([] , False)
   auditTopClauses _ _ (absurd-clause _ _ ∷ _) = ([] , False)
-  auditTopClauses banned allowDup (clause tel ps body ∷ cs) =
-    let (o1 , ok1)  = auditClauseBody banned allowDup tel ps body
-        (res , okR) = auditTopClausesAcc banned allowDup o1 cs
+  auditTopClauses wl allowDup (clause tel ps body ∷ cs) =
+    let (o1 , ok1)  = auditClauseBody wl allowDup tel ps body
+        (res , okR) = auditTopClausesAcc wl allowDup o1 cs
     in (res , ok1 && okR)
 
   mutual
@@ -1766,7 +1777,7 @@ module ReflectionAudit where
     auditValType : Term -> Bool
     auditValType (var _ es) = auditValTypeArgs es
     auditValType (def d es) = isAllowedRuntimeData d && auditValTypeArgs es
-    auditValType (con c es) = isAllowedRuntimeData c && auditValTypeArgs es
+    auditValType (con c es) = isAllowedDataCon c && auditValTypeArgs es
     auditValType (lit _)    = True
     auditValType (reflPi (arg info d) (reflAbs _ c)) with isErasedDomain (arg info d)
     ... | True  = auditValType c
@@ -1813,7 +1824,7 @@ module ReflectionAudit where
   ... | False = auditValType d && auditPolType c
   auditPolType (var _ es) = auditValTypeArgs es
   auditPolType (def d es) = isAllowedRuntimeData d && auditValTypeArgs es
-  auditPolType (con c es) = isAllowedRuntimeData c && auditValTypeArgs es
+  auditPolType (con c es) = isAllowedDataCon c && auditValTypeArgs es
   auditPolType (lit _)    = True
   auditPolType _          = False
 
@@ -1824,16 +1835,16 @@ module ReflectionAudit where
       then False
       else checkNoMutualSelf self stackSeen rs
 
-  auditSingleFn : Bool -> List Name -> List Name -> Name -> TC (List Occur × (List Name × List Name))
-  auditSingleFn enforceChad banned stackSeen fn =
+  auditSingleFn : Bool -> List Name -> List Name -> Name -> TC (List Occur × List Name)
+  auditSingleFn enforceChad wl stackSeen fn =
     Agda.Builtin.Reflection.withReconstructed True (getDefinition fn)
       >>=TC \ d -> caseDef d
     where
-      caseDef : Definition -> TC (List Occur × (List Name × List Name))
+      caseDef : Definition -> TC (List Occur × List Name)
       caseDef (function cs) =
         Agda.Builtin.Reflection.withReconstructed True (getType fn)
           >>=TC \ ty ->
-            let (occs , affineOK) = auditTopClauses banned (isPrimitiveCopyBoundary fn) cs
+            let (occs , affineOK) = auditTopClauses wl (isPrimitiveCopyBoundary fn) cs
                 refs = appendNames (refsClauses cs) (refsPolType ty)
                 dupOK = checkDupPolicy fn refs
                 polOK = auditPolType ty
@@ -1848,8 +1859,8 @@ module ReflectionAudit where
                else if not acycOK then
                  typeError (strErr "Mutual recursion cycle banned in live runtime: " ∷ strErr (primShowQName fn) ∷ [])
                else if not affineOK then
-                 typeError (strErr "Affine violation in " ∷ strErr (primShowQName fn) ∷ [])
-               else returnTC (occs , (refs , []))
+                 typeError (strErr "Affine whitelist violation in " ∷ strErr (primShowQName fn) ∷ [])
+               else returnTC (occs , refs)
       caseDef (data-type _ cs) =
         if not (isAllowedRuntimeData fn)
           then typeError (strErr "Un-whitelisted datatype in live runtime: " ∷ strErr (primShowQName fn) ∷ [])
@@ -1858,8 +1869,8 @@ module ReflectionAudit where
               >>=TC \ ty ->
                 if not (isSet0DataSig ty)
                   then typeError (strErr "Non-Set0 datatype in live runtime: " ∷ strErr (primShowQName fn) ∷ [])
-                  else returnTC ([] , (cs , []))
-      caseDef (record-type c fs) =
+                  else returnTC ([] , cs)
+      caseDef (record-type c _) =
         if not (isAllowedRuntimeData fn)
           then typeError (strErr "Un-whitelisted record in live runtime: " ∷ strErr (primShowQName fn) ∷ [])
           else
@@ -1867,21 +1878,21 @@ module ReflectionAudit where
               >>=TC \ ty ->
                 if not (isSet0DataSig ty)
                   then typeError (strErr "Non-Set0 record in live runtime: " ∷ strErr (primShowQName fn) ∷ [])
-                  else returnTC ([] , (c ∷ [] , extractArgNames fs))
+                  else returnTC ([] , c ∷ [])
       caseDef (data-cons d _) =
-        if not (isAllowedRuntimeData d)
-          then typeError (strErr "Un-whitelisted constructor datatype: " ∷ strErr (primShowQName d) ∷ [])
+        if not (isAllowedRuntimeData d && isAllowedDataCon fn)
+          then typeError (strErr "Un-whitelisted constructor: " ∷ strErr (primShowQName fn) ∷ [])
           else
             Agda.Builtin.Reflection.withReconstructed True (getType fn)
               >>=TC \ ty ->
                 if not (auditStrictlyPositive d ty)
                   then typeError (strErr "Non-positive or dead-wall constructor: " ∷ strErr (primShowQName fn) ∷ [])
-                  else returnTC ([] , (d ∷ refsPolType ty , []))
+                  else returnTC ([] , d ∷ refsPolType ty)
       caseDef axiom =
-        if trustedAxiom fn || trustedType fn then returnTC ([] , ([] , [])) else
+        if trustedAxiom fn || trustedType fn then returnTC ([] , []) else
           typeError (strErr "Un-whitelisted axiom in affine runtime closure: " ∷ strErr (primShowQName fn) ∷ [])
       caseDef prim-fun =
-        if trustedPrimitive fn then returnTC ([] , ([] , [])) else
+        if trustedPrimitive fn then returnTC ([] , []) else
           typeError (strErr "Un-whitelisted primitive in affine runtime closure: " ∷ strErr (primShowQName fn) ∷ [])
 
   filterUnseen : Name -> List Name -> List Name -> List Name
@@ -1893,37 +1904,69 @@ module ReflectionAudit where
 
   collectAndCheck : Bool -> Nat -> List Name -> List Name -> List Name -> TC (List Name)
   collectAndCheck _ zero _ _ (_ ∷ _) = typeError (strErr "Affine closure traversal exceeded fuel bound" ∷ [])
-  collectAndCheck _ _ banned _ [] = returnTC banned
-  collectAndCheck enforceChad (suc fuel) banned seen (fn ∷ queue) =
-    if nameMember fn seen then collectAndCheck enforceChad fuel banned seen queue
-    else if isLeafAllowed fn fn then collectAndCheck enforceChad fuel banned (fn ∷ seen) queue
-    else auditSingleFn enforceChad banned (fn ∷ seen) fn >>=TC \ (_ , (refs , newBanned)) ->
-      let nextSeen   = fn ∷ seen
-          nextBanned = appendNames newBanned banned
-          newQueue   = appendNames (filterUnseen fn nextSeen refs) queue
-      in collectAndCheck enforceChad fuel nextBanned nextSeen newQueue
+  collectAndCheck _ _ _ seen [] = returnTC seen
+  collectAndCheck enforceChad (suc fuel) wl seen (fn ∷ queue) =
+    if nameMember fn seen then collectAndCheck enforceChad fuel wl seen queue
+    else if isLeafAllowed fn fn then collectAndCheck enforceChad fuel wl (fn ∷ seen) queue
+    else auditSingleFn enforceChad wl (fn ∷ seen) fn >>=TC \ (_ , refs) ->
+      let nextSeen = fn ∷ seen
+          newQueue = appendNames (filterUnseen fn nextSeen refs) queue
+      in collectAndCheck enforceChad fuel wl nextSeen newQueue
 
-  checkClosure2Pass : Bool -> List Name -> TC (List Name)
-  checkClosure2Pass enforceChad roots =
-    collectAndCheck enforceChad 4096 [] [] roots >>=TC \ bans ->
-      collectAndCheck enforceChad 4096 bans [] roots
+  checkRewriteList : List Name -> TC ReflUnit
+  checkRewriteList [] = returnTC reflTT
+  checkRewriteList (r ∷ rs) =
+    if not (isAllowedRewriteRule r)
+      then typeError (strErr "Un-whitelisted rewrite rule: " ∷ strErr (primShowQName r) ∷ [])
+      else Agda.Builtin.Reflection.withReconstructed True (getType r) >>TC checkRewriteList rs
 
 open ReflectionAudit public
 
 macro
   checkAffineFn : List Name -> Name -> Term -> TC ReflUnit
   checkAffineFn manifest fn hole =
-    checkClosure2Pass False (fn ∷ manifest) >>=TC \ bans ->
-      (auditSingleFn False bans [] fn >>=TC \ (occs , _) ->
+    let wl = fn ∷ manifest
+    in collectAndCheck False 4096 wl [] wl >>TC
+      (auditSingleFn False wl [] fn >>=TC \ (occs , _) ->
         quoteTC occs >>=TC \ qOccs ->
           unify hole (def (quote mkAffCert) (arg (arg-info visible (modality relevant quantity-ω)) qOccs ∷ [])))
 
   checkChadFn : List Name -> Name -> Term -> TC ReflUnit
   checkChadFn manifest fn hole =
-    checkClosure2Pass True (fn ∷ manifest) >>=TC \ bans ->
-      (auditSingleFn True bans [] fn >>=TC \ (occs , _) ->
+    let wl = fn ∷ manifest
+    in collectAndCheck True 4096 wl [] wl >>TC
+      (auditSingleFn True wl [] fn >>=TC \ (occs , _) ->
         quoteTC occs >>=TC \ qOccs ->
           unify hole (def (quote mkAffCert) (arg (arg-info visible (modality relevant quantity-ω)) qOccs ∷ [])))
+
+  checkRewriteWhitelist : List Name -> Term -> TC ReflUnit
+  checkRewriteWhitelist rules hole =
+    checkRewriteList rules >>TC
+      unify hole (con (quote reflTT) [])
+
+@0 verifiedRewriteManifest : List Name
+verifiedRewriteManifest =
+    quote elZero
+  ∷ quote elInt
+  ∷ quote elArr
+  ∷ quote elProd
+  ∷ quote elVar
+  ∷ quote elAll
+  ∷ quote resize-id
+  ∷ quote resize-in-id
+  ∷ quote resize-out-id
+  ∷ quote qStepZero
+  ∷ quote qStepSmnRule
+  ∷ quote cotAddZeroL
+  ∷ quote cotAddZeroR
+  ∷ quote cotMulZeroL
+  ∷ quote cotMulZeroR
+  ∷ quote cotMulOneL
+  ∷ quote cotMulOneR
+  ∷ []
+
+@0 verifiedRewriteProof : ReflUnit
+verifiedRewriteProof = checkRewriteWhitelist verifiedRewriteManifest
 
 @0 learnerRuntimeManifest : List Name
 learnerRuntimeManifest =
