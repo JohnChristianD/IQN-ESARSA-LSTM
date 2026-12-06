@@ -1945,7 +1945,7 @@ module ReflectionAudit where
         typeError (strErr "Mutual recursion cycle banned in live runtime: " ∷ strErr (primShowQName fn) ∷ [])
       else if nameMember fn seen then returnTC seen
       else if isLeafAllowed fn fn then returnTC (fn ∷ seen)
-      else auditSingleFn enforceChad rootFn wl (fn ∷ ancestors) fn >>=TC \\ (_ , refs) ->
+      else auditSingleFn enforceChad rootFn wl (fn ∷ ancestors) fn >>=TC \ (_ , refs) ->
         auditRefs enforceChad rootFn fuel wl (fn ∷ seen) fn (fn ∷ ancestors) refs
 
     auditRefs : Bool -> Name -> Nat -> List Name -> List Name -> Name -> List Name -> List Name -> TC (List Name)
@@ -1957,14 +1957,14 @@ module ReflectionAudit where
         then auditRefs enforceChad rootFn fuel wl seen owner ancestors rs
       else if nameMember r ancestors
         then typeError (strErr "Mutual recursion cycle banned in live runtime: " ∷ strErr (primShowQName r) ∷ [])
-      else auditClosure enforceChad rootFn fuel wl seen ancestors r >>=TC \\ seen′ ->
+      else auditClosure enforceChad rootFn fuel wl seen ancestors r >>=TC \ seen′ ->
         auditRefs enforceChad rootFn fuel wl seen′ owner ancestors rs
 
   collectAndCheck : Bool -> Name -> Nat -> List Name -> List Name -> List Name -> TC (List Name)
   collectAndCheck _ _ zero _ _ (_ ∷ _) = typeError (strErr "Affine closure traversal exceeded fuel bound" ∷ [])
   collectAndCheck _ _ _ _ seen [] = returnTC seen
   collectAndCheck enforceChad rootFn (suc fuel) wl seen (fn ∷ queue) =
-    auditClosure enforceChad rootFn fuel wl seen [] fn >>=TC \\ seen′ ->
+    auditClosure enforceChad rootFn fuel wl seen [] fn >>=TC \ seen′ ->
       collectAndCheck enforceChad rootFn fuel wl seen′ queue
 
   checkRewriteList : List Name -> TC ReflUnit
