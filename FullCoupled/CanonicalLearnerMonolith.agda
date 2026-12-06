@@ -533,7 +533,7 @@ cotTape (cotMul l r) =
           MkCotTapeResult
             (tapeMul left right leftValueForTape rightValueForTape)
             (cotFuelSuc (cotFuelAdd leftSize rightSize))
-            (leftValueForProduct * rightValueForProduct))))
+            (leftValueForProduct * rightValueForProduct)))))
 
 cotZeros : List Int -> List Int
 cotZeros [] = []
