@@ -1,7 +1,6 @@
 {-# OPTIONS
 --erasure
 --rewriting
---exact-split
 --no-eta-equality
 --no-projection-like
 --no-fast-reduce
