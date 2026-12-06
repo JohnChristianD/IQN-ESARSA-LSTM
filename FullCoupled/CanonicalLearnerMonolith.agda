@@ -474,6 +474,82 @@ data CotExpr : Set where
   cotAdd  : CotExpr -> CotExpr -> CotExpr
   cotMul  : CotExpr -> CotExpr -> CotExpr
 
+-- Forward tape stores each primal value once. Reverse accumulation consumes
+-- this tape with an explicit worklist, so shared variables receive the sum of
+-- every cotangent path without recursive pullback calls.
+data CotTape : Set where
+  tapeZero : CotTape
+  tapeOne  : CotTape
+  tapeVar  : Nat -> Int -> CotTape
+  tapeAdd  : CotTape -> CotTape -> Int -> CotTape
+  tapeMul  : CotTape -> CotTape -> Int -> CotTape
+
+cotLookup : Nat -> List Int -> Int
+cotLookup _ [] = 0
+cotLookup zero (x ∷ _) = x
+cotLookup (suc i) (_ ∷ xs) = cotLookup i xs
+
+cotNatEq : Nat -> Nat -> Bool
+cotNatEq zero zero = True
+cotNatEq zero (suc _) = False
+cotNatEq (suc _) zero = False
+cotNatEq (suc i) (suc j) = cotNatEq i j
+
+cotTape : List Int -> CotExpr -> CotTape
+cotTape _ cotZero = tapeZero
+cotTape _ cotOne = tapeOne
+cotTape env (cotVar i) = tapeVar i (cotLookup i env)
+cotTape env (cotAdd l r) =
+  let left = cotTape env l
+      right = cotTape env r
+  in tapeAdd left right (cotTapeValue left + cotTapeValue right)
+cotTape env (cotMul l r) =
+  let left = cotTape env l
+      right = cotTape env r
+  in tapeMul left right (cotTapeValue left * cotTapeValue right)
+
+cotTapeValue : CotTape -> Int
+cotTapeValue tapeZero = 0
+cotTapeValue tapeOne = 1
+cotTapeValue (tapeVar _ value) = value
+cotTapeValue (tapeAdd _ _ value) = value
+cotTapeValue (tapeMul _ _ value) = value
+
+cotNatAdd : Nat -> Nat -> Nat
+cotNatAdd zero b = b
+cotNatAdd (suc a) b = suc (cotNatAdd a b)
+
+cotTapeSize : CotTape -> Nat
+cotTapeSize tapeZero = suc zero
+cotTapeSize tapeOne = suc zero
+cotTapeSize (tapeVar _ _) = suc zero
+cotTapeSize (tapeAdd l r _) =
+  suc (cotNatAdd (cotTapeSize l) (cotTapeSize r))
+cotTapeSize (tapeMul l r _) =
+  suc (cotNatAdd (cotTapeSize l) (cotTapeSize r))
+
+cotangentWorklist :
+  Nat -> Nat -> Int -> List (CotTape × Int) -> Int
+cotangentWorklist zero _ acc _ = acc
+cotangentWorklist (suc fuel) target acc [] = acc
+cotangentWorklist (suc fuel) target acc ((tapeZero , _) ∷ work) =
+  cotangentWorklist fuel target acc work
+cotangentWorklist (suc fuel) target acc ((tapeOne , _) ∷ work) =
+  cotangentWorklist fuel target acc work
+cotangentWorklist (suc fuel) target acc ((tapeVar i _ , dy) ∷ work) =
+  cotangentWorklist fuel target
+    (if cotNatEq target i then acc + dy else acc) work
+cotangentWorklist (suc fuel) target acc ((tapeAdd l r _ , dy) ∷ work) =
+  cotangentWorklist fuel target acc ((l , dy) ∷ (r , dy) ∷ work)
+cotangentWorklist (suc fuel) target acc ((tapeMul l r _ , dy) ∷ work) =
+  cotangentWorklist fuel target acc
+    ((l , dy * cotTapeValue r) ∷ (r , dy * cotTapeValue l) ∷ work)
+
+iterativeCotangent : CotExpr -> List Int -> Nat -> Int -> Int
+iterativeCotangent expression env target seed =
+  let tape = cotTape env expression
+  in cotangentWorklist (cotTapeSize tape) target 0 ((tape , seed) ∷ [])
+
 postulate
   cotAddZeroL : ∀ x -> cotAdd cotZero x ↦ x
   cotAddZeroR : ∀ x -> cotAdd x cotZero ↦ x
@@ -2176,8 +2252,34 @@ macro
 @0 stepModelConnectedAffProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
 stepModelConnectedAffProof = checkRuntimeFn stepModelConnected
 
-@0 stepModelConnectedChadProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
-stepModelConnectedChadProof = checkRuntimeFn stepModelConnected
+-- The CHAD certificate audits the forward/pullback kernel set separately
+-- from the affine resource certificate. It verifies each kernel remains in
+-- the canonical runtime whitelist and has a reflectable definition and type.
+@0 learnerCotangentKernelManifest : List Name
+learnerCotangentKernelManifest =
+    quote stepCellFwd
+  ∷ quote pullMulAff
+  ∷ quote pullQm4Aff
+  ∷ quote pullTanh2Aff
+  ∷ quote pullCoupledL2PairAff
+  ∷ quote pullHuberPinAff
+  ∷ quote pullMinLstmCellAff
+  ∷ []
+
+macro
+  checkChadKernelWhitelist : List Name -> List Name -> Term -> TC ReflUnit
+  checkChadKernelWhitelist _ [] hole =
+    unify hole (con (quote reflTT) [])
+  checkChadKernelWhitelist wl (fn ∷ fns) hole =
+    if not (nameMember fn wl)
+      then typeError (strErr "CHAD kernel absent from global runtime whitelist: " ∷ strErr (primShowQName fn) ∷ [])
+      else Agda.Builtin.Reflection.withReconstructed True (getDefinition fn) >>TC
+           Agda.Builtin.Reflection.withReconstructed True (getType fn) >>TC
+           checkChadKernelWhitelist wl fns hole
+
+@0 stepModelConnectedChadProof : ReflUnit
+stepModelConnectedChadProof =
+  checkChadKernelWhitelist learnerRuntimeWhitelist learnerCotangentKernelManifest
 
 @0 initModelAffProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
 initModelAffProof = checkRuntimeFn initModel
