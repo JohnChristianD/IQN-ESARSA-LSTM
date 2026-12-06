@@ -1,7 +1,6 @@
 {-# OPTIONS
 --erasure
 --rewriting
---confluence-check
 --exact-split
 --no-eta-equality
 --no-projection-like
@@ -9,6 +8,7 @@
 --with-K
 --cubical=no-glue
 --injective-type-constructors
+--erased-quotients
 #-}
 
 module FullCoupled.CanonicalLearnerMonolith where
@@ -34,6 +34,7 @@ import Agda.Builtin.Reflection as Refl
 open import Agda.Builtin.Sigma public using (Σ) renaming (_,_ to _Σ,_)
 open import Agda.Builtin.Unit public renaming (⊤ to ReflUnit; tt to reflTT)
 open import Agda.Builtin.String public using () renaming (String to ReflString)
+open import Agda.Builtin.Erased.Quotient public
 open import Haskell.Prelude public
 
 {-# FOREIGN AGDA2HS
