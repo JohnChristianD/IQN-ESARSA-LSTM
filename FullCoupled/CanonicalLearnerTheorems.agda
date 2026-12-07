@@ -104,9 +104,6 @@ connectedRolloutDC h x0 x1 eIn eOut r3 tau qIdx actIdx m0 =
       x0 x1 eIn eOut r3 tau qIdx actIdx m)) ->
   ∀ n -> inv (Exists.val
     (connectedRolloutDC h x0 x1 eIn eOut r3 tau qIdx actIdx m0) n)
-@0 splitDataAffProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
-splitDataAffProof = checkRuntimeFn splitData
-
 connectedTailStableDC inv h x0 x1 eIn eOut r3 tau qIdx actIdx m0 initOk stepOk n =
   let stepFn = stepModelConnected canonicalLearnerSemantics h x0 x1 eIn eOut r3 tau qIdx actIdx
       dcCert = stepTrajectoryDC stepFn m0

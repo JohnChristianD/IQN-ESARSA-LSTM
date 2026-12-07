@@ -128,6 +128,18 @@ module Metatheory where
   @0 eqSubst : ∀ {a : Set} (p : a -> Set) {x y : a} -> x ≡ y -> p x -> p y
   eqSubst _ refl px = px
 
+  -- BendTT's Rwt is explicit transport along propositional equality.
+  -- It is a proof term, not a global reduction rule.
+  @0 bendRwt :
+    ∀ {a : Set} (P : a -> Set) {x y : a} ->
+      x ≡ y -> P x -> P y
+  bendRwt = eqSubst
+
+  @0 bendRwtRefl :
+    ∀ {a : Set} (P : a -> Set) {x : a} (px : P x) ->
+      bendRwt P refl px ≡ px
+  bendRwtRefl _ _ = refl
+
   data Depth : Set where
     dZero : Depth
     dSuc  : Depth -> Depth
