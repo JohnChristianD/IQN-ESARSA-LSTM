@@ -57,8 +57,8 @@ quotientLift f setB respects =
 
 @0 quotientLiftPoint :
   ∀ {a r b : Level} {A : Set a} {@0 R : A -> A -> Set r} {B : Set b} ->
-  (f : A -> B) -> @0 Is-set B ->
-  @0 (∀ {x y} -> R x y -> f x ≡ f y) ->
+  (f : A -> B) -> (@0 setB : Is-set B) ->
+  (@0 respects : ∀ {x y} -> R x y -> f x ≡ f y) ->
   (x : A) -> quotientLift f setB respects [ x ] ≡ f x
 quotientLiftPoint f setB respects x = refl
 
