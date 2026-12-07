@@ -97,47 +97,25 @@ module ReflectedRewrite where
     TC A -> (A -> TC B) -> TC B
   _>>=R_ = bindTC
 
-  reverseArgs : List (Arg Term) -> List (Arg Term)
-  reverseArgs args = reverseAcc args []
-    where
-      reverseAcc :
-        List (Arg Term) -> List (Arg Term) -> List (Arg Term)
-      reverseAcc [] acc = acc
-      reverseAcc (arg info term ∷ rest) acc =
-        reverseAcc rest (arg info term ∷ acc)
+  explicitArgs : List Term -> List (Arg Term)
+  explicitArgs [] = []
+  explicitArgs (term ∷ terms) =
+    arg (arg-info visible (modality relevant quantity-ω)) term ∷ explicitArgs terms
 
-  isVisible : ArgInfo -> Bool
-  isVisible (arg-info visible _) = True
-  isVisible (arg-info hidden _) = False
-  isVisible (arg-info instance′ _) = False
-
-  -- Fill omitted implicit and instance parameters with metavariables, while
-  -- supplying explicit arguments in declaration order.
-  applyExplicit : Name -> List Term -> ReflType -> Term
-  applyExplicit fn explicitArgs ty = def fn (collect ty explicitArgs [])
-    where
-      collect :
-        ReflType -> List Term -> List (Arg Term) -> List (Arg Term)
-      collect (reflPi (arg info _) (reflAbs _ codomain)) supplied revArgs
-        with isVisible info | supplied
-      ... | True  | [] =
-        collect codomain [] (arg info unknown ∷ revArgs)
-      ... | True  | term ∷ terms =
-        collect codomain terms (arg info term ∷ revArgs)
-      ... | False | _ =
-        collect codomain supplied (arg info unknown ∷ revArgs)
-      collect _ _ revArgs = reverseArgs revArgs
-
+  -- Omit implicit parameters in the reflected spine. Agda reconstructs and
+  -- infers them while checking the candidate against the actual goal.
   applyByName : Name -> List Term -> TC Term
-  applyByName fn args =
-    withReconstructed True (getType fn) >>=R λ ty ->
-      returnTC (applyExplicit fn args ty)
+  applyByName fn args = returnTC (def fn (explicitArgs args))
 
   solveWith : Term -> Term -> TC ⊤
   solveWith candidate hole =
-    inferType hole >>=R λ target ->
-    checkType candidate target >>=R λ checked ->
-    unify hole checked
+    withReconstructed True
+      (inferType hole >>=R λ target ->
+       checkType candidate target >>=R λ checked ->
+       unify hole checked)
+
+  respTerm : Nat -> TC Term
+  respTerm index = applyByName (quote resp) (var index [] ∷ [])
 
   tryExact : Nat -> Term -> TC ⊤
   tryExact index hole =
@@ -145,18 +123,14 @@ module ReflectedRewrite where
 
   tryResp : Nat -> Term -> TC ⊤
   tryResp index hole =
-    applyByName (quote resp) (var index [] ∷ []) >>=R λ candidate ->
+    respTerm index >>=R λ candidate ->
       solveWith candidate hole
 
   trySymResp : Nat -> Term -> TC ⊤
   trySymResp index hole =
-    tryRespTerm >>=R λ candidate ->
+    respTerm index >>=R λ candidate ->
       applyByName (quote quotientEqSym) (candidate ∷ []) >>=R λ reversed ->
         solveWith reversed hole
-    where
-      tryRespTerm : TC Term
-      tryRespTerm =
-        applyByName (quote resp) (var index [] ∷ [])
 
   tryCandidate : Nat -> Term -> TC ⊤
   tryCandidate index hole =
