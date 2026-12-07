@@ -38,6 +38,11 @@ learnerPropExt P Q propP propQ forward backward =
   Agda.Builtin.Erased.Quotient.subst (λ _ -> B) p v ≡ v
 quotientConstantTransport refl _ = refl
 
+@0 quotientEqTrans :
+  ∀ {b : Level} {B : Set b} {x y z : B} ->
+  x ≡ y -> y ≡ z -> x ≡ z
+quotientEqTrans refl yz = yz
+
 @0 quotientLift :
   ∀ {a r b : Level} {A : Set a} {@0 R : A -> A -> Set r} {B : Set b} ->
   (f : A -> B) ->
@@ -47,7 +52,7 @@ quotientConstantTransport refl _ = refl
 quotientLift f setB respects =
   qrec (λ _ -> _) f
     (λ {x} {y} rel ->
-      eqTrans (quotientConstantTransport (resp rel) (f x)) (respects rel))
+      quotientEqTrans (quotientConstantTransport (resp rel) (f x)) (respects rel))
     (λ _ -> setB)
 
 @0 quotientLiftPoint :
