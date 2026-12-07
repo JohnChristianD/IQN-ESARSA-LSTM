@@ -82,6 +82,12 @@ quotientEqSym refl = refl
 -- or introduce a new equality principle.
 module ReflectedRewrite where
 
+  private
+    instance
+      iIsStringRefl : IsString ReflString
+      iIsStringRefl .IsString.Constraint _ = ⊤
+      iIsStringRefl .IsString.fromString s = s
+
   open FullCoupled.CanonicalLearnerMonolith.ReflectionAPI
     renaming (Type to ReflType; abs to reflAbs; pi to reflPi)
 
