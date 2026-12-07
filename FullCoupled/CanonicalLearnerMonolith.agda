@@ -12,22 +12,27 @@ module FullCoupled.CanonicalLearnerMonolith where
 
 open import Agda.Primitive using (Level ; lzero ; lsuc ; _⊔_) public
 open import Agda.Builtin.Equality.Rewrite public
+-- Keep the unqualified, extraction-facing reflection surface explicit.
+-- The complete metaprogramming API is also available under ReflectionAPI.*,
+-- without polluting the runtime module's unqualified namespace.
 open import Agda.Builtin.Reflection public
   using
     ( Name; primQNameEquality; primShowQName
-    ; Visibility; visible; hidden; instance′
-    ; Relevance; relevant; irrelevant
+    ; visible; hidden; instance′
+    ; relevant
     ; ArgInfo; arg-info; Arg; arg
-    ; Modality; modality; Quantity; quantity-0; quantity-ω
-    ; Abs
+    ; modality; Quantity; quantity-0; quantity-ω
     ; Term; var; con; def; lam; pat-lam; lit; meta; unknown; agda-sort
     ; Clause; clause; absurd-clause
     ; Definition; function; data-type; record-type; data-cons; axiom; prim-fun
-    ; ErrorPart; strErr
+    ; strErr
     ; TC; bindTC; returnTC; unify; typeError; quoteTC; getDefinition; getType
     )
   renaming (Type to ReflType; abs to reflAbs; pi to reflPi)
 import Agda.Builtin.Reflection as Refl
+
+module ReflectionAPI where
+  open import Agda.Builtin.Reflection public
 open import Agda.Builtin.Sigma public using (Σ) renaming (_,_ to _Σ,_)
 open import Agda.Builtin.String public using () renaming (String to ReflString)
 open import Haskell.Prelude public
