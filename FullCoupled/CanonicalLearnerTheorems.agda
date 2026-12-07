@@ -19,12 +19,14 @@ open import Agda.Builtin.Erased.Quotient public
 @0 quotientRelationRespects :
   ∀ {a r} {A : Set a} {@0 R : A -> A -> Set r} {x y : A} ->
     R x y -> [ x ] ≡ [ y ]
-quotientRelationRespects = resp
+quotientRelationRespects {A = A} {R = R} rel =
+  resp {A = A} {R = R} rel
 
 @0 quotientSetTruncation :
   ∀ {a r} {A : Set a} {@0 R : A -> A -> Set r} ->
     Is-set (A / R)
-quotientSetTruncation = set
+quotientSetTruncation {A = A} {R = R} =
+  set {A = A} {R = R}
 
 @0 quotientRec :
   ∀ {a r p} {A : Set a} {@0 R : A -> A -> Set r} ->
@@ -34,7 +36,7 @@ quotientSetTruncation = set
       subst P (resp rel) (f x) ≡ f y) ->
   @0 (∀ x -> Is-set (P x)) ->
   (q : A / R) -> P q
-quotientRec = qrec
+quotientRec {A = A} {R = R} = qrec {A = A} {R = R}
 
 -- No weak-Brouwer principle is postulated: its exact statement belongs in
 -- a separate theorem with explicit hypotheses, not in the runtime kernel.
