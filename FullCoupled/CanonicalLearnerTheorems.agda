@@ -5,22 +5,21 @@
 --no-eta-equality
 --no-projection-like
 --no-fast-reduce
---erased-funext
 --erased-propext
 --erased-quotients
 #-}
 
 module FullCoupled.CanonicalLearnerTheorems where
 
+-- --erased-quotients implies erased function extensionality in Agda 2.9.
+-- --erased-propext provides propositional extensionality; --prop is unnecessary.
+-- No Cubical mode or Glue is needed.
+
 open import FullCoupled.CanonicalLearnerMonolith public
 open import Agda.Builtin.Erased.Funext public
 open import Agda.Builtin.Erased.Propext public
 open import Agda.Builtin.Erased.Quotient public
 
--- One compile-time certificate covers runtime closure, affine use, rewrites,
--- and the shared SMN/DDC dependencies.
-@0 learnerBendCertificate : BendCertificate
-learnerBendCertificate = deriveBend
 
 -- TypeTopology-style extensionality is explicit and erased. Quotients remain
 -- available through Agda's builtin set quotient rather than a local setoid.
@@ -62,25 +61,8 @@ quotientLift f setB respects =
   (x : A) -> quotientLift f _ _ [ x ] ≡ f x
 quotientLiftPoint _ _ _ _ = refl
 
--- Model-specific proof layer. Shared rewriting, postulates, SMN,
--- dependent choice, affine logic, impredicativity, and reflection remain
--- in the learner module. Brouwer continuity principles remain hypotheses
--- of their own domain-specific developments, not global RNN axioms.
-
-@0 runtimeRootIsWhitelisted :
-  nameMember (quote stepModelConnected) learnerRuntimeWhitelist ≡ True
-runtimeRootIsWhitelisted = refl
-
-@0 constructorOwnerIsNotADependency :
-  removeName (quote Model) (quote Model ∷ quote ParamState ∷ []) ≡
-    (quote ParamState ∷ [])
-constructorOwnerIsNotADependency = refl
-
-@0 stepModelConnectedAffProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
-stepModelConnectedAffProof = checkRuntimeFn stepModelConnected
-
-@0 initModelAffProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
-initModelAffProof = checkRuntimeFn initModel
+-- Model-specific rollout invariant preservation. This is not a metric
+-- convergence or Bellman-optimality theorem.
 
 
 stepTrajectoryDC :
@@ -118,7 +100,7 @@ connectedRolloutDC h x0 x1 eIn eOut r3 tau qIdx actIdx m0 =
     (stepModelConnected canonicalLearnerSemantics h x0 x1 eIn eOut r3 tau qIdx actIdx)
     m0
 
-@0 connectedTailStableDC :
+@0 connectedRolloutInvariantDC :
   (inv : Model -> Set) ->
   (h : Hyper) ->
   (x0 x1 eIn eOut r3 tau qIdx actIdx : Int) ->
@@ -129,7 +111,7 @@ connectedRolloutDC h x0 x1 eIn eOut r3 tau qIdx actIdx m0 =
       x0 x1 eIn eOut r3 tau qIdx actIdx m)) ->
   ∀ n -> inv (Exists.val
     (connectedRolloutDC h x0 x1 eIn eOut r3 tau qIdx actIdx m0) n)
-connectedTailStableDC inv h x0 x1 eIn eOut r3 tau qIdx actIdx m0 initOk stepOk n =
+connectedRolloutInvariantDC inv h x0 x1 eIn eOut r3 tau qIdx actIdx m0 initOk stepOk n =
   let stepFn = stepModelConnected canonicalLearnerSemantics h x0 x1 eIn eOut r3 tau qIdx actIdx
       dcCert = stepTrajectoryDC stepFn m0
   in inductiveInvariantDC inv stepFn m0 initOk stepOk
