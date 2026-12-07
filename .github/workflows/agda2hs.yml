@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, feat/bend2-data-only-copy-discipline]
   workflow_dispatch:
 
 permissions:
