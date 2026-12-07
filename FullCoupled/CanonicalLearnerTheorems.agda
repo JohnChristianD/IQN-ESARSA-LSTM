@@ -141,8 +141,6 @@ module ReflectedRewrite where
        checkType candidate target >>=R λ checked ->
        unify hole checked)
 
-  respTerm : Nat -> TC Term
-  respTerm index = applyByName (quote resp) (var index [] ∷ [])
 
   tryExact : Nat -> Term -> TC ⊤
   tryExact index hole =
