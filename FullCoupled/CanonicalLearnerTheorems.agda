@@ -113,13 +113,12 @@ module ReflectedRewrite where
       collect :
         ReflType -> List Term -> List (Arg Term) -> List (Arg Term)
       collect (reflPi (arg info _) (reflAbs _ codomain)) supplied revArgs
-        with isVisible info
-      ... | True with supplied
-      ...   | [] =
+        with isVisible info | supplied
+      ... | True  | [] =
         collect codomain [] (arg info unknown ∷ revArgs)
-      ...   | term ∷ terms =
+      ... | True  | term ∷ terms =
         collect codomain terms (arg info term ∷ revArgs)
-      ... | False =
+      ... | False | _ =
         collect codomain supplied (arg info unknown ∷ revArgs)
       collect _ _ revArgs = reverseArgs revArgs
 
