@@ -5,7 +5,6 @@
 --no-eta-equality
 --no-projection-like
 --no-fast-reduce
---erased-propext
 --erased-quotients
 #-}
 
@@ -19,7 +18,6 @@ open import FullCoupled.CanonicalLearnerMonolith public
 open import Agda.Builtin.Erased.Funext public
 open import Agda.Builtin.Erased.Propext public
 open import Agda.Builtin.Erased.Quotient public
-
 
 -- TypeTopology-style extensionality is explicit and erased. Quotients remain
 -- available through Agda's builtin set quotient rather than a local setoid.
@@ -42,6 +40,210 @@ learnerPropExt P Q propP propQ forward backward =
   Agda.Builtin.Erased.Quotient.subst (λ _ -> B) p v ≡ v
 quotientConstantTransport refl _ = refl
 
+@0 quotientEqTrans :
+  ∀ {b : Level} {B : Set b} {x y z : B} ->
+  x ≡ y -> y ≡ z -> x ≡ z
+quotientEqTrans refl yz = yz
+
+@0 quotientLift :
+  ∀ {a r b : Level} {A : Set a} {@0 R : A -> A -> Set r} {B : Set b} ->
+  (f : A -> B) ->
+  @0 Is-set B ->
+  @0 (∀ {x y} -> R x y -> f x ≡ f y) ->
+  A / R -> B
+quotientLift f setB respects =
+  qrec (λ _ -> _) f
+    (λ {x} {y} rel ->
+      quotientEqTrans (quotientConstantTransport (resp rel) (f x)) (respects rel))
+    (λ _ -> setB)
+
+@0 quotientLiftPoint :
+  ∀ {a r b : Level} {A : Set a} {@0 R : A -> A -> Set r} {B : Set b} ->
+  (f : A -> B) -> (@0 setB : Is-set B) ->
+  (@0 respects : ∀ {x y} -> R x y -> f x ≡ f y) ->
+  (x : A) -> quotientLift f setB respects [ x ] ≡ f x
+quotientLiftPoint f setB respects x = refl
+
+
+
+-- Equality symmetry remains an erased proof-level operation.
+@0 quotientEqSym :
+  ∀ {b : Level} {B : Set b} {x y : B} ->
+  x ≡ y -> y ≡ x
+quotientEqSym refl = refl
+
+-- Reflected representative rewriting.
+--
+-- The macro searches the local telescope for either:
+--   * a proof of the requested equality itself;
+--   * a representative relation proof r, yielding resp r; or
+--   * the reverse of resp r.
+--
+-- Every candidate is checked against the actual goal by Agda's kernel.
+-- Reflection only builds candidates; it does not trust syntactic matching
+-- or introduce a new equality principle.
+module ReflectedRewrite where
+
+  private
+    instance
+      iIsStringRefl : IsString ReflString
+      iIsStringRefl .IsString.Constraint _ = ⊤
+      iIsStringRefl .IsString.fromString s = s
+
+  open FullCoupled.CanonicalLearnerMonolith.ReflectionAPI
+    renaming (Type to ReflType; abs to reflAbs; pi to reflPi)
+
+  infixl 1 _>>=R_
+  _>>=R_ :
+    ∀ {a b : Level} {A : Set a} {B : Set b} ->
+    TC A -> (A -> TC B) -> TC B
+  _>>=R_ = bindTC
+
+  -- Make the erased quotient relation explicit in the reflected spine.
+  -- This avoids asking Agda to infer an erased relation parameter from
+  -- quotient equality, where that information is intentionally irrelevant.
+  @0 quotientRespExplicit :
+    ∀ {a r : Level} {A : Set a} ->
+    (@0 R : A -> A -> Set r) -> (x y : A) ->
+    R x y -> [ x ] ≡ [ y ]
+  quotientRespExplicit {A = A} R x y relation =
+    resp {A = A} {R = R} {x = x} {y = y} relation
+
+  reverseArgs : List (Arg Term) -> List (Arg Term)
+  reverseArgs args = reverseAcc args []
+    where
+      reverseAcc :
+        List (Arg Term) -> List (Arg Term) -> List (Arg Term)
+      reverseAcc [] acc = acc
+      reverseAcc (arg info term ∷ rest) acc =
+        reverseAcc rest (arg info term ∷ acc)
+
+  isVisible : ArgInfo -> Bool
+  isVisible (arg-info visible _) = True
+  isVisible (arg-info hidden _) = False
+  isVisible (arg-info instance′ _) = False
+
+  applyExplicit : Name -> List Term -> ReflType -> Term
+  applyExplicit fn explicitArgs ty = def fn (collect ty explicitArgs [])
+    where
+      collect :
+        ReflType -> List Term -> List (Arg Term) -> List (Arg Term)
+      collect (reflPi (arg info _) (reflAbs _ codomain)) supplied revArgs
+        with isVisible info | supplied
+      ... | True  | [] =
+        collect codomain [] (arg info unknown ∷ revArgs)
+      ... | True  | term ∷ terms =
+        collect codomain terms (arg info term ∷ revArgs)
+      ... | False | _ =
+        collect codomain supplied (arg info unknown ∷ revArgs)
+      collect _ _ revArgs = reverseArgs revArgs
+
+  applyByName : Name -> List Term -> TC Term
+  applyByName fn args =
+    withReconstructed True (getType fn) >>=R λ ty ->
+      returnTC (applyExplicit fn args ty)
+
+  respTermFromType : Nat -> Term -> TC Term
+  respTermFromType index (var relationIndex (arg _ x ∷ arg _ y ∷ [])) =
+    applyByName (quote quotientRespExplicit)
+      (var relationIndex [] ∷ x ∷ y ∷ var index [] ∷ [])
+  respTermFromType index (def relationName (arg _ x ∷ arg _ y ∷ [])) =
+    applyByName (quote quotientRespExplicit)
+      (def relationName [] ∷ x ∷ y ∷ var index [] ∷ [])
+  respTermFromType index (con relationName (arg _ x ∷ arg _ y ∷ [])) =
+    applyByName (quote quotientRespExplicit)
+      (con relationName [] ∷ x ∷ y ∷ var index [] ∷ [])
+  respTermFromType _ _ =
+    typeError
+      (strErr "reflectedRewrite: witness type is not a binary relation application" ∷ [])
+
+  respTerm : Nat -> TC Term
+  respTerm index =
+    inferType (var index []) >>=R λ witnessType ->
+      respTermFromType index witnessType
+
+  solveWith : Term -> Term -> TC ⊤
+  solveWith candidate hole =
+    withReconstructed True
+      (inferType hole >>=R λ target ->
+       checkType candidate target >>=R λ checked ->
+       unify hole checked)
+
+
+  tryExact : Nat -> Term -> TC ⊤
+  tryExact index hole =
+    solveWith (var index []) hole
+
+  tryResp : Nat -> Term -> TC ⊤
+  tryResp index hole =
+    respTerm index >>=R λ candidate ->
+      solveWith candidate hole
+
+  trySymResp : Nat -> Term -> TC ⊤
+  trySymResp index hole =
+    respTerm index >>=R λ candidate ->
+      applyByName (quote quotientEqSym) (candidate ∷ []) >>=R λ reversed ->
+        solveWith reversed hole
+
+  tryCandidate : Nat -> Term -> TC ⊤
+  tryCandidate index hole =
+    catchTC
+      (tryExact index hole)
+      (catchTC
+        (tryResp index hole)
+        (trySymResp index hole))
+
+  reverseTelescope : Telescope -> Telescope
+  reverseTelescope telescope = reverseAcc telescope []
+    where
+      reverseAcc : Telescope -> Telescope -> Telescope
+      reverseAcc [] acc = acc
+      reverseAcc (entry ∷ rest) acc = reverseAcc rest (entry ∷ acc)
+
+  searchContext : Nat -> Telescope -> Term -> TC ⊤
+  searchContext _ [] _ =
+    typeError
+      (strErr "reflectedRewrite: no local equality or quotient relation witness matches this goal" ∷ [])
+  searchContext index (_ ∷ rest) hole =
+    catchTC
+      (tryCandidate index hole)
+      (searchContext (suc index) rest hole)
+
+  macro
+    reflectedRewrite : Term -> TC ⊤
+    reflectedRewrite hole =
+      workOnTypes
+        (withReconstructed True
+          (getContext >>=R λ context ->
+            searchContext zero (reverseTelescope context) hole))
+
+open ReflectedRewrite public
+
+-- Regression checks: forward and reverse representative witnesses both
+-- elaborate through the builtin quotient constructor's erased resp proof.
+@0 reflectedRewriteForwardCheck :
+  ∀ {a r : Level} {A : Set a} {@0 R : A -> A -> Set r} {x y : A} ->
+  R x y -> [ x ] ≡ [ y ]
+reflectedRewriteForwardCheck relation = reflectedRewrite
+
+@0 reflectedRewriteBackwardCheck :
+  ∀ {a r : Level} {A : Set a} {@0 R : A -> A -> Set r} {x y : A} ->
+  R y x -> [ x ] ≡ [ y ]
+reflectedRewriteBackwardCheck relation = reflectedRewrite
+
+-- Model-specific proof layer. Shared rewriting, postulates, SMN,
+-- dependent choice, affine logic, impredicativity, and reflection remain
+-- in the learner module. Brouwer continuity principles remain hypotheses
+-- of their own domain-specific developments, not global RNN axioms.
+
+-- Lift a representative-level function once. qrec discharges every later
+-- representative-independence proof from this single respectfulness premise.
+@0 quotientConstantTransport :
+  ∀ {a b : Level} {A : Set a} {B : Set b} {x y : A} ->
+  (p : x ≡ y) -> (v : B) ->
+  Agda.Builtin.Erased.Quotient.subst (λ _ -> B) p v ≡ v
+quotientConstantTransport refl _ = refl
+
 @0 quotientLift :
   ∀ {a r b : Level} {A : Set a} {@0 R : A -> A -> Set r} {B : Set b} ->
   (f : A -> B) ->
@@ -54,16 +256,10 @@ quotientLift f setB respects =
       eqTrans (quotientConstantTransport (resp rel) (f x)) (respects rel))
     (λ _ -> setB)
 
-@0 quotientLiftPoint :
-  ∀ {a r b : Level} {A : Set a} {@0 R : A -> A -> Set r} {B : Set b} ->
-  (f : A -> B) -> @0 Is-set B ->
-  @0 (∀ {x y} -> R x y -> f x ≡ f y) ->
-  (x : A) -> quotientLift f _ _ [ x ] ≡ f x
-quotientLiftPoint _ _ _ _ = refl
-
--- Model-specific rollout invariant preservation. This is not a metric
--- convergence or Bellman-optimality theorem.
-
+-- One compile-time certificate validates runtime closure, registered
+-- rewrites, SMN/DDC semantics, and affine use for every declared root.
+@0 learnerBendCertificate : BendCertificate
+learnerBendCertificate = deriveBend learnerBendManifest
 
 stepTrajectoryDC :
   (stepFn : Model -> Model) ->
