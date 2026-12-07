@@ -192,15 +192,23 @@ module Metatheory where
   @0 noFunctionData : DataValue (Int -> Int) -> Bot
   noFunctionData ()
 
+  projectSecondDataValue :
+    ∀ {A B : Set} -> DataValue (A × B) -> DataValue B
+  projectSecondDataValue (dataProduct _ b) = b
+
+  projectListDataValue :
+    ∀ {A : Set} -> DataValue (List A) -> DataValue A
+  projectListDataValue (dataList a) = a
+
   @0 noFunctionInsideProduct :
     DataValue (Int × (Int -> Int)) -> Bot
-  noFunctionInsideProduct
-    (dataProduct {A = Int} {B = Int -> Int} dataInt fData) =
-      noFunctionData fData
+  noFunctionInsideProduct p =
+    noFunctionData (projectSecondDataValue p)
 
   @0 noFunctionInsideList :
     DataValue (List (Int -> Int)) -> Bot
-  noFunctionInsideList (dataList fData) = noFunctionData fData
+  noFunctionInsideList xs =
+    noFunctionData (projectListDataValue xs)
 
   data BendQuantity : Set where
     q0 q1 q2 : BendQuantity
