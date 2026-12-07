@@ -5,18 +5,61 @@
 --no-eta-equality
 --no-projection-like
 --no-fast-reduce
+--erased-funext
+--erased-propext
 --erased-quotients
 #-}
 
 module FullCoupled.CanonicalLearnerTheorems where
 
 open import FullCoupled.CanonicalLearnerMonolith public
+open import Agda.Builtin.Erased.Funext public
+open import Agda.Builtin.Erased.Propext public
 open import Agda.Builtin.Erased.Quotient public
+
+-- TypeTopology-style extensionality is explicit and erased. Quotients remain
+-- available through Agda's builtin set quotient rather than a local setoid.
+@0 learnerFunExt :
+  (f g : Model -> Int) -> (∀ m -> f m ≡ g m) -> f ≡ g
+learnerFunExt = funext
+
+@0 learnerPropExt :
+  (P Q : Set) ->
+  Is-proposition P -> Is-proposition Q ->
+  (P -> Q) -> (Q -> P) -> P ≡ Q
+learnerPropExt = propext
+
+-- Lift a representative-level function once. qrec discharges every later
+-- representative-independence proof from this single respectfulness premise.
+@0 quotientConstantTransport :
+  ∀ {a b : Level} {A : Set a} {B : Set b} {x y : A} ->
+  (p : x ≡ y) -> (v : B) ->
+  Agda.Builtin.Erased.Quotient.subst (λ _ -> B) p v ≡ v
+quotientConstantTransport refl _ = refl
+
+@0 quotientLift :
+  ∀ {a r b : Level} {A : Set a} {@0 R : A -> A -> Set r} {B : Set b} ->
+  (f : A -> B) ->
+  @0 Is-set B ->
+  @0 (∀ {x y} -> R x y -> f x ≡ f y) ->
+  A / R -> B
+quotientLift f setB respects =
+  qrec (λ _ -> _) f
+    (λ {x} {y} rel ->
+      eqTrans (quotientConstantTransport (resp rel) (f x)) (respects rel))
+    (λ _ -> setB)
+
+@0 quotientLiftPoint :
+  ∀ {a r b : Level} {A : Set a} {@0 R : A -> A -> Set r} {B : Set b} ->
+  (f : A -> B) -> @0 Is-set B ->
+  @0 (∀ {x y} -> R x y -> f x ≡ f y) ->
+  (x : A) -> quotientLift f _ _ [ x ] ≡ f x
+quotientLiftPoint _ _ _ _ = refl
 
 -- Model-specific proof layer. Shared rewriting, postulates, SMN,
 -- dependent choice, affine logic, impredicativity, and reflection remain
--- in the learner module. No Brouwer uniform-continuity principle is assumed:
--- it is a separate compact-domain theorem, not an affine resource rule.
+-- in the learner module. Brouwer continuity principles remain hypotheses
+-- of their own domain-specific developments, not global RNN axioms.
 
 @0 runtimeRootIsWhitelisted :
   nameMember (quote stepModelConnected) learnerRuntimeWhitelist ≡ True
