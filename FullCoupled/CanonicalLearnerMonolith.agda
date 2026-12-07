@@ -5,7 +5,6 @@
 --no-eta-equality
 --no-projection-like
 --no-fast-reduce
---erased-quotients
 --exact-split
 #-}
 
@@ -30,9 +29,7 @@ open import Agda.Builtin.Reflection public
   renaming (Type to ReflType; abs to reflAbs; pi to reflPi)
 import Agda.Builtin.Reflection as Refl
 open import Agda.Builtin.Sigma public using (Σ) renaming (_,_ to _Σ,_)
-open import Agda.Builtin.Unit public renaming (⊤ to ReflUnit; tt to reflTT)
 open import Agda.Builtin.String public using () renaming (String to ReflString)
-open import Agda.Builtin.Erased.Quotient public
 open import Haskell.Prelude public
 
 {-# FOREIGN AGDA2HS
@@ -1393,7 +1390,7 @@ module ReflectionAudit where
   private
     instance
       iIsStringRefl : IsString ReflString
-      iIsStringRefl .IsString.Constraint _ = ReflUnit
+      iIsStringRefl .IsString.Constraint _ = ⊤
       iIsStringRefl .IsString.fromString s = s
 
   infixl 1 _>>=TC_ _>>TC_
@@ -1568,7 +1565,7 @@ module ReflectionAudit where
     primQNameEquality nm (quote suc) ||
     primQNameEquality nm (quote IsTrue.itsTrue) ||
     primQNameEquality nm (quote IsFalse.itsFalse) ||
-    primQNameEquality nm (quote reflTT) ||
+    primQNameEquality nm (quote tt) ||
     primQNameEquality nm (quote []) ||
     primQNameEquality nm (quote _∷_) ||
     primQNameEquality nm (quote _,_) ||
@@ -1626,7 +1623,7 @@ module ReflectionAudit where
     trustedType nm ||
     primQNameEquality nm (quote IsTrue) ||
     primQNameEquality nm (quote IsFalse) ||
-    primQNameEquality nm (quote ReflUnit) ||
+    primQNameEquality nm (quote ⊤) ||
     primQNameEquality nm (quote AffPair) ||
     primQNameEquality nm (quote Hyper) ||
     primQNameEquality nm (quote ParamState) ||
@@ -2074,15 +2071,15 @@ module ReflectionAudit where
     auditClosure fuel wl seen [] fn fn >>=TC \ seen′ ->
       collectAndCheck fuel wl seen′ queue
 
-  checkRewriteList : List Name -> TC ReflUnit
-  checkRewriteList [] = returnTC reflTT
+  checkRewriteList : List Name -> TC ⊤
+  checkRewriteList [] = returnTC tt
   checkRewriteList (r ∷ rs) =
     if not (isAllowedRewriteRule r)
       then typeError (strErr "Un-whitelisted rewrite rule: " ∷ strErr (primShowQName r) ∷ [])
       else Agda.Builtin.Reflection.withReconstructed True (getType r) >>TC checkRewriteList rs
 
-  checkSmnDdcList : List Name -> TC ReflUnit
-  checkSmnDdcList [] = returnTC reflTT
+  checkSmnDdcList : List Name -> TC ⊤
+  checkSmnDdcList [] = returnTC tt
   checkSmnDdcList (s ∷ ss) =
     if not (isAllowedSmnDdcSymbol s)
       then typeError (strErr "Un-whitelisted SMN/DDC reflection symbol: " ∷ strErr (primShowQName s) ∷ [])
@@ -2094,15 +2091,15 @@ open ReflectionAudit public
 
 macro
 
-  checkRewriteWhitelist : List Name -> Term -> TC ReflUnit
+  checkRewriteWhitelist : List Name -> Term -> TC ⊤
   checkRewriteWhitelist rules hole =
     checkRewriteList rules >>TC
-      unify hole (con (quote reflTT) [])
+      unify hole (con (quote tt) [])
 
-  checkSmnDdcWhitelist : List Name -> Term -> TC ReflUnit
+  checkSmnDdcWhitelist : List Name -> Term -> TC ⊤
   checkSmnDdcWhitelist syms hole =
     checkSmnDdcList syms >>TC
-      unify hole (con (quote reflTT) [])
+      unify hole (con (quote tt) [])
 
 @0 verifiedRewriteManifest : List Name
 verifiedRewriteManifest =
@@ -2119,7 +2116,7 @@ verifiedRewriteManifest =
   ∷ quote qStepSmnRule
   ∷ []
 
-@0 verifiedRewriteProof : ReflUnit
+@0 verifiedRewriteProof : ⊤
 verifiedRewriteProof = checkRewriteWhitelist verifiedRewriteManifest
 
 @0 verifiedSmnDdcManifest : List Name
@@ -2136,7 +2133,7 @@ verifiedSmnDdcManifest =
   ∷ quote inductiveInvariantDC
   ∷ []
 
-@0 verifiedSmnDdcProof : ReflUnit
+@0 verifiedSmnDdcProof : ⊤
 verifiedSmnDdcProof = checkSmnDdcWhitelist verifiedSmnDdcManifest
 
 stepModelConnected :
@@ -2167,7 +2164,7 @@ learnerRuntimeWhitelist =
   ∷ quote Nat
   ∷ quote IsTrue
   ∷ quote IsFalse
-  ∷ quote ReflUnit
+  ∷ quote ⊤
   ∷ quote List
   ∷ quote _×_
   ∷ quote AffPair
@@ -2178,7 +2175,7 @@ learnerRuntimeWhitelist =
   ∷ quote suc
   ∷ quote IsTrue.itsTrue
   ∷ quote IsFalse.itsFalse
-  ∷ quote reflTT
+  ∷ quote tt
   ∷ quote []
   ∷ quote _∷_
   ∷ quote _,_
@@ -2302,7 +2299,7 @@ dupIntOnlyAtCopyBoundary = refl
 dupIntRejectedOutsideCopyBoundary = refl
 
 macro
-  checkRuntimeFn : Name -> Term -> TC ReflUnit
+  checkRuntimeFn : Name -> Term -> TC ⊤
   checkRuntimeFn fn hole =
     let wl = learnerRuntimeWhitelist
     in if not (nameMember fn wl)

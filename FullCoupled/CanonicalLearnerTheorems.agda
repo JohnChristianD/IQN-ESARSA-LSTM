@@ -13,32 +13,6 @@ module FullCoupled.CanonicalLearnerTheorems where
 open import FullCoupled.CanonicalLearnerMonolith public
 open import Agda.Builtin.Erased.Quotient public
 
--- Quotient support is proof-layer only; RNN runtime remains quotient-free.
--- These are the actual builtin quotient laws: relation-respect and set
--- truncation. They do not assert that arbitrary quotient equality reflects R.
-@0 quotientRelationRespects :
-  ∀ {a r} {A : Set a} {@0 R : A -> A -> Set r} {x y : A} ->
-    R x y -> [ x ] ≡ [ y ]
-quotientRelationRespects {A = A} {R = R} rel =
-  resp {A = A} {R = R} rel
-
-@0 quotientSetTruncation :
-  ∀ {a r} {A : Set a} {@0 R : A -> A -> Set r} ->
-    Is-set (A / R)
-quotientSetTruncation {A = A} {R = R} =
-  set {A = A} {R = R}
-
-@0 quotientRec :
-  ∀ {a r p} {A : Set a} {@0 R : A -> A -> Set r} ->
-  (P : A / R -> Set p) ->
-  (f : ∀ x -> P [ x ]) ->
-  @0 (∀ {x y} (rel : R x y) ->
-      subst P (resp {A = A} {R = R} rel) (f x) ≡ f y) ->
-  @0 (∀ x -> Is-set (P x)) ->
-  (q : A / R) -> P q
-quotientRec {A = A} {R = R} = qrec {A = A} {R = R}
-
-
 -- Model-specific proof layer. Shared rewriting, postulates, weak Brouwer, SMN, dependently-typed Dependent Choice,
 -- affine logic, impredicativity, and reflection remain in the learner module.
 
