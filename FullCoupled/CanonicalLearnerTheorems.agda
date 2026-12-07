@@ -26,6 +26,16 @@ quotientRelationRespects = resp
     Is-set (A / R)
 quotientSetTruncation = set
 
+quotientRec :
+  ∀ {a r p} {A : Set a} {@0 R : A -> A -> Set r} ->
+  (P : A / R -> Set p) ->
+  (f : ∀ x -> P [ x ]) ->
+  @0 (∀ {x y} (rel : R x y) ->
+      subst P (resp rel) (f x) ≡ f y) ->
+  @0 (∀ x -> Is-set (P x)) ->
+  (q : A / R) -> P q
+quotientRec = qrec
+
 -- No weak-Brouwer principle is postulated: its exact statement belongs in
 -- a separate theorem with explicit hypotheses, not in the runtime kernel.
 
