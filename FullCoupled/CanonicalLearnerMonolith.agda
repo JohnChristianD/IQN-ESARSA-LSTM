@@ -5,7 +5,6 @@
 --no-eta-equality
 --no-projection-like
 --no-fast-reduce
---cubical=no-glue
 #-}
 
 module FullCoupled.CanonicalLearnerMonolith where
@@ -37,6 +36,11 @@ open import Haskell.Prelude public
 import qualified Data.Bits as Bits
 import qualified Prelude as RawPrelude
 #-}
+
+-- The runtime learner stays non-Cubical. Erased set quotients are
+-- imported only by CanonicalLearnerTheorems, using --erased-quotients.
+-- Agda.Builtin.Erased.Quotient is --cubical-compatible; no Cubical mode
+-- (and no Glue) is needed for its resp/set/qrec interface.
 
 -- ============================================================================
 -- PART I. RUNTIME FFI PRIMITIVES & AFFINE PRODUCT (EXTRACTED BY AGDA2HS)
