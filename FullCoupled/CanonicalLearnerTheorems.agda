@@ -106,11 +106,11 @@ module ReflectedRewrite where
 
   -- Fill omitted implicit and instance parameters with metavariables, while
   -- supplying explicit arguments in declaration order.
-  applyExplicit : Name -> List Term -> Type -> Term
+  applyExplicit : Name -> List Term -> ReflType -> Term
   applyExplicit fn explicitArgs ty = def fn (collect ty explicitArgs [])
     where
       collect :
-        Type -> List Term -> List (Arg Term) -> List (Arg Term)
+        ReflType -> List Term -> List (Arg Term) -> List (Arg Term)
       collect (pi (arg info _) (abs _ codomain)) supplied revArgs
         with isVisible info
       ... | True with supplied
