@@ -166,6 +166,13 @@ module ReflectedRewrite where
         (tryResp index hole)
         (trySymResp index hole))
 
+  reverseTelescope : Telescope -> Telescope
+  reverseTelescope telescope = reverseAcc telescope []
+    where
+      reverseAcc : Telescope -> Telescope -> Telescope
+      reverseAcc [] acc = acc
+      reverseAcc (entry ∷ rest) acc = reverseAcc rest (entry ∷ acc)
+
   searchContext : Nat -> Telescope -> Term -> TC ⊤
   searchContext _ [] _ =
     typeError
@@ -179,8 +186,9 @@ module ReflectedRewrite where
     reflectedRewrite : Term -> TC ⊤
     reflectedRewrite hole =
       workOnTypes
-        (getContext >>=R λ context ->
-          searchContext zero context hole)
+        (withReconstructed True
+          (getContext >>=R λ context ->
+            searchContext zero (reverseTelescope context) hole))
 
 open ReflectedRewrite public
 
