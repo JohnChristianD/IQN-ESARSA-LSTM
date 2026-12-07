@@ -123,20 +123,12 @@ module Metatheory where
   @0 eqCong : ∀ {a b : Set} (f : a -> b) {x y : a} -> x ≡ y -> f x ≡ f y
   eqCong _ refl = refl
 
-  @0 eqSubst : ∀ {a : Set} (p : a -> Set) {x y : a} -> x ≡ y -> p x -> p y
-  eqSubst _ refl px = px
-
-  -- BendTT's Rwt is explicit transport along propositional equality.
-  -- It is a proof term, not a global reduction rule.
+  -- BendTT's Rwt: the sole proof-directed equality transport.
+  -- Its refl computation is definitional; it is not a global rewrite rule.
   @0 bendRwt :
     ∀ {a : Set} (P : a -> Set) {x y : a} ->
       x ≡ y -> P x -> P y
-  bendRwt = eqSubst
-
-  @0 bendRwtRefl :
-    ∀ {a : Set} (P : a -> Set) {x : a} (px : P x) ->
-      bendRwt P refl px ≡ px
-  bendRwtRefl _ _ = refl
+  bendRwt _ refl px = px
 
   data Depth : Set where
     dZero : Depth
@@ -300,9 +292,9 @@ module Metatheory where
     (∀ n -> seqFn (suc n) ≡ stepFn (seqFn n)) ->
     ∀ n -> inv (seqFn n)
   inductiveInvariantDC inv _ x0 initOk _ seqFn eq0 _ zero =
-    eqSubst inv (eqSym eq0) initOk
+    bendRwt inv (eqSym eq0) initOk
   inductiveInvariantDC inv stepFn x0 initOk stepOk seqFn eq0 eqStep (suc n) =
-    eqSubst inv (eqSym (eqStep n))
+    bendRwt inv (eqSym (eqStep n))
       (stepOk (seqFn n) (inductiveInvariantDC inv stepFn x0 initOk stepOk seqFn eq0 eqStep n))
 
   bellmanSelectAff : Nat -> (Nat -> Int) -> Nat
@@ -597,7 +589,7 @@ cotangentPair (x ∷ y ∷ _) = (x , y)
   cotangentWorklist (CotFuelSuc (CotFuelSuc (CotFuelSuc CotFuelZero))) (0 ∷ [])
     ((TapeMul (TapeVar CotIndexZero) (TapeVar CotIndexZero) 3 3 , 1) ∷ []) ≡ (6 ∷ [])
 iterativeChadMulFanoutRegression =
-  eqSubst
+  bendRwt
     (\ p ->
       withPair p
         (\ dy0 dy1 ->
@@ -643,7 +635,7 @@ split8 x k =
       split4 x47 (\ x4 x5 x6 x7 -> k x0 x1 x2 x3 x4 x5 x6 x7)))
 
 @0 split2Spec : ∀ {@0 a : Set} (x : Int) (k : Int -> Int -> a) -> split2 x k ≡ k x x
-split2Spec x k = eqSubst (\ p -> withPair p k ≡ k x x) (eqSym (dupIntSpec x)) refl
+split2Spec x k = bendRwt (\ p -> withPair p k ≡ k x x) (eqSym (dupIntSpec x)) refl
 
 {-# COMPILE AGDA2HS withPair #-}
 {-# COMPILE AGDA2HS split2 #-}
