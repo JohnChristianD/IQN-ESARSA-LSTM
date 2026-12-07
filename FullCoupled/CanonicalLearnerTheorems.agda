@@ -21,13 +21,14 @@ open import Agda.Builtin.Erased.Quotient public
 -- available through Agda's builtin set quotient rather than a local setoid.
 @0 learnerFunExt :
   (f g : Model -> Int) -> (∀ m -> f m ≡ g m) -> f ≡ g
-learnerFunExt = funext
+learnerFunExt f g pointwise = funext pointwise
 
 @0 learnerPropExt :
   (P Q : Set) ->
   Is-proposition P -> Is-proposition Q ->
   (P -> Q) -> (Q -> P) -> P ≡ Q
-learnerPropExt = propext
+learnerPropExt P Q propP propQ forward backward =
+  propext propP propQ forward backward
 
 -- Lift a representative-level function once. qrec discharges every later
 -- representative-independence proof from this single respectfulness premise.
