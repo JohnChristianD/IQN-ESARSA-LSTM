@@ -33,7 +33,7 @@ quotientSetTruncation {A = A} {R = R} =
   (P : A / R -> Set p) ->
   (f : ∀ x -> P [ x ]) ->
   @0 (∀ {x y} (rel : R x y) ->
-      subst P (resp rel) (f x) ≡ f y) ->
+      subst P (resp {A = A} {R = R} rel) (f x) ≡ f y) ->
   @0 (∀ x -> Is-set (P x)) ->
   (q : A / R) -> P q
 quotientRec {A = A} {R = R} = qrec {A = A} {R = R}
