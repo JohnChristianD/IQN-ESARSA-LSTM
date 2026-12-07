@@ -194,7 +194,9 @@ module Metatheory where
 
   @0 noFunctionInsideProduct :
     DataValue (Int × (Int -> Int)) -> Bot
-  noFunctionInsideProduct (dataProduct dataInt fData) = noFunctionData fData
+  noFunctionInsideProduct
+    (dataProduct {A = Int} {B = Int -> Int} dataInt fData) =
+      noFunctionData fData
 
   @0 noFunctionInsideList :
     DataValue (List (Int -> Int)) -> Bot
