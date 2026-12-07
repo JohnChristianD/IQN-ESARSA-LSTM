@@ -97,6 +97,16 @@ module ReflectedRewrite where
     TC A -> (A -> TC B) -> TC B
   _>>=R_ = bindTC
 
+  -- Make the erased quotient relation explicit in the reflected spine.
+  -- This avoids asking Agda to infer an erased relation parameter from
+  -- quotient equality, where that information is intentionally irrelevant.
+  @0 quotientRespExplicit :
+    ∀ {a r : Level} {A : Set a} ->
+    (@0 R : A -> A -> Set r) -> (x y : A) ->
+    R x y -> [ x ] ≡ [ y ]
+  quotientRespExplicit {A = A} R x y relation =
+    resp {A = A} {R = R} {x = x} {y = y} relation
+
   reverseArgs : List (Arg Term) -> List (Arg Term)
   reverseArgs args = reverseAcc args []
     where
@@ -131,8 +141,24 @@ module ReflectedRewrite where
     withReconstructed True (getType fn) >>=R λ ty ->
       returnTC (applyExplicit fn args ty)
 
+  respTermFromType : Nat -> Term -> TC Term
+  respTermFromType index (var relationIndex (arg _ x ∷ arg _ y ∷ [])) =
+    applyByName (quote quotientRespExplicit)
+      (var relationIndex [] ∷ x ∷ y ∷ var index [] ∷ [])
+  respTermFromType index (def relationName (arg _ x ∷ arg _ y ∷ [])) =
+    applyByName (quote quotientRespExplicit)
+      (def relationName [] ∷ x ∷ y ∷ var index [] ∷ [])
+  respTermFromType index (con relationName (arg _ x ∷ arg _ y ∷ [])) =
+    applyByName (quote quotientRespExplicit)
+      (con relationName [] ∷ x ∷ y ∷ var index [] ∷ [])
+  respTermFromType _ _ =
+    typeError
+      (strErr "reflectedRewrite: witness type is not a binary relation application" ∷ [])
+
   respTerm : Nat -> TC Term
-  respTerm index = applyByName (quote resp) (var index [] ∷ [])
+  respTerm index =
+    inferType (var index []) >>=R λ witnessType ->
+      respTermFromType index witnessType
 
   solveWith : Term -> Term -> TC ⊤
   solveWith candidate hole =
