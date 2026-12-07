@@ -62,6 +62,134 @@ quotientLift f setB respects =
   (x : A) -> quotientLift f setB respects [ x ] ≡ f x
 quotientLiftPoint f setB respects x = refl
 
+
+
+-- Equality symmetry remains an erased proof-level operation.
+@0 quotientEqSym :
+  ∀ {b : Level} {B : Set b} {x y : B} ->
+  x ≡ y -> y ≡ x
+quotientEqSym refl = refl
+
+-- Reflected representative rewriting.
+--
+-- The macro searches the local telescope for either:
+--   * a proof of the requested equality itself;
+--   * a representative relation proof r, yielding resp r; or
+--   * the reverse of resp r.
+--
+-- Every candidate is checked against the actual goal by Agda's kernel.
+-- Reflection only builds candidates; it does not trust syntactic matching
+-- or introduce a new equality principle.
+module ReflectedRewrite where
+
+  open FullCoupled.CanonicalLearnerMonolith.ReflectionAPI
+
+  infixl 1 _>>=R_
+  _>>=R_ :
+    ∀ {a b : Level} {A : Set a} {B : Set b} ->
+    TC A -> (A -> TC B) -> TC B
+  _>>=R_ = bindTC
+
+  reverseArgs : List (Arg Term) -> List (Arg Term)
+  reverseArgs args = reverseAcc args []
+    where
+      reverseAcc :
+        List (Arg Term) -> List (Arg Term) -> List (Arg Term)
+      reverseAcc [] acc = acc
+      reverseAcc (arg info term ∷ rest) acc =
+        reverseAcc rest (arg info term ∷ acc)
+
+  isVisible : ArgInfo -> Bool
+  isVisible (arg-info visible _) = True
+  isVisible (arg-info hidden _) = False
+  isVisible (arg-info instance′ _) = False
+
+  -- Fill omitted implicit and instance parameters with metavariables, while
+  -- supplying explicit arguments in declaration order.
+  applyExplicit : Name -> List Term -> Type -> Term
+  applyExplicit fn explicitArgs ty = def fn (collect ty explicitArgs [])
+    where
+      collect :
+        Type -> List Term -> List (Arg Term) -> List (Arg Term)
+      collect (pi (arg info _) (abs _ codomain)) supplied revArgs
+        with isVisible info
+      ... | True with supplied
+      ...   | [] =
+        collect codomain [] (arg info unknown ∷ revArgs)
+      ...   | term ∷ terms =
+        collect codomain terms (arg info term ∷ revArgs)
+      ... | False =
+        collect codomain supplied (arg info unknown ∷ revArgs)
+      collect _ _ revArgs = reverseArgs revArgs
+
+  applyByName : Name -> List Term -> TC Term
+  applyByName fn args =
+    withReconstructed True (getType fn) >>=R λ ty ->
+      returnTC (applyExplicit fn args ty)
+
+  solveWith : Term -> Term -> TC ⊤
+  solveWith candidate hole =
+    inferType hole >>=R λ target ->
+    checkType candidate target >>=R λ checked ->
+    unify hole checked
+
+  tryExact : Nat -> Term -> TC ⊤
+  tryExact index hole =
+    solveWith (var index []) hole
+
+  tryResp : Nat -> Term -> TC ⊤
+  tryResp index hole =
+    applyByName (quote resp) (var index [] ∷ []) >>=R λ candidate ->
+      solveWith candidate hole
+
+  trySymResp : Nat -> Term -> TC ⊤
+  trySymResp index hole =
+    tryRespTerm >>=R λ candidate ->
+      applyByName (quote quotientEqSym) (candidate ∷ []) >>=R λ reversed ->
+        solveWith reversed hole
+    where
+      tryRespTerm : TC Term
+      tryRespTerm =
+        applyByName (quote resp) (var index [] ∷ [])
+
+  tryCandidate : Nat -> Term -> TC ⊤
+  tryCandidate index hole =
+    catchTC
+      (tryExact index hole)
+      (catchTC
+        (tryResp index hole)
+        (trySymResp index hole))
+
+  searchContext : Nat -> Telescope -> Term -> TC ⊤
+  searchContext _ [] _ =
+    typeError
+      (strErr "reflectedRewrite: no local equality or quotient relation witness matches this goal" ∷ [])
+  searchContext index (_ ∷ rest) hole =
+    catchTC
+      (tryCandidate index hole)
+      (searchContext (suc index) rest hole)
+
+  macro
+    reflectedRewrite : Term -> TC ⊤
+    reflectedRewrite hole =
+      workOnTypes
+        (getContext >>=R λ context ->
+          searchContext zero context hole)
+
+open ReflectedRewrite public
+
+-- Regression checks: forward and reverse representative witnesses both
+-- elaborate through the builtin quotient constructor's erased resp proof.
+@0 reflectedRewriteForwardCheck :
+  ∀ {a r : Level} {A : Set a} {@0 R : A -> A -> Set r} {x y : A} ->
+  R x y -> [ x ] ≡ [ y ]
+reflectedRewriteForwardCheck relation = reflectedRewrite
+
+@0 reflectedRewriteBackwardCheck :
+  ∀ {a r : Level} {A : Set a} {@0 R : A -> A -> Set r} {x y : A} ->
+  R y x -> [ x ] ≡ [ y ]
+reflectedRewriteBackwardCheck relation = reflectedRewrite
+
 -- Model-specific proof layer. Shared rewriting, postulates, SMN,
 -- dependent choice, affine logic, impredicativity, and reflection remain
 -- in the learner module. Brouwer continuity principles remain hypotheses
