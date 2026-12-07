@@ -6,6 +6,7 @@
 --no-projection-like
 --no-fast-reduce
 --erased-quotients
+--exact-split
 #-}
 
 module FullCoupled.CanonicalLearnerMonolith where
