@@ -13,8 +13,10 @@ module FullCoupled.CanonicalLearnerTheorems where
 open import FullCoupled.CanonicalLearnerMonolith public
 open import Agda.Builtin.Erased.Quotient public
 
--- Model-specific proof layer. Shared rewriting, postulates, weak Brouwer, SMN, dependently-typed Dependent Choice,
--- affine logic, impredicativity, and reflection remain in the learner module.
+-- Model-specific proof layer. Shared rewriting, postulates, SMN,
+-- dependent choice, affine logic, impredicativity, and reflection remain
+-- in the learner module. No Brouwer uniform-continuity principle is assumed:
+-- it is a separate compact-domain theorem, not an affine resource rule.
 
 @0 runtimeRootIsWhitelisted :
   nameMember (quote stepModelConnected) learnerRuntimeWhitelist ≡ True
