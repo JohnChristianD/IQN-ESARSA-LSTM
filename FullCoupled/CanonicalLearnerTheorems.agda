@@ -11,8 +11,26 @@
 module FullCoupled.CanonicalLearnerTheorems where
 
 open import FullCoupled.CanonicalLearnerMonolith public
+open import Agda.Builtin.Erased.Quotient public
 
--- Model-specific proof layer. Shared rewriting, SMN, dependent recursion,
+-- Quotient support is proof-layer only; RNN runtime remains quotient-free.
+-- These are the actual builtin quotient laws: relation-respect and set
+-- truncation. They do not assert that arbitrary quotient equality reflects R.
+@0 quotientRelationRespects :
+  ∀ {a r} {A : Set a} {@0 R : A -> A -> Set r} {x y : A} ->
+    R x y -> [ x ] ≡ [ y ]
+quotientRelationRespects = resp
+
+@0 quotientSetTruncation :
+  ∀ {a r} {A : Set a} {@0 R : A -> A -> Set r} ->
+    Is-set (A / R)
+quotientSetTruncation = set
+
+-- No weak-Brouwer principle is postulated: its exact statement belongs in
+-- a separate theorem with explicit hypotheses, not in the runtime kernel.
+
+-- Model-specific proof layer.
+ Shared rewriting, SMN, dependent recursion,
 -- affine logic, impredicativity, and reflection remain in the learner module.
 
 @0 runtimeRootIsWhitelisted :

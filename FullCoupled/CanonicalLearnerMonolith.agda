@@ -5,7 +5,7 @@
 --no-eta-equality
 --no-projection-like
 --no-fast-reduce
---erased-quotients
+--cubical=no-glue
 #-}
 
 module FullCoupled.CanonicalLearnerMonolith where
@@ -31,7 +31,6 @@ import Agda.Builtin.Reflection as Refl
 open import Agda.Builtin.Sigma public using (Σ) renaming (_,_ to _Σ,_)
 open import Agda.Builtin.Unit public renaming (⊤ to ReflUnit; tt to reflTT)
 open import Agda.Builtin.String public using () renaming (String to ReflString)
-open import Agda.Builtin.Erased.Quotient public
 open import Haskell.Prelude public
 
 {-# FOREIGN AGDA2HS
@@ -128,6 +127,18 @@ module Metatheory where
   @0 eqSubst : ∀ {a : Set} (p : a -> Set) {x y : a} -> x ≡ y -> p x -> p y
   eqSubst _ refl px = px
 
+  -- BendTT's Rwt is explicit transport along an equality proof.
+  -- It is not a global reduction rule.
+  @0 bendRwt :
+    ∀ {a : Set} (P : a -> Set) {x y : a} ->
+      x ≡ y -> P x -> P y
+  bendRwt = eqSubst
+
+  @0 bendRwtRefl :
+    ∀ {a : Set} (P : a -> Set) {x : a} (px : P x) ->
+      bendRwt P refl px ≡ px
+  bendRwtRefl _ _ = refl
+
   data Depth : Set where
     dZero : Depth
     dSuc  : Depth -> Depth
@@ -163,6 +174,45 @@ module Metatheory where
   {-# REWRITE elZero elInt elArr elProd elVar elAll #-}
 
   data Bot : Set where
+
+  -- First-order values admitted by the current data-only sharing policy.
+  -- No constructor admits a function, closure, reflection term, or TC action.
+  data DataValue : Set -> Set (lsuc lzero) where
+    dataInt     : DataValue Int
+    dataBool    : DataValue Bool
+    dataNat     : DataValue Nat
+    dataList    : ∀ {A : Set} -> DataValue A -> DataValue (List A)
+    dataProduct : ∀ {A B : Set} -> DataValue A -> DataValue B -> DataValue (A × B)
+    dataAffPair : ∀ {A B : Set} -> DataValue A -> DataValue B -> DataValue (AffPair A B)
+
+  @0 noFunctionData : DataValue (Int -> Int) -> Bot
+  noFunctionData ()
+
+  @0 noFunctionInsideProduct :
+    DataValue (Int × (Int -> Int)) -> Bot
+  noFunctionInsideProduct (dataProduct dataInt fData) = noFunctionData fData
+
+  @0 noFunctionInsideList :
+    DataValue (List (Int -> Int)) -> Bot
+  noFunctionInsideList (dataList fData) = noFunctionData fData
+
+  data BendQuantity : Set where
+    q0 q1 q2 : BendQuantity
+
+  data BendUseCount : Set where
+    unused once many : BendUseCount
+
+  data BendUse : BendQuantity -> Set -> BendUseCount -> Set (lsuc lzero) where
+    q0Unused : ∀ {A : Set} -> BendUse q0 A unused
+    q1Unused : ∀ {A : Set} -> BendUse q1 A unused
+    q1Once   : ∀ {A : Set} -> BendUse q1 A once
+    q2Unused : ∀ {A : Set} -> DataValue A -> BendUse q2 A unused
+    q2Once   : ∀ {A : Set} -> DataValue A -> BendUse q2 A once
+    q2Many   : ∀ {A : Set} -> DataValue A -> BendUse q2 A many
+
+  @0 functionManyUseRejected :
+    BendUse q2 (Int -> Int) many -> Bot
+  functionManyUseRejected (q2Many fData) = noFunctionData fData
 
   Not : Set -> Set
   Not p = p -> Bot
@@ -1404,6 +1454,31 @@ module ReflectionAudit where
   isErasedDomain (arg (arg-info _ (modality _ q)) ty) =
     not (isQuantityRuntime q) || isSortOrLevel ty
 
+  isDataCopyDomain : Term -> Bool
+  isDataCopyDomain (def nm []) =
+    primQNameEquality nm (quote Int) ||
+    primQNameEquality nm (quote Bool) ||
+    primQNameEquality nm (quote Nat)
+  isDataCopyDomain _ = False
+
+  copyBoundaryDomainIsData : ReflType -> Bool
+  copyBoundaryDomainIsData (reflPi (arg info dom) (reflAbs _ cod))
+    with isErasedDomain (arg info dom)
+  ... | True  = copyBoundaryDomainIsData cod
+  ... | False = isDataCopyDomain dom
+  copyBoundaryDomainIsData _ = False
+
+  @0 intIsDataCopyDomain :
+    isDataCopyDomain (def (quote Int) []) ≡ True
+  intIsDataCopyDomain = refl
+
+  @0 functionIsNotDataCopyDomain :
+    isDataCopyDomain
+      (reflPi
+        (arg (arg-info visible (modality relevant quantity-ω)) (def (quote Int) []))
+        (reflAbs "x" (def (quote Int) []))) ≡ False
+  functionIsNotDataCopyDomain = refl
+
   isRuntimeArg : ArgInfo -> Bool
   isRuntimeArg (arg-info _ (modality _ q)) = isQuantityRuntime q
 
@@ -1962,6 +2037,7 @@ module ReflectionAudit where
             let (occs , affineOK) = auditTopClauses wl (isPrimitiveCopyBoundary fn) cs
                 refs = appendNames (refsClauses cs) (refsPolType ty)
                 dupOK = checkDupPolicy fn refs
+                copyTypeOK = not (isPrimitiveCopyBoundary fn) || copyBoundaryDomainIsData ty
                 polOK = auditPolType ty
                 acycOK = checkNoMutualSelf fn stackSeen refs
                 chadOK = nameMember fn wl
@@ -1969,6 +2045,8 @@ module ReflectionAudit where
                  typeError (strErr "Iterative-CHAD global whitelist violation: " ∷ strErr (primShowQName fn) ∷ [])
                else if not dupOK then
                  typeError (strErr "Affine copy policy violation in " ∷ strErr (primShowQName fn) ∷ [])
+               else if not copyTypeOK then
+                 typeError (strErr "Copy boundary domain is not Bend Data-kind in " ∷ strErr (primShowQName fn) ∷ [])
                else if not polOK then
                  typeError (strErr "Bend/QTT live-dead wall violation in " ∷ strErr (primShowQName fn) ∷ [])
                else if not acycOK then
@@ -2091,6 +2169,9 @@ macro
     checkSmnDdcList syms >>TC
       unify hole (con (quote reflTT) [])
 
+-- Agda REWRITE pragmas are global conversion rules, checked here against a
+-- closed whitelist and --confluence-check. They are not BendTT Rwt terms:
+-- Bend-style proof-directed transport is bendRwt above.
 @0 verifiedRewriteManifest : List Name
 verifiedRewriteManifest =
     quote elZero
@@ -2279,6 +2360,18 @@ learnerRuntimeWhitelist =
 @0 rawCopyPrimitiveIsWhitelisted :
   nameMember (quote dupInt) learnerRuntimeWhitelist ≡ True
 rawCopyPrimitiveIsWhitelisted = refl
+
+@0 reflectionTermIsNotRuntimeData :
+  nameMember (quote Term) learnerRuntimeWhitelist ≡ False
+reflectionTermIsNotRuntimeData = refl
+
+@0 reflectionNameIsNotRuntimeData :
+  nameMember (quote Name) learnerRuntimeWhitelist ≡ False
+reflectionNameIsNotRuntimeData = refl
+
+@0 reflectionTCIsNotRuntimeData :
+  nameMember (quote TC) learnerRuntimeWhitelist ≡ False
+reflectionTCIsNotRuntimeData = refl
 
 @0 dupIntOnlyAtCopyBoundary :
   isLeafAllowed learnerRuntimeWhitelist (quote split2) (quote dupInt) ≡ True
