@@ -26,7 +26,7 @@ quotientRelationRespects = resp
     Is-set (A / R)
 quotientSetTruncation = set
 
-quotientRec :
+@0 quotientRec :
   ∀ {a r p} {A : Set a} {@0 R : A -> A -> Set r} ->
   (P : A / R -> Set p) ->
   (f : ∀ x -> P [ x ]) ->
