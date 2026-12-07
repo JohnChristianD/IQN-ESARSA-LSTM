@@ -83,6 +83,7 @@ quotientEqSym refl = refl
 module ReflectedRewrite where
 
   open FullCoupled.CanonicalLearnerMonolith.ReflectionAPI
+    renaming (Type to ReflType; abs to reflAbs; pi to reflPi)
 
   infixl 1 _>>=R_
   _>>=R_ :
@@ -111,7 +112,7 @@ module ReflectedRewrite where
     where
       collect :
         ReflType -> List Term -> List (Arg Term) -> List (Arg Term)
-      collect (pi (arg info _) (abs _ codomain)) supplied revArgs
+      collect (reflPi (arg info _) (reflAbs _ codomain)) supplied revArgs
         with isVisible info
       ... | True with supplied
       ...   | [] =
