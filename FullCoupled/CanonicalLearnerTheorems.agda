@@ -76,12 +76,10 @@ runtimeRootIsWhitelisted = refl
     (quote ParamState ∷ [])
 constructorOwnerIsNotADependency = refl
 
-@0 stepModelConnectedAffProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
-stepModelConnectedAffProof = checkRuntimeFn stepModelConnected
-
-@0 initModelAffProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
-initModelAffProof = checkRuntimeFn initModel
-
+-- One compile-time certificate validates runtime closure, registered
+-- rewrites, SMN/DDC semantics, and affine use for every declared root.
+@0 learnerBendCertificate : BendCertificate
+learnerBendCertificate = deriveBend learnerBendManifest
 
 stepTrajectoryDC :
   (stepFn : Model -> Model) ->
