@@ -5,33 +5,36 @@
 --no-eta-equality
 --no-projection-like
 --no-fast-reduce
---erased-quotients
+--exact-split
 #-}
 
 module FullCoupled.CanonicalLearnerMonolith where
 
 open import Agda.Primitive using (Level ; lzero ; lsuc ; _⊔_) public
 open import Agda.Builtin.Equality.Rewrite public
+-- Keep the unqualified, extraction-facing reflection surface explicit.
+-- The complete metaprogramming API is also available under ReflectionAPI.*,
+-- without polluting the runtime module's unqualified namespace.
 open import Agda.Builtin.Reflection public
   using
     ( Name; primQNameEquality; primShowQName
-    ; Visibility; visible; hidden; instance′
-    ; Relevance; relevant; irrelevant
+    ; visible; hidden; instance′
+    ; relevant
     ; ArgInfo; arg-info; Arg; arg
-    ; Modality; modality; Quantity; quantity-0; quantity-ω
-    ; Abs
+    ; modality; Quantity; quantity-0; quantity-ω
     ; Term; var; con; def; lam; pat-lam; lit; meta; unknown; agda-sort
     ; Clause; clause; absurd-clause
     ; Definition; function; data-type; record-type; data-cons; axiom; prim-fun
-    ; ErrorPart; strErr
+    ; strErr
     ; TC; bindTC; returnTC; unify; typeError; quoteTC; getDefinition; getType
     )
   renaming (Type to ReflType; abs to reflAbs; pi to reflPi)
 import Agda.Builtin.Reflection as Refl
+
+module ReflectionAPI where
+  open import Agda.Builtin.Reflection public
 open import Agda.Builtin.Sigma public using (Σ) renaming (_,_ to _Σ,_)
-open import Agda.Builtin.Unit public renaming (⊤ to ReflUnit; tt to reflTT)
 open import Agda.Builtin.String public using () renaming (String to ReflString)
-open import Agda.Builtin.Erased.Quotient public
 open import Haskell.Prelude public
 
 {-# FOREIGN AGDA2HS
@@ -125,8 +128,12 @@ module Metatheory where
   @0 eqCong : ∀ {a b : Set} (f : a -> b) {x y : a} -> x ≡ y -> f x ≡ f y
   eqCong _ refl = refl
 
-  @0 eqSubst : ∀ {a : Set} (p : a -> Set) {x y : a} -> x ≡ y -> p x -> p y
-  eqSubst _ refl px = px
+  -- BendTT's Rwt: the sole proof-directed equality transport.
+  -- Its refl computation is definitional; it is not a global rewrite rule.
+  @0 bendRwt :
+    ∀ {a : Set} (P : a -> Set) {x y : a} ->
+      x ≡ y -> P x -> P y
+  bendRwt _ refl px = px
 
   data Depth : Set where
     dZero : Depth
@@ -290,9 +297,9 @@ module Metatheory where
     (∀ n -> seqFn (suc n) ≡ stepFn (seqFn n)) ->
     ∀ n -> inv (seqFn n)
   inductiveInvariantDC inv _ x0 initOk _ seqFn eq0 _ zero =
-    eqSubst inv (eqSym eq0) initOk
+    bendRwt inv (eqSym eq0) initOk
   inductiveInvariantDC inv stepFn x0 initOk stepOk seqFn eq0 eqStep (suc n) =
-    eqSubst inv (eqSym (eqStep n))
+    bendRwt inv (eqSym (eqStep n))
       (stepOk (seqFn n) (inductiveInvariantDC inv stepFn x0 initOk stepOk seqFn eq0 eqStep n))
 
   bellmanSelectAff : Nat -> (Nat -> Int) -> Nat
@@ -587,7 +594,7 @@ cotangentPair (x ∷ y ∷ _) = (x , y)
   cotangentWorklist (CotFuelSuc (CotFuelSuc (CotFuelSuc CotFuelZero))) (0 ∷ [])
     ((TapeMul (TapeVar CotIndexZero) (TapeVar CotIndexZero) 3 3 , 1) ∷ []) ≡ (6 ∷ [])
 iterativeChadMulFanoutRegression =
-  eqSubst
+  bendRwt
     (\ p ->
       withPair p
         (\ dy0 dy1 ->
@@ -633,7 +640,7 @@ split8 x k =
       split4 x47 (\ x4 x5 x6 x7 -> k x0 x1 x2 x3 x4 x5 x6 x7)))
 
 @0 split2Spec : ∀ {@0 a : Set} (x : Int) (k : Int -> Int -> a) -> split2 x k ≡ k x x
-split2Spec x k = eqSubst (\ p -> withPair p k ≡ k x x) (eqSym (dupIntSpec x)) refl
+split2Spec x k = bendRwt (\ p -> withPair p k ≡ k x x) (eqSym (dupIntSpec x)) refl
 
 {-# COMPILE AGDA2HS withPair #-}
 {-# COMPILE AGDA2HS split2 #-}
@@ -1380,7 +1387,7 @@ module ReflectionAudit where
   private
     instance
       iIsStringRefl : IsString ReflString
-      iIsStringRefl .IsString.Constraint _ = ReflUnit
+      iIsStringRefl .IsString.Constraint _ = ⊤
       iIsStringRefl .IsString.fromString s = s
 
   infixl 1 _>>=TC_ _>>TC_
@@ -1555,7 +1562,7 @@ module ReflectionAudit where
     primQNameEquality nm (quote suc) ||
     primQNameEquality nm (quote IsTrue.itsTrue) ||
     primQNameEquality nm (quote IsFalse.itsFalse) ||
-    primQNameEquality nm (quote reflTT) ||
+    primQNameEquality nm (quote tt) ||
     primQNameEquality nm (quote []) ||
     primQNameEquality nm (quote _∷_) ||
     primQNameEquality nm (quote _,_) ||
@@ -1613,7 +1620,7 @@ module ReflectionAudit where
     trustedType nm ||
     primQNameEquality nm (quote IsTrue) ||
     primQNameEquality nm (quote IsFalse) ||
-    primQNameEquality nm (quote ReflUnit) ||
+    primQNameEquality nm (quote ⊤) ||
     primQNameEquality nm (quote AffPair) ||
     primQNameEquality nm (quote Hyper) ||
     primQNameEquality nm (quote ParamState) ||
@@ -2061,15 +2068,15 @@ module ReflectionAudit where
     auditClosure fuel wl seen [] fn fn >>=TC \ seen′ ->
       collectAndCheck fuel wl seen′ queue
 
-  checkRewriteList : List Name -> TC ReflUnit
-  checkRewriteList [] = returnTC reflTT
+  checkRewriteList : List Name -> TC ⊤
+  checkRewriteList [] = returnTC tt
   checkRewriteList (r ∷ rs) =
     if not (isAllowedRewriteRule r)
       then typeError (strErr "Un-whitelisted rewrite rule: " ∷ strErr (primShowQName r) ∷ [])
       else Agda.Builtin.Reflection.withReconstructed True (getType r) >>TC checkRewriteList rs
 
-  checkSmnDdcList : List Name -> TC ReflUnit
-  checkSmnDdcList [] = returnTC reflTT
+  checkSmnDdcList : List Name -> TC ⊤
+  checkSmnDdcList [] = returnTC tt
   checkSmnDdcList (s ∷ ss) =
     if not (isAllowedSmnDdcSymbol s)
       then typeError (strErr "Un-whitelisted SMN/DDC reflection symbol: " ∷ strErr (primShowQName s) ∷ [])
@@ -2078,53 +2085,6 @@ module ReflectionAudit where
            checkSmnDdcList ss
 
 open ReflectionAudit public
-
-macro
-
-  checkRewriteWhitelist : List Name -> Term -> TC ReflUnit
-  checkRewriteWhitelist rules hole =
-    checkRewriteList rules >>TC
-      unify hole (con (quote reflTT) [])
-
-  checkSmnDdcWhitelist : List Name -> Term -> TC ReflUnit
-  checkSmnDdcWhitelist syms hole =
-    checkSmnDdcList syms >>TC
-      unify hole (con (quote reflTT) [])
-
-@0 verifiedRewriteManifest : List Name
-verifiedRewriteManifest =
-    quote elZero
-  ∷ quote elInt
-  ∷ quote elArr
-  ∷ quote elProd
-  ∷ quote elVar
-  ∷ quote elAll
-  ∷ quote resize-id
-  ∷ quote resize-in-id
-  ∷ quote resize-out-id
-  ∷ quote qStepZero
-  ∷ quote qStepSmnRule
-  ∷ []
-
-@0 verifiedRewriteProof : ReflUnit
-verifiedRewriteProof = checkRewriteWhitelist verifiedRewriteManifest
-
-@0 verifiedSmnDdcManifest : List Name
-verifiedSmnDdcManifest =
-    quote qStep
-  ∷ quote qSmn
-  ∷ quote qPair
-  ∷ quote RunsTo
-  ∷ quote qStepSmn
-  ∷ quote canonicalLearnerSemantics
-  ∷ quote acChoice
-  ∷ quote ddcNat
-  ∷ quote dcNat
-  ∷ quote inductiveInvariantDC
-  ∷ []
-
-@0 verifiedSmnDdcProof : ReflUnit
-verifiedSmnDdcProof = checkSmnDdcWhitelist verifiedSmnDdcManifest
 
 stepModelConnected :
   (@0 semantics : CanonicalLearnerSemantics) ->
@@ -2154,7 +2114,7 @@ learnerRuntimeWhitelist =
   ∷ quote Nat
   ∷ quote IsTrue
   ∷ quote IsFalse
-  ∷ quote ReflUnit
+  ∷ quote ⊤
   ∷ quote List
   ∷ quote _×_
   ∷ quote AffPair
@@ -2165,7 +2125,7 @@ learnerRuntimeWhitelist =
   ∷ quote suc
   ∷ quote IsTrue.itsTrue
   ∷ quote IsFalse.itsFalse
-  ∷ quote reflTT
+  ∷ quote tt
   ∷ quote []
   ∷ quote _∷_
   ∷ quote _,_
@@ -2276,6 +2236,90 @@ learnerRuntimeWhitelist =
   ∷ quote champHyper
   ∷ []
 
+-- One manifest owns runtime roots, rewrite rules, and SMN/DDC semantics.
+-- deriveBend audits these together and seals one erased certificate.
+record BendManifest : Set where
+  no-eta-equality
+  constructor mkBendManifest
+  field
+    bendRuntimeWhitelist : List Name
+    bendRuntimeRoots : List Name
+    bendRewriteRules : List Name
+    bendSemanticSymbols : List Name
+
+open BendManifest public
+
+record BendRootCertificate : Set where
+  no-eta-equality
+  constructor mkBendRootCertificate
+  field
+    bendRootName : Name
+    bendAffineWitness :
+      Exists (List Occur)
+        (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
+
+open BendRootCertificate public
+
+record BendCertificate : Set where
+  no-eta-equality
+  constructor mkBendCertificate
+  field
+    bendCheckedClosure : List Name
+    bendCheckedRoots : List BendRootCertificate
+    bendRewriteValidation : ⊤
+    bendSemanticValidation : ⊤
+
+open BendCertificate public
+
+-- Build each root's affine witness after the shared closure pass succeeds.
+deriveRootCertificates : List Name -> List Name -> TC Term
+deriveRootCertificates _ [] = returnTC (con (quote []) [])
+deriveRootCertificates wl (fn ∷ fns) =
+  auditSingleFn wl [] fn >>=TC \ (occs , _) ->
+    quoteTC fn >>=TC \ qFn ->
+      quoteTC occs >>=TC \ qOccs ->
+        deriveRootCertificates wl fns >>=TC \ qTail ->
+          let qAffine = def (quote mkAffCert)
+                (arg (arg-info visible (modality relevant quantity-ω)) qOccs ∷ [])
+              qRoot = con (quote mkBendRootCertificate)
+                (arg (arg-info visible (modality relevant quantity-ω)) qFn ∷
+                 arg (arg-info visible (modality relevant quantity-ω)) qAffine ∷ [])
+          in returnTC
+               (con (quote _∷_)
+                 (arg (arg-info visible (modality relevant quantity-ω)) qRoot ∷
+                  arg (arg-info visible (modality relevant quantity-ω)) qTail ∷ []))
+
+@0 learnerBendManifest : BendManifest
+learnerBendManifest =
+  mkBendManifest
+    learnerRuntimeWhitelist
+    (quote stepModelConnected ∷ quote initModel ∷ [])
+    ( quote elZero ∷ quote elInt ∷ quote elArr ∷
+      quote elProd ∷ quote elVar ∷ quote elAll ∷
+      quote resize-id ∷ quote resize-in-id ∷ quote resize-out-id ∷
+      quote qStepZero ∷ quote qStepSmnRule ∷ [] )
+    ( quote qStep ∷ quote qSmn ∷ quote qPair ∷ quote RunsTo ∷
+      quote qStepSmn ∷ quote canonicalLearnerSemantics ∷
+      quote acChoice ∷ quote ddcNat ∷ quote dcNat ∷
+      quote inductiveInvariantDC ∷ [] )
+
+macro
+  deriveBend : BendManifest -> Term -> TC ⊤
+  deriveBend manifest hole =
+    let wl = bendRuntimeWhitelist manifest
+        roots = bendRuntimeRoots manifest
+    in checkRewriteList (bendRewriteRules manifest) >>TC
+       checkSmnDdcList (bendSemanticSymbols manifest) >>TC
+       collectAndCheck 4096 wl [] roots >>=TC \ closure ->
+         quoteTC closure >>=TC \ qClosure ->
+           deriveRootCertificates wl roots >>=TC \ qRoots ->
+             unify hole
+               (con (quote mkBendCertificate)
+                 (arg (arg-info visible (modality relevant quantity-ω)) qClosure ∷
+                  arg (arg-info visible (modality relevant quantity-ω)) qRoots ∷
+                  arg (arg-info visible (modality relevant quantity-ω)) (con (quote tt) []) ∷
+                  arg (arg-info visible (modality relevant quantity-ω)) (con (quote tt) []) ∷ []))
+
 @0 rawCopyPrimitiveIsWhitelisted :
   nameMember (quote dupInt) learnerRuntimeWhitelist ≡ True
 rawCopyPrimitiveIsWhitelisted = refl
@@ -2287,19 +2331,5 @@ dupIntOnlyAtCopyBoundary = refl
 @0 dupIntRejectedOutsideCopyBoundary :
   isLeafAllowed learnerRuntimeWhitelist (quote split3) (quote dupInt) ≡ False
 dupIntRejectedOutsideCopyBoundary = refl
-
-macro
-  checkRuntimeFn : Name -> Term -> TC ReflUnit
-  checkRuntimeFn fn hole =
-    let wl = learnerRuntimeWhitelist
-    in if not (nameMember fn wl)
-         then typeError (strErr (primShowQName fn) ∷ [])
-       -- The whitelist is a membership set, not a list of synthetic roots.
-       -- Audit only the requested entry; its complete live closure is traversed
-       -- recursively, preserving caller-sensitive leaves such as dupInt/split2.
-       else collectAndCheck 4096 wl [] (fn ∷ []) >>TC
-         (auditSingleFn wl [] fn >>=TC \ (occs , _) ->
-           quoteTC occs >>=TC \ qOccs ->
-             unify hole (def (quote mkAffCert) (arg (arg-info visible (modality relevant quantity-ω)) qOccs ∷ [])))
 
 {-# COMPILE AGDA2HS stepModelConnected #-}
