@@ -17,6 +17,11 @@ open import Agda.Builtin.Erased.Funext public
 open import Agda.Builtin.Erased.Propext public
 open import Agda.Builtin.Erased.Quotient public
 
+-- One compile-time certificate covers runtime closure, affine use, rewrites,
+-- and the shared SMN/DDC dependencies.
+@0 learnerBendCertificate : BendCertificate
+learnerBendCertificate = deriveBend
+
 -- TypeTopology-style extensionality is explicit and erased. Quotients remain
 -- available through Agda's builtin set quotient rather than a local setoid.
 @0 learnerFunExt :
