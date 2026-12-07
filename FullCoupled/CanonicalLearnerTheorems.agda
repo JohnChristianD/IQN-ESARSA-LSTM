@@ -29,8 +29,7 @@ quotientSetTruncation = set
 -- No weak-Brouwer principle is postulated: its exact statement belongs in
 -- a separate theorem with explicit hypotheses, not in the runtime kernel.
 
--- Model-specific proof layer.
- Shared rewriting, SMN, dependent recursion,
+-- Model-specific proof layer. Shared rewriting, SMN, dependent recursion,
 -- affine logic, impredicativity, and reflection remain in the learner module.
 
 @0 runtimeRootIsWhitelisted :
