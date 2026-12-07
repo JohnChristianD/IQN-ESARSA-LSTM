@@ -59,8 +59,8 @@ quotientLift f setB respects =
   ∀ {a r b : Level} {A : Set a} {@0 R : A -> A -> Set r} {B : Set b} ->
   (f : A -> B) -> @0 Is-set B ->
   @0 (∀ {x y} -> R x y -> f x ≡ f y) ->
-  (x : A) -> quotientLift f _ _ [ x ] ≡ f x
-quotientLiftPoint _ _ _ _ = refl
+  (x : A) -> quotientLift f setB respects [ x ] ≡ f x
+quotientLiftPoint f setB respects x = refl
 
 -- Model-specific proof layer. Shared rewriting, postulates, SMN,
 -- dependent choice, affine logic, impredicativity, and reflection remain
