@@ -86,6 +86,8 @@ hsSeq :: a -> b -> b
 hsSeq = RawPrelude.seq
 dupInt :: Int -> (Int, Int)
 dupInt x = (x, x)
+dupData :: a -> (a, a)
+dupData x = (x, x)
 hsSelectInt :: Bool -> Int -> Int -> Int
 hsSelectInt b yes no =
   let mask = negate (fromEnum b)
@@ -188,6 +190,14 @@ module Metatheory where
     dataList    : ∀ {A : Set} -> DataValue A -> DataValue (List A)
     dataProduct : ∀ {A B : Set} -> DataValue A -> DataValue B -> DataValue (A × B)
     dataAffPair : ∀ {A B : Set} -> DataValue A -> DataValue B -> DataValue (AffPair A B)
+    dataEquality : ∀ {A : Set} {x y : A} -> x ≡ y -> DataValue (x ≡ y)
+
+  postulate
+    dupData : ∀ {A : Set} -> @0 DataValue A -> A -> (A × A)
+    @0 dupDataSpec : ∀ {A : Set} (d : DataValue A) (x : A) ->
+      dupData d x ≡ (x , x)
+
+  {-# COMPILE AGDA2HS dupData existing-class #-}
 
   @0 noFunctionData : DataValue (Int -> Int) -> Bot
   noFunctionData ()
@@ -532,8 +542,18 @@ canonicalLearnerSemantics =
 withPair : ∀ {a : Set} -> (Int × Int) -> (Int -> Int -> a) -> a
 withPair (x , y) k = k x y
 
+withDataPair : ∀ {a b c : Set} -> (a × b) -> (a -> b -> c) -> c
+withDataPair (x , y) k = k x y
+
 split2 : ∀ {a : Set} -> Int -> (Int -> Int -> a) -> a
 split2 x k = withPair (dupInt x) k
+
+splitData :
+  ∀ {A B : Set} -> @0 DataValue A -> A -> (A -> A -> B) -> B
+splitData d x k = withDataPair (dupData d x) k
+
+{-# COMPILE AGDA2HS withDataPair #-}
+{-# COMPILE AGDA2HS splitData #-}
 
 
 data CotIndex : Set where
@@ -1475,6 +1495,43 @@ module ReflectionAudit where
     primQNameEquality nm (quote Nat)
   isDataCopyDomain _ = False
 
+  data DataWitnessRef : Set where
+    noDataWitness : DataWitnessRef
+    hasDataWitness : Nat -> DataWitnessRef
+
+  dataWitnessIndex : Term -> DataWitnessRef
+  dataWitnessIndex (def nm (arg _ (var i []) ∷ []))
+    with primQNameEquality nm (quote DataValue)
+  ... | True  = hasDataWitness i
+  ... | False = noDataWitness
+  dataWitnessIndex _ = noDataWitness
+
+  shiftDataWitness : DataWitnessRef -> DataWitnessRef
+  shiftDataWitness noDataWitness = noDataWitness
+  shiftDataWitness (hasDataWitness i) = hasDataWitness (suc i)
+
+  nextDataWitness : DataWitnessRef -> DataWitnessRef -> DataWitnessRef
+  nextDataWitness noDataWitness old = shiftDataWitness old
+  nextDataWitness (hasDataWitness i) _ = hasDataWitness (suc i)
+
+  natIndexEq : Nat -> Nat -> Bool
+  natIndexEq zero zero = True
+  natIndexEq zero (suc _) = False
+  natIndexEq (suc _) zero = False
+  natIndexEq (suc i) (suc j) = natIndexEq i j
+
+  dataWitnessMatches : DataWitnessRef -> Term -> Bool
+  dataWitnessMatches (hasDataWitness i) (var j []) = natIndexEq i j
+  dataWitnessMatches _ _ = False
+
+  dataWitnessDomainIsData : DataWitnessRef -> ReflType -> Bool
+  dataWitnessDomainIsData witness (reflPi (arg info dom) (reflAbs _ cod))
+    with isErasedDomain (arg info dom)
+  ... | True =
+    dataWitnessDomainIsData (nextDataWitness (dataWitnessIndex dom) witness) cod
+  ... | False = dataWitnessMatches witness dom
+  dataWitnessDomainIsData _ _ = False
+
   copyBoundaryDomainIsData : ReflType -> Bool
   copyBoundaryDomainIsData (reflPi (arg info dom) (reflAbs _ cod))
     with isErasedDomain (arg info dom)
@@ -1585,10 +1642,14 @@ module ReflectionAudit where
   ...   | False = ((if natEq c (suc zero) then ■ else □) ∷ occs , (okRest && natLe c (suc zero) , remCs))
 
   isPrimitiveCopyBoundary : Name -> Bool
-  isPrimitiveCopyBoundary fn = primQNameEquality fn (quote split2)
+  isPrimitiveCopyBoundary fn =
+    primQNameEquality fn (quote split2) ||
+    primQNameEquality fn (quote splitData)
 
   isRawDup : Name -> Bool
-  isRawDup nm = primQNameEquality nm (quote dupInt)
+  isRawDup nm =
+    primQNameEquality nm (quote dupInt) ||
+    primQNameEquality nm (quote dupData)
 
   appendNames : List Name -> List Name -> List Name
   appendNames [] ys = ys
@@ -1791,7 +1852,9 @@ module ReflectionAudit where
       let (ec , ok) = auditElimsVec wl erasedIdxs False es
       in (ec , ok && nameMember c wl && isAllowedDataCon c)
     auditTermVec wl erasedIdxs allowDup (def f es) =
-      if allowDup && primQNameEquality f (quote withPair)
+      if allowDup &&
+         (primQNameEquality f (quote withPair) ||
+          primQNameEquality f (quote withDataPair))
         then (let (ec , ok) = auditCopyPairSpine wl erasedIdxs es
               in (ec , ok && nameMember f wl))
         else (let (ec , ok) = auditElimsVec wl erasedIdxs False es
@@ -1923,9 +1986,14 @@ module ReflectionAudit where
 
   checkDupPolicy : Name -> List Name -> Bool
   checkDupPolicy owner refs =
-    if isPrimitiveCopyBoundary owner
-      then natEq (countName (quote dupInt) refs) (suc zero)
-      else natEq (countName (quote dupInt) refs) zero
+    if primQNameEquality owner (quote split2)
+      then natEq (countName (quote dupInt) refs) (suc zero) &&
+           natEq (countName (quote dupData) refs) zero
+    else if primQNameEquality owner (quote splitData)
+      then natEq (countName (quote dupData) refs) (suc zero) &&
+           natEq (countName (quote dupInt) refs) zero
+    else natEq (countName (quote dupInt) refs) zero &&
+         natEq (countName (quote dupData) refs) zero
 
   isZeroSort : Refl.Sort -> Bool
   isZeroSort (Refl.lit zero) = True
@@ -2051,7 +2119,10 @@ module ReflectionAudit where
             let (occs , affineOK) = auditTopClauses wl (isPrimitiveCopyBoundary fn) cs
                 refs = appendNames (refsClauses cs) (refsPolType ty)
                 dupOK = checkDupPolicy fn refs
-                copyTypeOK = not (isPrimitiveCopyBoundary fn) || copyBoundaryDomainIsData ty
+                copyTypeOK =
+                  if primQNameEquality fn (quote splitData)
+                    then dataWitnessDomainIsData noDataWitness ty
+                    else not (isPrimitiveCopyBoundary fn) || copyBoundaryDomainIsData ty
                 polOK = auditPolType ty
                 acycOK = checkNoMutualSelf fn stackSeen refs
                 chadOK = nameMember fn wl
@@ -2233,6 +2304,9 @@ learnerRuntimeWhitelist : List Name
 learnerRuntimeWhitelist =
     quote stepModelConnected
   ∷ quote dupInt
+  ∷ quote dupData
+  ∷ quote withDataPair
+  ∷ quote splitData
   ∷ quote hsShiftR
   ∷ quote hsShiftL
   ∷ quote hsBangApp
@@ -2394,6 +2468,22 @@ dupIntOnlyAtCopyBoundary = refl
 @0 dupIntRejectedOutsideCopyBoundary :
   isLeafAllowed learnerRuntimeWhitelist (quote split3) (quote dupInt) ≡ False
 dupIntRejectedOutsideCopyBoundary = refl
+
+@0 dataDupOnlyAtGenericBoundary :
+  isLeafAllowed learnerRuntimeWhitelist (quote splitData) (quote dupData) ≡ True
+dataDupOnlyAtGenericBoundary = refl
+
+@0 dataDupRejectedOutsideGenericBoundary :
+  isLeafAllowed learnerRuntimeWhitelist (quote split2) (quote dupData) ≡ False
+dataDupRejectedOutsideGenericBoundary = refl
+
+@0 natIsDuplicableData :
+  BendUse q2 Nat many
+natIsDuplicableData = q2Many dataNat
+
+@0 equalityIsDuplicableData :
+  ∀ {A : Set} {x y : A} -> x ≡ y -> BendUse q2 (x ≡ y) many
+equalityIsDuplicableData p = q2Many (dataEquality p)
 
 macro
   checkRuntimeFn : Name -> Term -> TC ReflUnit
