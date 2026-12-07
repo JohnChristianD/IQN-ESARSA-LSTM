@@ -46,7 +46,7 @@ quotientConstantTransport refl _ = refl
 @0 quotientLift :
   ∀ {a r b : Level} {A : Set a} {@0 R : A -> A -> Set r} {B : Set b} ->
   (f : A -> B) ->
-  @0 Is-set B ->
+  (@0 setB : Is-set B) ->
   @0 (∀ {x y} -> R x y -> f x ≡ f y) ->
   A / R -> B
 quotientLift f setB respects =
