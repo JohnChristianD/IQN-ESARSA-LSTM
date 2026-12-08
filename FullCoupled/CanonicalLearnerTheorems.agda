@@ -121,14 +121,22 @@ substBrouwer :
   x ≡ y -> P x -> P y
 substBrouwer _ refl px = px
 
+lengthPrefixBrouwer :
+  (n : Nat) (α : BrouwerStream) ->
+  lengthBrouwer (prefixBrouwer [] α n) ≡ n
+lengthPrefixBrouwer zero α = refl
+lengthPrefixBrouwer (suc n) α =
+  congBrouwer suc (lengthPrefixBrouwer n (tailBrouwerStream α))
+
 prefixAtOwnLengthBrouwer :
   (n : Nat) (α : BrouwerStream) ->
   prefixBrouwer [] α (lengthBrouwer (prefixBrouwer [] α n)) ≡
   prefixBrouwer [] α n
-prefixAtOwnLengthBrouwer zero α = refl
-prefixAtOwnLengthBrouwer (suc n) α =
-  congBrouwer (α zero ∷_)
-    (prefixAtOwnLengthBrouwer n (tailBrouwerStream α))
+prefixAtOwnLengthBrouwer n α =
+  substBrouwer
+    (λ k -> prefixBrouwer [] α k ≡ prefixBrouwer [] α n)
+    (symBrouwer (lengthPrefixBrouwer n α))
+    refl
 
 -- The two-premise constructor is the inductive binary fan rule.
 data InductiveBar (U : List BrouwerBit -> Set) : List BrouwerBit -> Set where
@@ -283,14 +291,26 @@ brouwerContinuityModulus f bar α = barHitIndex hit , local
       prefixBrouwer [] β (barHitIndex hit) ->
       f α ≡ f β
     local β samePrefix =
-      barHitMember hit α β prefixIsExtended
-        (transBrouwer (symBrouwer samePrefix) prefixIsExtended)
+      barHitMember hit α β prefixIsExtended betaPrefixIsExtended
       where
+        n : Nat
+        n = barHitIndex hit
+
         prefixIsExtended :
-          prefixBrouwer [] α (lengthBrouwer (prefixBrouwer [] α (barHitIndex hit))) ≡
-          prefixBrouwer [] α (barHitIndex hit)
-        prefixIsExtended =
-          prefixAtOwnLengthBrouwer (barHitIndex hit) α
+          prefixBrouwer [] α (lengthBrouwer (prefixBrouwer [] α n)) ≡
+          prefixBrouwer [] α n
+        prefixIsExtended = prefixAtOwnLengthBrouwer n α
+
+        betaPrefixIsExtended :
+          prefixBrouwer [] β (lengthBrouwer (prefixBrouwer [] α n)) ≡
+          prefixBrouwer [] α n
+        betaPrefixIsExtended =
+          transBrouwer
+            (substBrouwer
+              (λ k -> prefixBrouwer [] β k ≡ prefixBrouwer [] β n)
+              (symBrouwer (lengthPrefixBrouwer n α))
+              refl)
+            (symBrouwer samePrefix)
 
 -- A relative-prefix form of Brouwer's thesis for binary bars.  Here
 -- f returns the additional number of bits after the supplied prefix; this
