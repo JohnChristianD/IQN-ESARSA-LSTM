@@ -73,6 +73,159 @@ quotientLiftPoint f setB respects x = refl
   x ≡ y -> y ≡ x
 quotientEqSym refl = refl
 
+-- ============================================================================
+-- INDUCTIVE BARS, BINARY FAN, AND BAR-CONTINUITY
+-- ============================================================================
+--
+-- These are proof-relevant inductive principles.  A supplied bar derivation
+-- is finite data; induction over that derivation computes a stream-dependent
+-- hit and a stream-independent height bound.  No continuity axiom is assumed.
+
+data BrouwerBit : Set where
+  brouwer0 brouwer1 : BrouwerBit
+
+BrouwerStream : Set
+BrouwerStream = Nat -> BrouwerBit
+
+tailBrouwerStream : BrouwerStream -> BrouwerStream
+tailBrouwerStream α n = α (suc n)
+
+snocBrouwer : List BrouwerBit -> BrouwerBit -> List BrouwerBit
+snocBrouwer [] b = b ∷ []
+snocBrouwer (x ∷ xs) b = x ∷ snocBrouwer xs b
+
+prefixBrouwer : List BrouwerBit -> BrouwerStream -> Nat -> List BrouwerBit
+prefixBrouwer xs α zero = xs
+prefixBrouwer xs α (suc n) =
+  prefixBrouwer (snocBrouwer xs (α zero)) (tailBrouwerStream α) n
+
+lengthBrouwer : List BrouwerBit -> Nat
+lengthBrouwer [] = zero
+lengthBrouwer (_ ∷ xs) = suc (lengthBrouwer xs)
+
+-- The two-premise constructor is the inductive binary fan rule.
+data InductiveBar (U : List BrouwerBit -> Set) : List BrouwerBit -> Set where
+  bar-hit :
+    ∀ {xs} -> U xs -> InductiveBar U xs
+
+  bar-fork :
+    ∀ {xs} ->
+    InductiveBar U (snocBrouwer xs brouwer0) ->
+    InductiveBar U (snocBrouwer xs brouwer1) ->
+    InductiveBar U xs
+
+infix 4 _<ᴮ_
+
+data _<ᴮ_ : Nat -> Nat -> Set where
+  zero<successor : ∀ {n} -> zero <ᴮ suc n
+  successor<successor :
+    ∀ {m n} -> m <ᴮ n -> suc m <ᴮ suc n
+
+maxBrouwerNat : Nat -> Nat -> Nat
+maxBrouwerNat zero n = n
+maxBrouwerNat (suc m) zero = suc m
+maxBrouwerNat (suc m) (suc n) = suc (maxBrouwerNat m n)
+
+belowMaxBrouwerLeft :
+  ∀ {k m n} -> k <ᴮ m -> k <ᴮ maxBrouwerNat m n
+belowMaxBrouwerLeft {m = zero} ()
+belowMaxBrouwerLeft {m = suc m} {n = zero} p = p
+belowMaxBrouwerLeft {m = suc m} {n = suc n} zero<successor =
+  zero<successor
+belowMaxBrouwerLeft {m = suc m} {n = suc n} (successor<successor p) =
+  successor<successor (belowMaxBrouwerLeft p)
+
+belowMaxBrouwerRight :
+  ∀ {k m n} -> k <ᴮ n -> k <ᴮ maxBrouwerNat m n
+belowMaxBrouwerRight {m = zero} p = p
+belowMaxBrouwerRight {m = suc m} {n = zero} ()
+belowMaxBrouwerRight {m = suc m} {n = suc n} zero<successor =
+  zero<successor
+belowMaxBrouwerRight {m = suc m} {n = suc n} (successor<successor p) =
+  successor<successor (belowMaxBrouwerRight p)
+
+inductiveBarHeight : ∀ {U xs} -> InductiveBar U xs -> Nat
+inductiveBarHeight (bar-hit _) = suc zero
+inductiveBarHeight (bar-fork left right) =
+  suc (maxBrouwerNat (inductiveBarHeight left) (inductiveBarHeight right))
+
+record BoundedBarHit
+  (U : List BrouwerBit -> Set)
+  (xs : List BrouwerBit)
+  (α : BrouwerStream)
+  (bound : Nat) : Set where
+  constructor mkBoundedBarHit
+  field
+    barHitIndex : Nat
+    barHitBound : barHitIndex <ᴮ bound
+    barHitMember : U (prefixBrouwer xs α barHitIndex)
+
+open BoundedBarHit public
+
+-- Inductive Fan Theorem, with a computed bound equal to bar-tree height.
+inductiveFanBound :
+  ∀ {U xs} ->
+  (bar : InductiveBar U xs) ->
+  (α : BrouwerStream) ->
+  BoundedBarHit U xs α (inductiveBarHeight bar)
+inductiveFanBound (bar-hit member) α =
+  mkBoundedBarHit zero zero<successor member
+inductiveFanBound (bar-fork left right) α with α zero
+... | brouwer0 with inductiveFanBound left (tailBrouwerStream α)
+...   | mkBoundedBarHit n below member =
+        mkBoundedBarHit (suc n)
+          (successor<successor (belowMaxBrouwerLeft below)) member
+... | brouwer1 with inductiveFanBound right (tailBrouwerStream α)
+...   | mkBoundedBarHit n below member =
+        mkBoundedBarHit (suc n)
+          (successor<successor (belowMaxBrouwerRight below)) member
+
+inductiveBarMeetsEveryStream :
+  ∀ {U xs} ->
+  (bar : InductiveBar U xs) ->
+  (α : BrouwerStream) ->
+  Exists Nat (λ n -> U (prefixBrouwer xs α n))
+inductiveBarMeetsEveryStream bar α =
+  witness (barHitIndex hit) (barHitMember hit)
+  where
+    hit : BoundedBarHit _ _ α (inductiveBarHeight bar)
+    hit = inductiveFanBound bar α
+
+-- A function is bar-continuous when its determining finite prefixes form
+-- an inductive bar.  This is evidence about one function, not an axiom that
+-- every function on Cantor space is continuous.
+determinesBrouwerPrefix :
+  (BrouwerStream -> Nat) -> List BrouwerBit -> Set
+determinesBrouwerPrefix f xs =
+  ∀ α β ->
+    prefixBrouwer [] α (lengthBrouwer xs) ≡ xs ->
+    prefixBrouwer [] β (lengthBrouwer xs) ≡ xs ->
+    f α ≡ f β
+
+BrouwerBarContinuous : (BrouwerStream -> Nat) -> Set
+BrouwerBarContinuous f = InductiveBar (determinesBrouwerPrefix f) []
+
+brouwerContinuityFromInductiveBar :
+  (f : BrouwerStream -> Nat) ->
+  (bar : BrouwerBarContinuous f) ->
+  (α : BrouwerStream) ->
+  BoundedBarHit (determinesBrouwerPrefix f) [] α (inductiveBarHeight bar)
+brouwerContinuityFromInductiveBar f bar α = inductiveFanBound bar α
+
+-- Reflection may use only this closed list of global proof rules.  The
+-- actual Agda conversion rules remain the separate REWRITE manifest in the
+-- learner monolith.  Candidate applications below are checked by the kernel.
+globalReflectedProofWhitelist : List Name
+globalReflectedProofWhitelist =
+    quote split2Spec
+  ∷ quote splitNat2Spec
+  ∷ quote splitBool2Spec
+  ∷ quote iterativeChadMulFanoutRegression
+  ∷ quote inductiveBarMeetsEveryStream
+  ∷ quote inductiveFanBound
+  ∷ quote brouwerContinuityFromInductiveBar
+  ∷ []
+
 -- Reflected representative rewriting.
 --
 -- The macro searches the local telescope for either:
@@ -202,9 +355,17 @@ module ReflectedRewrite where
       reverseAcc (entry ∷ rest) acc = reverseAcc rest (entry ∷ acc)
 
   searchContext : Nat -> Telescope -> Term -> TC ⊤
-  searchContext _ [] _ =
+  tryGlobalProofRules : List Name -> Term -> TC ⊤
+  tryGlobalProofRules [] _ =
     typeError
-      (strErr "reflectedRewrite: no local equality or quotient relation witness matches this goal" ∷ [])
+      (strErr "reflectedRewrite: no local witness or whitelisted global proof rule matches this goal" ∷ [])
+  tryGlobalProofRules (rule ∷ rules) hole =
+    catchTC
+      (applyByName rule [] >>=R λ candidate -> solveWith candidate hole)
+      (tryGlobalProofRules rules hole)
+
+  searchContext _ [] hole =
+    tryGlobalProofRules globalReflectedProofWhitelist hole
   searchContext index (_ ∷ rest) hole =
     catchTC
       (tryCandidate index hole)
