@@ -1761,6 +1761,89 @@ module ReflectionAudit where
   isVisibleArg (arg-info hidden _)    = False
   isVisibleArg (arg-info instance′ _) = False
 
+  natEq : Nat -> Nat -> Bool
+  natEq zero    zero    = True
+  natEq zero    (suc _) = False
+  natEq (suc _) zero    = False
+  natEq (suc a) (suc b) = natEq a b
+
+  natLe : Nat -> Nat -> Bool
+  natLe zero    _       = True
+  natLe (suc _) zero    = False
+  natLe (suc a) (suc b) = natLe a b
+
+  natAdd : Nat -> Nat -> Nat
+  natAdd zero    b = b
+  natAdd (suc a) b = suc (natAdd a b)
+
+  natMax : Nat -> Nat -> Nat
+  natMax zero    b       = b
+  natMax (suc a) zero    = suc a
+  natMax (suc a) (suc b) = suc (natMax a b)
+
+  natMem : Nat -> List Nat -> Bool
+  natMem _ []       = False
+  natMem x (y ∷ ys) = natEq x y || natMem x ys
+
+  shiftIdxs : List Nat -> List Nat
+  shiftIdxs []       = []
+  shiftIdxs (x ∷ xs) = suc x ∷ shiftIdxs xs
+
+  shiftNIdxs : Nat -> List Nat -> List Nat
+  shiftNIdxs zero    xs = xs
+  shiftNIdxs (suc n) xs = shiftNIdxs n (shiftIdxs xs)
+
+  listLen : ∀ {A : Set} -> List A -> Nat
+  listLen []       = zero
+  listLen (_ ∷ xs) = suc (listLen xs)
+
+  incAt : Nat -> List Nat -> List Nat
+  incAt zero    []       = suc zero ∷ []
+  incAt zero    (c ∷ cs) = suc c ∷ cs
+  incAt (suc n) []       = zero ∷ incAt n []
+  incAt (suc n) (c ∷ cs) = c ∷ incAt n cs
+
+  vecAdd : List Nat -> List Nat -> List Nat
+  vecAdd []       ys       = ys
+  vecAdd (x ∷ xs) []       = x ∷ xs
+  vecAdd (x ∷ xs) (y ∷ ys) = natAdd x y ∷ vecAdd xs ys
+
+  vecMax : List Nat -> List Nat -> List Nat
+  vecMax []       ys       = ys
+  vecMax (x ∷ xs) []       = x ∷ xs
+  vecMax (x ∷ xs) (y ∷ ys) = natMax x y ∷ vecMax xs ys
+
+  allZeroCounts : List Nat -> Bool
+  allZeroCounts []       = True
+  allZeroCounts (c ∷ cs) = natEq c zero && allZeroCounts cs
+
+  revAcc : ∀ {A : Set} -> List A -> List A -> List A
+  revAcc acc []       = acc
+  revAcc acc (x ∷ xs) = revAcc (x ∷ acc) xs
+
+  reverseList : ∀ {A : Set} -> List A -> List A
+  reverseList xs = revAcc [] xs
+
+  collectErasedIdxs : Nat -> List (Σ ReflString (\ _ -> Arg ReflType)) -> List Nat
+  collectErasedIdxs _ [] = []
+  collectErasedIdxs idx ((_ Σ, dom) ∷ ts) =
+    if isErasedDomain dom
+      then idx ∷ collectErasedIdxs (suc idx) ts
+      else collectErasedIdxs (suc idx) ts
+
+  popLam0 : (List Nat × Bool) -> (List Nat × Bool)
+  popLam0 ([]      , ok) = ([] , ok)
+  popLam0 (c0 ∷ cs , ok) = (cs , ok && natLe c0 (suc zero))
+
+  peelTel : List (Σ ReflString (\ _ -> Arg ReflType)) -> List Nat -> (List Occur × (Bool × List Nat))
+  peelTel [] bcs = ([] , (True , bcs))
+  peelTel ((_ Σ, dom) ∷ ts) [] with peelTel ts []
+  ... | (occs , (ok , remCs)) = (□ ∷ occs , (ok , remCs))
+  peelTel ((_ Σ, dom) ∷ ts) (c ∷ cs) with peelTel ts cs
+  ... | (occs , (okRest , remCs)) with isErasedDomain dom
+  ...   | True  = (□ ∷ occs , (okRest && natEq c zero , remCs))
+  ...   | False = ((if natEq c (suc zero) then ■ else □) ∷ occs , (okRest && natLe c (suc zero) , remCs))
+
   isPrimitiveCopyBoundary : Name -> Bool
   isPrimitiveCopyBoundary fn = copyBoundaryMember fn (copyPolicy learnerBendManifest)
 
