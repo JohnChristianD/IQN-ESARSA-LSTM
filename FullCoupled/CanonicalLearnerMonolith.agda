@@ -2061,12 +2061,12 @@ module ReflectionAudit where
 
   allCopyRefsZero : List (Name × Name) -> List Name -> Bool
   allCopyRefsZero [] _ = True
-  allCopyRefsZero ((_ , raw) ∷ policies) refs =
+  allCopyRefsZero ((boundary , raw) ∷ policies) refs =
     natEq (countName raw refs) zero && allCopyRefsZero policies refs
 
   allOtherCopyRefsZero : Name -> List (Name × Name) -> List Name -> Bool
   allOtherCopyRefsZero _ [] _ = True
-  allOtherCopyRefsZero expected ((_, raw) ∷ policies) refs =
+  allOtherCopyRefsZero expected ((boundary , raw) ∷ policies) refs =
     (primQNameEquality expected raw || natEq (countName raw refs) zero) &&
     allOtherCopyRefsZero expected policies refs
 
