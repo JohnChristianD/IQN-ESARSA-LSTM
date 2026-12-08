@@ -346,8 +346,23 @@ globalReflectedProofWhitelist =
   ∷ quote inductiveFanBound
   ∷ quote brouwerContinuityFromInductiveBar
   ∷ quote brouwerContinuityModulus
+  ∷ quote barFromRelativeLevel
   ∷ quote brouwerThesisAtPrefix
   ∷ quote brouwerThesisForRelativeBarContinuousWitnesses
+  ∷ []
+
+-- Automatic rules have all their explicit inputs recoverable from the goal.
+-- Other whitelisted rules remain available through reflectedRewriteUsing,
+-- where callers supply the arguments explicitly.
+globalReflectedAutoProofWhitelist : List Name
+globalReflectedAutoProofWhitelist =
+    quote split2Spec
+  ∷ quote splitNat2Spec
+  ∷ quote splitBool2Spec
+  ∷ quote iterativeChadMulFanoutRegression
+  ∷ quote inductiveFanBound
+  ∷ quote brouwerContinuityFromInductiveBar
+  ∷ quote brouwerContinuityModulus
   ∷ []
 
 -- Reflected representative rewriting.
@@ -489,13 +504,28 @@ module ReflectedRewrite where
       (tryGlobalProofRules rules hole)
 
   searchContext _ [] hole =
-    tryGlobalProofRules globalReflectedProofWhitelist hole
+    tryGlobalProofRules globalReflectedAutoProofWhitelist hole
   searchContext index (_ ∷ rest) hole =
     catchTC
       (tryCandidate index hole)
       (searchContext (suc index) rest hole)
 
+  isWhitelistedProofTerm : Term -> Bool
+  isWhitelistedProofTerm (def nm _) = nameMember nm globalReflectedProofWhitelist
+  isWhitelistedProofTerm (con nm _) = nameMember nm globalReflectedProofWhitelist
+  isWhitelistedProofTerm _ = False
+
   macro
+    -- Explicit application path for parameterized global proof rules.  The
+    -- closed whitelist is checked before the kernel checks the candidate.
+    reflectedRewriteUsing : Term -> Term -> TC ⊤
+    reflectedRewriteUsing candidate hole =
+      workOnTypes
+        (if isWhitelistedProofTerm candidate
+           then solveWith candidate hole
+           else typeError
+             (strErr "reflectedRewriteUsing: global proof term is not whitelisted" ∷ []))
+
     reflectedRewrite : Term -> TC ⊤
     reflectedRewrite hole =
       workOnTypes
@@ -533,13 +563,20 @@ reflectedFanBoundRegression bar α = reflectedRewrite
     f α ≡ f β)
 reflectedBrouwerModulusRegression f bar α = reflectedRewrite
 
+@0 reflectedBarMeetsEveryStreamRegression :
+  ∀ {U xs} (bar : InductiveBar U xs) (α : BrouwerStream) ->
+  Exists Nat (λ n -> U (prefixBrouwer xs α n))
+reflectedBarMeetsEveryStreamRegression bar α =
+  reflectedRewriteUsing (inductiveBarMeetsEveryStream bar α)
+
 @0 reflectedBrouwerThesisRegression :
   (U : List BrouwerBit -> Set) ->
   (f : BrouwerStream -> Nat) ->
   BrouwerRelativeBarWitness U f ->
   BrouwerRelativeBarContinuous f ->
   InductiveBar U []
-reflectedBrouwerThesisRegression U f witness bar = reflectedRewrite
+reflectedBrouwerThesisRegression U f witness bar =
+  reflectedRewriteUsing (brouwerThesisForRelativeBarContinuousWitnesses U f witness bar)
 
 @0 reflectedChadMulFanoutRegression :
   cotangentWorklist
