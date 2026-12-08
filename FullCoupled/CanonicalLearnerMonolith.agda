@@ -6,7 +6,6 @@
 --no-projection-like
 --no-fast-reduce
 --exact-split
---prop
 --erased-propext
 #-}
 
