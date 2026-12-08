@@ -172,6 +172,16 @@ prefixBrouwerStep :
   prefixBrouwer (snocBrouwer xs b) (tailBrouwerStream α) n
 prefixBrouwerStep refl = refl
 
+-- Relevant identity transport for the constructive bar development.
+-- The learner monolith's bendRwt is erased and is therefore unsuitable here.
+symBrouwer : ∀ {a : Set} {x y : a} -> x ≡ y -> y ≡ x
+symBrouwer refl = refl
+
+substBrouwer :
+  ∀ {a : Set} (P : a -> Set) {x y : a} ->
+  x ≡ y -> P x -> P y
+substBrouwer _ refl px = px
+
 -- Inductive Fan Theorem, with a computed bound equal to bar-tree height.
 inductiveFanBound :
   ∀ {U xs} ->
@@ -185,12 +195,12 @@ inductiveFanBound (bar-fork {xs = xs} left right) α with α zero in headEq
 ...   | mkBoundedBarHit n below member =
         mkBoundedBarHit (suc n)
           (successor<successor (belowMaxBrouwerLeft below))
-          (bendRwt _ (eqSym (prefixBrouwerStep {xs = xs} {α = α} {b = brouwer0} headEq)) member)
+          (substBrouwer _ (symBrouwer (prefixBrouwerStep {xs = xs} {α = α} {b = brouwer0} headEq)) member)
 ... | brouwer1 with inductiveFanBound right (tailBrouwerStream α)
 ...   | mkBoundedBarHit n below member =
         mkBoundedBarHit (suc n)
           (successor<successor (belowMaxBrouwerRight below))
-          (bendRwt _ (eqSym (prefixBrouwerStep {xs = xs} {α = α} {b = brouwer1} headEq)) member)
+          (substBrouwer _ (symBrouwer (prefixBrouwerStep {xs = xs} {α = α} {b = brouwer1} headEq)) member)
 
 inductiveBarMeetsEveryStream :
   ∀ {U xs} ->
@@ -299,7 +309,7 @@ brouwerThesisAtPrefix :
 brouwerThesisAtPrefix {U} {f} {xs} witness (bar-hit determines) =
   barFromRelativeLevel bound
     (λ α ->
-      bendRwt
+      substBrouwer
         (λ n -> U (prefixBrouwer xs α n))
         (determines α zeroStream)
         (witness xs α))
