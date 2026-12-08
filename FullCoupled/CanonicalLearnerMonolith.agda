@@ -30,6 +30,7 @@ open import Agda.Builtin.Reflection public
     ; TC; bindTC; returnTC; unify; typeError; quoteTC; getDefinition; getType
     )
   renaming (Type to ReflType; abs to reflAbs; pi to reflPi)
+import Agda.Builtin.Reflection as Refl
 
 module ReflectionAPI where
   open import Agda.Builtin.Reflection public
