@@ -259,7 +259,7 @@ quotientLift f setB respects =
 -- One compile-time certificate validates runtime closure, registered
 -- rewrites, SMN/DDC semantics, and affine use for every declared root.
 @0 learnerBendCertificate : BendCertificate
-learnerBendCertificate = deriveBend learnerBendManifest
+learnerBendCertificate = deriveBend
 
 stepTrajectoryDC :
   (stepFn : Model -> Model) ->
