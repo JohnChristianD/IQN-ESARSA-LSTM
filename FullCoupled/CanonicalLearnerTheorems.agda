@@ -163,6 +163,15 @@ record BoundedBarHit
 
 open BoundedBarHit public
 
+-- Splitting a stream into head and tail is definitionally visible in
+-- prefixes once the head equation is supplied explicitly.
+prefixBrouwerStep :
+  ∀ {xs α b n} ->
+  α zero ≡ b ->
+  prefixBrouwer xs α (suc n) ≡
+  prefixBrouwer (snocBrouwer xs b) (tailBrouwerStream α) n
+prefixBrouwerStep refl = refl
+
 -- Inductive Fan Theorem, with a computed bound equal to bar-tree height.
 inductiveFanBound :
   ∀ {U xs} ->
@@ -171,15 +180,17 @@ inductiveFanBound :
   BoundedBarHit U xs α (inductiveBarHeight bar)
 inductiveFanBound (bar-hit member) α =
   mkBoundedBarHit zero zero<successor member
-inductiveFanBound (bar-fork left right) α with α zero
+inductiveFanBound (bar-fork {xs = xs} left right) α with α zero in headEq
 ... | brouwer0 with inductiveFanBound left (tailBrouwerStream α)
 ...   | mkBoundedBarHit n below member =
         mkBoundedBarHit (suc n)
-          (successor<successor (belowMaxBrouwerLeft below)) member
+          (successor<successor (belowMaxBrouwerLeft below))
+          (bendRwt _ (eqSym (prefixBrouwerStep {xs = xs} {α = α} {b = brouwer0} headEq)) member)
 ... | brouwer1 with inductiveFanBound right (tailBrouwerStream α)
 ...   | mkBoundedBarHit n below member =
         mkBoundedBarHit (suc n)
-          (successor<successor (belowMaxBrouwerRight below)) member
+          (successor<successor (belowMaxBrouwerRight below))
+          (bendRwt _ (eqSym (prefixBrouwerStep {xs = xs} {α = α} {b = brouwer1} headEq)) member)
 
 inductiveBarMeetsEveryStream :
   ∀ {U xs} ->
