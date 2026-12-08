@@ -1466,7 +1466,12 @@ stepModelConnected _ h x0 x1 eIn eOut r3 tau qIdx actIdx m =
 
 learnerBendManifest : BendManifest
 learnerBendManifest = record
-  { runtimeRoots = quote stepModelConnected ∷ quote initModel ∷ []
+  { runtimeRoots =
+      quote stepModelConnected
+      ∷ quote initModel
+      ∷ quote splitNat2
+      ∷ quote splitBool2
+      ∷ []
   ; runtimeWhitelist =
       quote stepModelConnected
       ∷ quote dupInt
