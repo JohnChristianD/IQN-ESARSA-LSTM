@@ -393,6 +393,21 @@ reflectedRewriteForwardCheck relation = reflectedRewrite
   R y x -> [ x ] ≡ [ y ]
 reflectedRewriteBackwardCheck relation = reflectedRewrite
 
+-- These checks force the tactic to consult the global whitelist after its
+-- local-telescope search fails.  Each candidate is still kernel-checked.
+@0 reflectedFanBoundRegression :
+  ∀ {U xs} (bar : InductiveBar U xs) (α : BrouwerStream) ->
+  BoundedBarHit U xs α (inductiveBarHeight bar)
+reflectedFanBoundRegression bar α = reflectedRewrite
+
+@0 reflectedChadMulFanoutRegression :
+  cotangentWorklist
+    (CotFuelSuc (CotFuelSuc (CotFuelSuc CotFuelZero)))
+    (0 ∷ [])
+    ((TapeMul (TapeVar CotIndexZero) (TapeVar CotIndexZero) 3 3 , 1) ∷ [])
+    ≡ (6 ∷ [])
+reflectedChadMulFanoutRegression = reflectedRewrite
+
 -- Model-specific proof layer. Shared rewriting, postulates, SMN,
 -- dependent choice, affine logic, impredicativity, and reflection remain
 -- in the learner module. Brouwer continuity principles remain hypotheses
