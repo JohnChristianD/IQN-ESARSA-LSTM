@@ -2144,6 +2144,28 @@ module ReflectionAudit where
         natEq (countName raw refs) zero &&
         checkCopyPolicy owner refs policies
 
+  -- Regression checks for the three closed, type-specific affine
+  -- duplication boundaries.  A mismatched or repeated raw copy is rejected.
+  @0 intCopyBoundaryAccepted :
+    checkDupPolicy (quote split2) (quote dupInt ∷ []) ≡ True
+  intCopyBoundaryAccepted = refl
+
+  @0 natCopyBoundaryAccepted :
+    checkDupPolicy (quote splitNat2) (quote dupNat ∷ []) ≡ True
+  natCopyBoundaryAccepted = refl
+
+  @0 boolCopyBoundaryAccepted :
+    checkDupPolicy (quote splitBool2) (quote dupBool ∷ []) ≡ True
+  boolCopyBoundaryAccepted = refl
+
+  @0 mismatchedNatCopyRejected :
+    checkDupPolicy (quote split2) (quote dupNat ∷ []) ≡ False
+  mismatchedNatCopyRejected = refl
+
+  @0 repeatedIntCopyRejected :
+    checkDupPolicy (quote split2) (quote dupInt ∷ quote dupInt ∷ []) ≡ False
+  repeatedIntCopyRejected = refl
+
   isZeroSort : Refl.Sort -> Bool
   isZeroSort (Refl.lit zero) = True
   isZeroSort _               = False
