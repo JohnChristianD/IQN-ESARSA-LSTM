@@ -103,6 +103,24 @@ lengthBrouwer : List BrouwerBit -> Nat
 lengthBrouwer [] = zero
 lengthBrouwer (_ ∷ xs) = suc (lengthBrouwer xs)
 
+-- Relevant identity transport for the constructive bar development.
+-- The learner monolith's bendRwt is erased and unsuitable here.
+symBrouwer : ∀ {a : Set} {x y : a} -> x ≡ y -> y ≡ x
+symBrouwer refl = refl
+
+transBrouwer : ∀ {a : Set} {x y z : a} -> x ≡ y -> y ≡ z -> x ≡ z
+transBrouwer refl yz = yz
+
+congBrouwer :
+  ∀ {a b : Set} (f : a -> b) {x y} ->
+  x ≡ y -> f x ≡ f y
+congBrouwer f refl = refl
+
+substBrouwer :
+  ∀ {a : Set} (P : a -> Set) {x y : a} ->
+  x ≡ y -> P x -> P y
+substBrouwer _ refl px = px
+
 prefixAtOwnLengthBrouwer :
   (n : Nat) (α : BrouwerStream) ->
   prefixBrouwer [] α (lengthBrouwer (prefixBrouwer [] α n)) ≡
@@ -180,24 +198,6 @@ prefixBrouwerStep :
   prefixBrouwer xs α (suc n) ≡
   prefixBrouwer (snocBrouwer xs b) (tailBrouwerStream α) n
 prefixBrouwerStep refl = refl
-
--- Relevant identity transport for the constructive bar development.
--- The learner monolith's bendRwt is erased and is therefore unsuitable here.
-symBrouwer : ∀ {a : Set} {x y : a} -> x ≡ y -> y ≡ x
-symBrouwer refl = refl
-
-transBrouwer : ∀ {a : Set} {x y z : a} -> x ≡ y -> y ≡ z -> x ≡ z
-transBrouwer refl yz = yz
-
-congBrouwer :
-  ∀ {a b : Set} (f : a -> b) {x y} ->
-  x ≡ y -> f x ≡ f y
-congBrouwer f refl = refl
-
-substBrouwer :
-  ∀ {a : Set} (P : a -> Set) {x y : a} ->
-  x ≡ y -> P x -> P y
-substBrouwer _ refl px = px
 
 -- Inductive Fan Theorem, with a computed bound equal to bar-tree height.
 inductiveFanBound :
