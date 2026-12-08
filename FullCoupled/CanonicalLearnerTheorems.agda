@@ -198,7 +198,7 @@ inductiveFanBound :
   BoundedBarHit U xs α (inductiveBarHeight bar)
 inductiveFanBound (bar-hit member) α =
   mkBoundedBarHit zero zero<successor member
-inductiveFanBound (bar-fork {U = U} {xs = xs} left right) α =
+inductiveFanBound {U = U} (bar-fork {xs = xs} left right) α =
   choose (α zero) refl
   where
     choose :
