@@ -198,17 +198,29 @@ inductiveFanBound :
   BoundedBarHit U xs α (inductiveBarHeight bar)
 inductiveFanBound (bar-hit member) α =
   mkBoundedBarHit zero zero<successor member
-inductiveFanBound (bar-fork {xs = xs} left right) α with α zero in headEq
-... | brouwer0 with inductiveFanBound left (tailBrouwerStream α)
-...   | mkBoundedBarHit n below member =
-        mkBoundedBarHit (suc n)
-          (successor<successor (belowMaxBrouwerLeft below))
-          (substBrouwer _ (symBrouwer (prefixBrouwerStep {xs = xs} {α = α} {b = brouwer0} headEq)) member)
-... | brouwer1 with inductiveFanBound right (tailBrouwerStream α)
-...   | mkBoundedBarHit n below member =
-        mkBoundedBarHit (suc n)
-          (successor<successor (belowMaxBrouwerRight below))
-          (substBrouwer _ (symBrouwer (prefixBrouwerStep {xs = xs} {α = α} {b = brouwer1} headEq)) member)
+inductiveFanBound (bar-fork {U = U} {xs = xs} left right) α =
+  choose (α zero) refl
+  where
+    choose :
+      (b : BrouwerBit) ->
+      α zero ≡ b ->
+      BoundedBarHit U xs α
+        (suc (maxBrouwerNat (inductiveBarHeight left) (inductiveBarHeight right)))
+    choose brouwer0 headEq with inductiveFanBound left (tailBrouwerStream α)
+    ... | mkBoundedBarHit n below member =
+      mkBoundedBarHit (suc n)
+        (successor<successor (belowMaxBrouwerLeft below))
+        (substBrouwer _
+          (symBrouwer (prefixBrouwerStep {xs = xs} {α = α} {b = brouwer0} headEq))
+          member)
+    choose brouwer1 headEq with inductiveFanBound right (tailBrouwerStream α)
+    ... | mkBoundedBarHit n below member =
+      mkBoundedBarHit (suc n)
+        (successor<successor (belowMaxBrouwerRight below))
+        (substBrouwer _
+          (symBrouwer (prefixBrouwerStep {xs = xs} {α = α} {b = brouwer1} headEq))
+          member)
+
 
 inductiveBarMeetsEveryStream :
   ∀ {U xs} ->
