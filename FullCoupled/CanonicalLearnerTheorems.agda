@@ -249,10 +249,14 @@ brouwerContinuityModulus f bar α = barHitIndex hit , local
 -- A relative-prefix form of Brouwer's thesis for binary bars.  Here
 -- f returns the additional number of bits after the supplied prefix; this
 -- avoids importing any continuity axiom or function-extensionality principle.
+prependBrouwerBit : BrouwerBit -> BrouwerStream -> BrouwerStream
+prependBrouwerBit b α zero = b
+prependBrouwerBit b α (suc n) = α n
+
 prependBrouwerList : List BrouwerBit -> BrouwerStream -> BrouwerStream
 prependBrouwerList [] α = α
 prependBrouwerList (b ∷ xs) α =
-  prependStream b (prependBrouwerList xs α)
+  prependBrouwerBit b (prependBrouwerList xs α)
 
 BrouwerDeterminesAfter :
   (BrouwerStream -> Nat) -> List BrouwerBit -> Set
@@ -284,8 +288,8 @@ barFromRelativeLevel zero every =
   bar-hit (every (λ _ -> brouwer0))
 barFromRelativeLevel (suc n) every =
   bar-fork
-    (barFromRelativeLevel n (λ α -> every (prependStream brouwer0 α)))
-    (barFromRelativeLevel n (λ α -> every (prependStream brouwer1 α)))
+    (barFromRelativeLevel n (λ α -> every (prependBrouwerBit brouwer0 α)))
+    (barFromRelativeLevel n (λ α -> every (prependBrouwerBit brouwer1 α)))
 
 brouwerThesisAtPrefix :
   ∀ {U f xs} ->
