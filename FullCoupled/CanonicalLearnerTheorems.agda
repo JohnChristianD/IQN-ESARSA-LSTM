@@ -636,7 +636,25 @@ generalBrouwerThesis U mono f continuous wit =
 -- learner monolith.  Candidate applications below are checked by the kernel.
 globalReflectedProofWhitelist : List Name
 globalReflectedProofWhitelist =
-    quote split2Spec
+    quote BrouwerBit
+  ∷ quote brouwer0
+  ∷ quote brouwer1
+  ∷ quote BrouwerStream
+  ∷ quote InductiveBar
+  ∷ quote bar-hit
+  ∷ quote bar-fork
+  ∷ quote _<ᴮ_
+  ∷ quote zero<successor
+  ∷ quote successor<successor
+  ∷ quote BoundedBarHit
+  ∷ quote mkBoundedBarHit
+  ∷ quote GeneralInductiveBar
+  ∷ quote general-bar-hit
+  ∷ quote general-bar-step
+  ∷ quote _≤ᴳ_
+  ∷ quote zero≤general
+  ∷ quote suc≤general
+  ∷ quote split2Spec
   ∷ quote splitNat2Spec
   ∷ quote splitBool2Spec
   ∷ quote iterativeChadMulFanoutRegression
