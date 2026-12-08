@@ -56,29 +56,35 @@ data _<_ : Nat → Nat → Set where
   z<s : ∀ {n} → zero < suc n
   s<s : ∀ {m n} → m < n → suc m < suc n
 
-_+_ : Nat → Nat → Nat
-zero + n = n
-suc m + n = suc (m + n)
+maxNat : Nat → Nat → Nat
+maxNat zero n = n
+maxNat (suc m) zero = suc m
+maxNat (suc m) (suc n) = suc (maxNat m n)
 
 weakenRight : ∀ {m n} → m < n → m < suc n
 weakenRight z<s = z<s
 weakenRight (s<s p) = s<s (weakenRight p)
 
-belowPlusLeft : ∀ {k m n} → k < m → k < m + n
-belowPlusLeft {m = zero} ()
-belowPlusLeft {m = suc m} z<s = z<s
-belowPlusLeft {m = suc m} (s<s p) = s<s (belowPlusLeft p)
+belowMaxLeft : ∀ {k m n} → k < m → k < maxNat m n
+belowMaxLeft {m = zero} ()
+belowMaxLeft {m = suc m} {n = zero} p = p
+belowMaxLeft {m = suc m} {n = suc n} z<s = z<s
+belowMaxLeft {m = suc m} {n = suc n} (s<s p) =
+  s<s (belowMaxLeft p)
 
-belowPlusRight : ∀ {k m n} → k < n → k < m + n
-belowPlusRight {m = zero} p = p
-belowPlusRight {m = suc m} p =
-  weakenRight (belowPlusRight {m = m} p)
+belowMaxRight : ∀ {k m n} → k < n → k < maxNat m n
+belowMaxRight {m = zero} p = p
+belowMaxRight {m = suc m} {n = zero} ()
+belowMaxRight {m = suc m} {n = suc n} z<s = z<s
+belowMaxRight {m = suc m} {n = suc n} (s<s p) =
+  s<s (belowMaxRight p)
 
+-- The height is the maximum constructor depth, not total tree size.
 height : ∀ {U xs} → InductiveBar U xs → Nat
 height (bar-base _) = suc zero
 height (bar-extend bar) = suc (height bar)
 height (bar-fork left right) =
-  suc (height left + height right)
+  suc (maxNat (height left) (height right))
 
 record BoundedHit
   (U : List Bit → Set)
@@ -126,11 +132,11 @@ inductiveFanBound monotone
 ... | bit0
   with inductiveFanBound monotone left (tailStream α)
 ...   | mkBoundedHit n below member =
-        mkBoundedHit (suc n) (s<s (belowPlusLeft below)) member
+        mkBoundedHit (suc n) (s<s (belowMaxLeft below)) member
 ... | bit1
   with inductiveFanBound monotone right (tailStream α)
 ...   | mkBoundedHit n below member =
-        mkBoundedHit (suc n) (s<s (belowPlusRight below)) member
+        mkBoundedHit (suc n) (s<s (belowMaxRight below)) member
 
 -- Root-specialized form: the computed tree height bounds all Cantor streams.
 inductiveFanTheorem :
