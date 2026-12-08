@@ -213,6 +213,28 @@ brouwerContinuityFromInductiveBar :
   BoundedBarHit (determinesBrouwerPrefix f) [] α (inductiveBarHeight bar)
 brouwerContinuityFromInductiveBar f bar α = inductiveFanBound bar α
 
+-- An explicit per-sequence modulus, extracted from the bar hit.  The
+-- equality of prefixes is enough to transport the determining-prefix proof.
+brouwerContinuityModulus :
+  (f : BrouwerStream -> Nat) ->
+  (bar : BrouwerBarContinuous f) ->
+  (α : BrouwerStream) ->
+  Σ Nat (λ n -> ∀ β ->
+    prefixBrouwer [] α n ≡ prefixBrouwer [] β n ->
+    f α ≡ f β)
+brouwerContinuityModulus f bar α = barHitIndex hit , local
+  where
+    hit : BoundedBarHit (determinesBrouwerPrefix f) [] α
+            (inductiveBarHeight bar)
+    hit = inductiveFanBound bar α
+
+    local : ∀ β ->
+      prefixBrouwer [] α (barHitIndex hit) ≡
+      prefixBrouwer [] β (barHitIndex hit) ->
+      f α ≡ f β
+    local β samePrefix =
+      barHitMember hit α β refl (eqSym samePrefix)
+
 -- Reflection may use only this closed list of global proof rules.  The
 -- actual Agda conversion rules remain the separate REWRITE manifest in the
 -- learner monolith.  Candidate applications below are checked by the kernel.
@@ -225,6 +247,7 @@ globalReflectedProofWhitelist =
   ∷ quote inductiveBarMeetsEveryStream
   ∷ quote inductiveFanBound
   ∷ quote brouwerContinuityFromInductiveBar
+  ∷ quote brouwerContinuityModulus
   ∷ []
 
 -- Reflected representative rewriting.
@@ -400,6 +423,15 @@ reflectedRewriteBackwardCheck relation = reflectedRewrite
   ∀ {U xs} (bar : InductiveBar U xs) (α : BrouwerStream) ->
   BoundedBarHit U xs α (inductiveBarHeight bar)
 reflectedFanBoundRegression bar α = reflectedRewrite
+
+@0 reflectedBrouwerModulusRegression :
+  (f : BrouwerStream -> Nat) ->
+  (bar : BrouwerBarContinuous f) ->
+  (α : BrouwerStream) ->
+  Σ Nat (λ n -> ∀ β ->
+    prefixBrouwer [] α n ≡ prefixBrouwer [] β n ->
+    f α ≡ f β)
+reflectedBrouwerModulusRegression f bar α = reflectedRewrite
 
 @0 reflectedChadMulFanoutRegression :
   cotangentWorklist
