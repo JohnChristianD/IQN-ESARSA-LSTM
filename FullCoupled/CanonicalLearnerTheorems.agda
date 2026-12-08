@@ -154,6 +154,7 @@ record BoundedBarHit
   (xs : List BrouwerBit)
   (α : BrouwerStream)
   (bound : Nat) : Set where
+  no-eta-equality; pattern
   constructor mkBoundedBarHit
   field
     barHitIndex : Nat
