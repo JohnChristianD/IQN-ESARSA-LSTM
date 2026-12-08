@@ -342,10 +342,22 @@ globalReflectedProofWhitelist =
   ∷ quote splitNat2Spec
   ∷ quote splitBool2Spec
   ∷ quote iterativeChadMulFanoutRegression
+  ∷ quote symBrouwer
+  ∷ quote substBrouwer
+  ∷ quote prefixBrouwerStep
+  ∷ quote belowMaxBrouwerLeft
+  ∷ quote belowMaxBrouwerRight
+  ∷ quote inductiveBarHeight
   ∷ quote inductiveBarMeetsEveryStream
   ∷ quote inductiveFanBound
+  ∷ quote determinesBrouwerPrefix
   ∷ quote brouwerContinuityFromInductiveBar
   ∷ quote brouwerContinuityModulus
+  ∷ quote prependBrouwerBit
+  ∷ quote prependBrouwerList
+  ∷ quote BrouwerDeterminesAfter
+  ∷ quote BrouwerRelativeBarContinuous
+  ∷ quote BrouwerRelativeBarWitness
   ∷ quote barFromRelativeLevel
   ∷ quote brouwerThesisAtPrefix
   ∷ quote brouwerThesisForRelativeBarContinuousWitnesses
@@ -362,7 +374,6 @@ globalReflectedAutoProofWhitelist =
   ∷ quote iterativeChadMulFanoutRegression
   ∷ quote inductiveFanBound
   ∷ quote brouwerContinuityFromInductiveBar
-  ∷ quote brouwerContinuityModulus
   ∷ []
 
 -- Reflected representative rewriting.
@@ -561,7 +572,8 @@ reflectedFanBoundRegression bar α = reflectedRewrite
   Σ Nat (λ n -> ∀ β ->
     prefixBrouwer [] α n ≡ prefixBrouwer [] β n ->
     f α ≡ f β)
-reflectedBrouwerModulusRegression f bar α = reflectedRewrite
+reflectedBrouwerModulusRegression f bar α =
+  reflectedRewriteUsing (brouwerContinuityModulus f bar α)
 
 @0 reflectedBarMeetsEveryStreamRegression :
   ∀ {U xs} (bar : InductiveBar U xs) (α : BrouwerStream) ->
