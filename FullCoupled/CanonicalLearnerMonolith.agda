@@ -30,7 +30,6 @@ open import Agda.Builtin.Reflection public
     ; TC; bindTC; returnTC; unify; typeError; quoteTC; getDefinition; getType
     )
   renaming (Type to ReflType; abs to reflAbs; pi to reflPi)
-import Agda.Builtin.Reflection as Refl
 
 module ReflectionAPI where
   open import Agda.Builtin.Reflection public
@@ -116,7 +115,7 @@ withAffPair (MkAffPair x y) k = k x y
 {-# COMPILE AGDA2HS withAffPair #-}
 
 -- ============================================================================
--- PART II. DEMARCATED METATHEORY MODULE (SYNTHETIC COMPUTING WITHOUT CT + DC)
+-- PART II. DEMARCATED METATHEORY MODULE (SYNTHETIC COMPUTING SMN + DC + Weak Brouwer)
 -- ============================================================================
 
 module Metatheory where
