@@ -51,6 +51,11 @@ jobs:
           XDG_CACHE_HOME: ${{ github.workspace }}/.cache
         run: nix develop -L .#agda-ci -c bash -euo pipefail -c 'cd FullCoupled && agda2hs --disable-backend TheoremsMonolith.agda'
 
+      - name: Typecheck inductive binary Fan Theorem with Agda2HS
+        env:
+          XDG_CACHE_HOME: ${{ github.workspace }}/.cache
+        run: nix develop -L .#agda-ci -c agda2hs --disable-backend FullCoupled/InductiveFanTheorem.agda
+
       - name: Typecheck canonical learner theorem layer with Agda2HS
         env:
           XDG_CACHE_HOME: ${{ github.workspace }}/.cache
