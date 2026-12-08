@@ -1868,6 +1868,18 @@ module ReflectionAudit where
   trustedUniverse : Name -> Bool
   trustedUniverse nm = nameMember nm (trustedUniverses learnerBendManifest)
 
+  isAgda2HsErasedConstraint : Name -> Bool
+  isAgda2HsErasedConstraint nm = nameMember nm (erasedConstraints learnerBendManifest)
+
+  isAllowedRuntimeData : Name -> Bool
+  isAllowedRuntimeData nm = nameMember nm (runtimeDataTypes learnerBendManifest)
+
+  isAllowedRewriteRule : Name -> Bool
+  isAllowedRewriteRule nm = nameMember nm (rewriteRules learnerBendManifest)
+
+  isAllowedSmnDdcSymbol : Name -> Bool
+  isAllowedSmnDdcSymbol nm = nameMember nm (metatheorySymbols learnerBendManifest)
+
   isLeafAllowed : List Name -> Name -> Name -> Bool
   isLeafAllowed wl owner fn =
     nameMember fn wl &&
