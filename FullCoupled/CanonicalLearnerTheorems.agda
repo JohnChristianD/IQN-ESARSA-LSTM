@@ -317,7 +317,7 @@ brouwerContinuityModulus :
   Σ Nat (λ n -> ∀ β ->
     prefixBrouwer [] α n ≡ prefixBrouwer [] β n ->
     f α ≡ f β)
-brouwerContinuityModulus f bar α = barHitIndex hit , local
+brouwerContinuityModulus f bar α = Agda.Builtin.Sigma._,_ (barHitIndex hit) local
   where
     hit : BoundedBarHit (determinesBrouwerPrefix f) [] α
             (inductiveBarHeight bar)
