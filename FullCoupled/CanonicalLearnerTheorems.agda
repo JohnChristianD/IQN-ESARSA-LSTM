@@ -237,26 +237,6 @@ reflectedRewriteBackwardCheck relation = reflectedRewrite
 -- in the learner module. Brouwer continuity principles remain hypotheses
 -- of their own domain-specific developments, not global RNN axioms.
 
--- Lift a representative-level function once. qrec discharges every later
--- representative-independence proof from this single respectfulness premise.
-@0 quotientConstantTransport :
-  ∀ {a b : Level} {A : Set a} {B : Set b} {x y : A} ->
-  (p : x ≡ y) -> (v : B) ->
-  Agda.Builtin.Erased.Quotient.subst (λ _ -> B) p v ≡ v
-quotientConstantTransport refl _ = refl
-
-@0 quotientLift :
-  ∀ {a r b : Level} {A : Set a} {@0 R : A -> A -> Set r} {B : Set b} ->
-  (f : A -> B) ->
-  (@0 setB : Is-set B) ->
-  @0 (∀ {x y} -> R x y -> f x ≡ f y) ->
-  A / R -> B
-quotientLift f setB respects =
-  qrec (λ _ -> _) f
-    (λ {x} {y} rel ->
-      eqTrans (quotientConstantTransport (resp rel) (f x)) (respects rel))
-    (λ _ -> setB)
-
 -- One compile-time certificate validates runtime closure, registered
 -- rewrites, SMN/DDC semantics, and affine use for every declared root.
 @0 learnerBendCertificate : BendCertificate
