@@ -103,6 +103,15 @@ lengthBrouwer : List BrouwerBit -> Nat
 lengthBrouwer [] = zero
 lengthBrouwer (_ ∷ xs) = suc (lengthBrouwer xs)
 
+prefixAtOwnLengthBrouwer :
+  (n : Nat) (α : BrouwerStream) ->
+  prefixBrouwer [] α (lengthBrouwer (prefixBrouwer [] α n)) ≡
+  prefixBrouwer [] α n
+prefixAtOwnLengthBrouwer zero α = refl
+prefixAtOwnLengthBrouwer (suc n) α =
+  congBrouwer (α zero ∷_)
+    (prefixAtOwnLengthBrouwer n (tailBrouwerStream α))
+
 -- The two-premise constructor is the inductive binary fan rule.
 data InductiveBar (U : List BrouwerBit -> Set) : List BrouwerBit -> Set where
   bar-hit :
@@ -274,7 +283,14 @@ brouwerContinuityModulus f bar α = barHitIndex hit , local
       prefixBrouwer [] β (barHitIndex hit) ->
       f α ≡ f β
     local β samePrefix =
-      barHitMember hit α β refl (eqSym samePrefix)
+      barHitMember hit α β prefixIsExtended
+        (transBrouwer (symBrouwer samePrefix) prefixIsExtended)
+      where
+        prefixIsExtended :
+          prefixBrouwer [] α (lengthBrouwer (prefixBrouwer [] α (barHitIndex hit))) ≡
+          prefixBrouwer [] α (barHitIndex hit)
+        prefixIsExtended =
+          prefixAtOwnLengthBrouwer (barHitIndex hit) α
 
 -- A relative-prefix form of Brouwer's thesis for binary bars.  Here
 -- f returns the additional number of bits after the supplied prefix; this
