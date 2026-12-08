@@ -1868,6 +1868,16 @@ module ReflectionAudit where
   trustedUniverse : Name -> Bool
   trustedUniverse nm = nameMember nm (trustedUniverses learnerBendManifest)
 
+  -- Universe constructors occur in reflected type applications, not as
+  -- live runtime values. Their heads are restricted by trustedUniverses.
+  isUniverseLevelTerm : Term -> Bool
+  isUniverseLevelTerm (def nm _) = trustedUniverse nm
+  isUniverseLevelTerm _ = False
+
+  @0 lzeroIsUniverseLevel :
+    isUniverseLevelTerm (def (quote Agda.Primitive.lzero) []) ≡ True
+  lzeroIsUniverseLevel = refl
+
   isAgda2HsErasedConstraint : Name -> Bool
   isAgda2HsErasedConstraint nm = nameMember nm (erasedConstraints learnerBendManifest)
 
