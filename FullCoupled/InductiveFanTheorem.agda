@@ -109,13 +109,16 @@ inductiveFanBound :
 inductiveFanBound monotone (bar-base {xs = xs} member) α =
   mkBoundedHit zero z<s member
 
+belowPredWeaken : ∀ {m n} → suc m < n → m < suc n
+belowPredWeaken (s<s p) = weakenRight p
+
 inductiveFanBound monotone
   (bar-extend {xs = xs} {b = b} bar) α
   with inductiveFanBound monotone bar (prependStream b α)
-... | mkBoundedHit zero z<s member =
-      mkBoundedHit zero z<s (monotone xs b member)
-... | mkBoundedHit (suc n) (s<s below) member =
-      mkBoundedHit n (weakenRight (weakenRight below)) member
+... | mkBoundedHit zero below member =
+      mkBoundedHit zero (weakenRight below) (monotone xs b member)
+... | mkBoundedHit (suc n) below member =
+      mkBoundedHit n (belowPredWeaken below) member
 
 inductiveFanBound monotone
   (bar-fork {xs = xs} left right) α
