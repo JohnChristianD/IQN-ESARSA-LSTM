@@ -246,6 +246,79 @@ brouwerContinuityModulus f bar α = barHitIndex hit , local
     local β samePrefix =
       barHitMember hit α β refl (eqSym samePrefix)
 
+-- A relative-prefix form of Brouwer's thesis for binary bars.  Here
+-- f returns the additional number of bits after the supplied prefix; this
+-- avoids importing any continuity axiom or function-extensionality principle.
+prependBrouwerList : List BrouwerBit -> BrouwerStream -> BrouwerStream
+prependBrouwerList [] α = α
+prependBrouwerList (b ∷ xs) α =
+  prependStream b (prependBrouwerList xs α)
+
+BrouwerDeterminesAfter :
+  (BrouwerStream -> Nat) -> List BrouwerBit -> Set
+BrouwerDeterminesAfter f xs =
+  ∀ α β ->
+    f (prependBrouwerList xs α) ≡
+    f (prependBrouwerList xs β)
+
+BrouwerRelativeBarContinuous : (BrouwerStream -> Nat) -> Set
+BrouwerRelativeBarContinuous f =
+  InductiveBar (BrouwerDeterminesAfter f) []
+
+BrouwerRelativeBarWitness :
+  (List BrouwerBit -> Set) ->
+  (BrouwerStream -> Nat) ->
+  Set
+BrouwerRelativeBarWitness U f =
+  ∀ xs α ->
+    U (prefixBrouwer xs α (f (prependBrouwerList xs α)))
+
+-- If every continuation reaches U at exactly n additional bits, induction
+-- over those n binary choices constructs an inductive bar at xs.
+barFromRelativeLevel :
+  ∀ {U xs} ->
+  (n : Nat) ->
+  (∀ α -> U (prefixBrouwer xs α n)) ->
+  InductiveBar U xs
+barFromRelativeLevel zero every =
+  bar-hit (every (λ _ -> brouwer0))
+barFromRelativeLevel (suc n) every =
+  bar-fork
+    (barFromRelativeLevel n (λ α -> every (prependStream brouwer0 α)))
+    (barFromRelativeLevel n (λ α -> every (prependStream brouwer1 α)))
+
+brouwerThesisAtPrefix :
+  ∀ {U f xs} ->
+  BrouwerRelativeBarWitness U f ->
+  InductiveBar (BrouwerDeterminesAfter f) xs ->
+  InductiveBar U xs
+brouwerThesisAtPrefix {U} {f} {xs} witness (bar-hit determines) =
+  barFromRelativeLevel bound
+    (λ α ->
+      bendRwt
+        (λ n -> U (prefixBrouwer xs α n))
+        (determines α zeroStream)
+        (witness xs α))
+  where
+    zeroStream : BrouwerStream
+    zeroStream _ = brouwer0
+
+    bound : Nat
+    bound = f (prependBrouwerList xs zeroStream)
+brouwerThesisAtPrefix witness (bar-fork left right) =
+  bar-fork
+    (brouwerThesisAtPrefix witness left)
+    (brouwerThesisAtPrefix witness right)
+
+brouwerThesisForRelativeBarContinuousWitnesses :
+  (U : List BrouwerBit -> Set) ->
+  (f : BrouwerStream -> Nat) ->
+  BrouwerRelativeBarWitness U f ->
+  BrouwerRelativeBarContinuous f ->
+  InductiveBar U []
+brouwerThesisForRelativeBarContinuousWitnesses U f witness bar =
+  brouwerThesisAtPrefix witness bar
+
 -- Reflection may use only this closed list of global proof rules.  The
 -- actual Agda conversion rules remain the separate REWRITE manifest in the
 -- learner monolith.  Candidate applications below are checked by the kernel.
@@ -259,6 +332,8 @@ globalReflectedProofWhitelist =
   ∷ quote inductiveFanBound
   ∷ quote brouwerContinuityFromInductiveBar
   ∷ quote brouwerContinuityModulus
+  ∷ quote brouwerThesisAtPrefix
+  ∷ quote brouwerThesisForRelativeBarContinuousWitnesses
   ∷ []
 
 -- Reflected representative rewriting.
@@ -443,6 +518,14 @@ reflectedFanBoundRegression bar α = reflectedRewrite
     prefixBrouwer [] α n ≡ prefixBrouwer [] β n ->
     f α ≡ f β)
 reflectedBrouwerModulusRegression f bar α = reflectedRewrite
+
+@0 reflectedBrouwerThesisRegression :
+  (U : List BrouwerBit -> Set) ->
+  (f : BrouwerStream -> Nat) ->
+  BrouwerRelativeBarWitness U f ->
+  BrouwerRelativeBarContinuous f ->
+  InductiveBar U []
+reflectedBrouwerThesisRegression U f witness bar = reflectedRewrite
 
 @0 reflectedChadMulFanoutRegression :
   cotangentWorklist
