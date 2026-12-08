@@ -177,6 +177,14 @@ prefixBrouwerStep refl = refl
 symBrouwer : ∀ {a : Set} {x y : a} -> x ≡ y -> y ≡ x
 symBrouwer refl = refl
 
+transBrouwer : ∀ {a : Set} {x y z : a} -> x ≡ y -> y ≡ z -> x ≡ z
+transBrouwer refl yz = yz
+
+congBrouwer :
+  ∀ {a b : Set} (f : a -> b) {x y} ->
+  x ≡ y -> f x ≡ f y
+congBrouwer f refl = refl
+
 substBrouwer :
   ∀ {a : Set} (P : a -> Set) {x y : a} ->
   x ≡ y -> P x -> P y
@@ -333,6 +341,268 @@ brouwerThesisForRelativeBarContinuousWitnesses :
 brouwerThesisForRelativeBarContinuousWitnesses U f witness bar =
   brouwerThesisAtPrefix witness bar
 
+-- ============================================================================
+-- GENERAL INDUCTIVE BARS AND BROUWER'S THESIS
+-- ============================================================================
+--
+-- Arbitrary-alphabet, absolute-prefix form: from an inductive bar of
+-- determining prefixes, monotonicity, and an explicit prefix witness,
+-- structurally construct an inductive bar for the target predicate.
+
+appendBrouwerGeneral : ∀ {A : Set} -> List A -> List A -> List A
+appendBrouwerGeneral [] ys = ys
+appendBrouwerGeneral (x ∷ xs) ys = x ∷ appendBrouwerGeneral xs ys
+
+snocBrouwerGeneral : ∀ {A : Set} -> List A -> A -> List A
+snocBrouwerGeneral xs x = appendBrouwerGeneral xs (x ∷ [])
+
+lengthBrouwerGeneral : ∀ {A : Set} -> List A -> Nat
+lengthBrouwerGeneral [] = zero
+lengthBrouwerGeneral (_ ∷ xs) = suc (lengthBrouwerGeneral xs)
+
+tailBrouwerGeneral : ∀ {A : Set} -> (Nat -> A) -> Nat -> A
+tailBrouwerGeneral α n = α (suc n)
+
+prefixBrouwerGeneral : ∀ {A : Set} -> Nat -> (Nat -> A) -> List A
+prefixBrouwerGeneral zero α = []
+prefixBrouwerGeneral (suc n) α =
+  α zero ∷ prefixBrouwerGeneral n (tailBrouwerGeneral α)
+
+extendsBrouwerGeneral :
+  ∀ {A : Set} -> (Nat -> A) -> List A -> Set
+extendsBrouwerGeneral α [] = ⊤
+extendsBrouwerGeneral α (a ∷ xs) =
+  (α zero ≡ a) ×
+  extendsBrouwerGeneral (tailBrouwerGeneral α) xs
+
+padBrouwerGeneral : ∀ {A : Set} -> A -> List A -> Nat -> A
+padBrouwerGeneral a [] n = a
+padBrouwerGeneral a (x ∷ xs) zero = x
+padBrouwerGeneral a (x ∷ xs) (suc n) = padBrouwerGeneral a xs n
+
+padExtendsBrouwerGeneral :
+  ∀ {A : Set} (a : A) (xs : List A) ->
+  extendsBrouwerGeneral (padBrouwerGeneral a xs) xs
+padExtendsBrouwerGeneral a [] = tt
+padExtendsBrouwerGeneral a (x ∷ xs) =
+  refl , padExtendsBrouwerGeneral a xs
+
+extendsAppendBrouwerGeneral :
+  ∀ {A : Set} (α : Nat -> A) (xs ys : List A) ->
+  extendsBrouwerGeneral α (appendBrouwerGeneral xs ys) ->
+  extendsBrouwerGeneral α xs
+extendsAppendBrouwerGeneral α [] ys ext = tt
+extendsAppendBrouwerGeneral α (x ∷ xs) ys (headEq , tailExt) =
+  headEq ,
+  extendsAppendBrouwerGeneral (tailBrouwerGeneral α) xs ys tailExt
+
+appendRightNeutralBrouwerGeneral :
+  ∀ {A : Set} (xs : List A) ->
+  appendBrouwerGeneral xs [] ≡ xs
+appendRightNeutralBrouwerGeneral [] = refl
+appendRightNeutralBrouwerGeneral (x ∷ xs) =
+  congBrouwer (x ∷_) (appendRightNeutralBrouwerGeneral xs)
+
+appendAssocBrouwerGeneral :
+  ∀ {A : Set} (xs ys zs : List A) ->
+  appendBrouwerGeneral (appendBrouwerGeneral xs ys) zs ≡
+  appendBrouwerGeneral xs (appendBrouwerGeneral ys zs)
+appendAssocBrouwerGeneral [] ys zs = refl
+appendAssocBrouwerGeneral (x ∷ xs) ys zs =
+  congBrouwer (x ∷_) (appendAssocBrouwerGeneral xs ys zs)
+
+infix 4 _≤ᴳ_
+
+data _≤ᴳ_ : Nat -> Nat -> Set where
+  zero≤general : ∀ {n} -> zero ≤ᴳ n
+  suc≤general : ∀ {m n} -> m ≤ᴳ n -> suc m ≤ᴳ suc n
+
+≤ᴳ-refl : ∀ n -> n ≤ᴳ n
+≤ᴳ-refl zero = zero≤general
+≤ᴳ-refl (suc n) = suc≤general (≤ᴳ-refl n)
+
+≤ᴳ-weakenRight : ∀ {m n} -> m ≤ᴳ n -> m ≤ᴳ suc n
+≤ᴳ-weakenRight zero≤general = zero≤general
+≤ᴳ-weakenRight (suc≤general p) = suc≤general (≤ᴳ-weakenRight p)
+
+lengthRightAppendBrouwerGeneral :
+  ∀ {A : Set} (xs ys : List A) ->
+  lengthBrouwerGeneral ys ≤ᴳ
+  lengthBrouwerGeneral (appendBrouwerGeneral xs ys)
+lengthRightAppendBrouwerGeneral [] ys = ≤ᴳ-refl (lengthBrouwerGeneral ys)
+lengthRightAppendBrouwerGeneral (x ∷ xs) ys =
+  ≤ᴳ-weakenRight (lengthRightAppendBrouwerGeneral xs ys)
+
+transportLeBrouwer :
+  ∀ {m n k} -> m ≡ n -> n ≤ᴳ k -> m ≤ᴳ k
+transportLeBrouwer refl le = le
+
+decomposePrefixBrouwerGeneral :
+  ∀ {A : Set} (α : Nat -> A) (xs : List A) (n : Nat) ->
+  extendsBrouwerGeneral α xs ->
+  n ≤ᴳ lengthBrouwerGeneral xs ->
+  Exists (List A)
+    (λ ys -> appendBrouwerGeneral (prefixBrouwerGeneral n α) ys ≡ xs)
+decomposePrefixBrouwerGeneral α xs zero ext zero≤general =
+  witness xs refl
+decomposePrefixBrouwerGeneral α [] (suc n) ext ()
+decomposePrefixBrouwerGeneral α (a ∷ xs) (suc n)
+  (headEq , tailExt) (suc≤general le)
+  with decomposePrefixBrouwerGeneral
+         (tailBrouwerGeneral α) xs n tailExt le
+... | witness ys suffixEq =
+  witness ys
+    (transBrouwer
+      (congBrouwer (α zero ∷_) suffixEq)
+      (congBrouwer (λ b -> b ∷ xs) headEq))
+
+GeneralMonotoneBar : ∀ {A : Set} -> (List A -> Set) -> Set
+GeneralMonotoneBar U =
+  ∀ xs ys -> U xs -> U (appendBrouwerGeneral xs ys)
+
+data GeneralInductiveBar {A : Set}
+  (U : List A -> Set) : List A -> Set where
+  general-bar-hit :
+    ∀ {xs} -> U xs -> GeneralInductiveBar U xs
+  general-bar-step :
+    ∀ {xs} ->
+    ((a : A) -> GeneralInductiveBar U (snocBrouwerGeneral xs a)) ->
+    GeneralInductiveBar U xs
+
+generalBarExtend :
+  ∀ {A : Set} (U : List A -> Set) ->
+  GeneralMonotoneBar U ->
+  (xs : List A) (a : A) ->
+  GeneralInductiveBar U xs ->
+  GeneralInductiveBar U (snocBrouwerGeneral xs a)
+generalBarExtend U mono xs a (general-bar-hit member) =
+  general-bar-hit (mono xs (a ∷ []) member)
+generalBarExtend U mono xs a (general-bar-step next) = next a
+
+barFromLevelBrouwerGeneral :
+  ∀ {A : Set} (U : List A -> Set) (xs : List A) (n : Nat) ->
+  ((ys : List A) ->
+    lengthBrouwerGeneral ys ≡ n ->
+    U (appendBrouwerGeneral xs ys)) ->
+  GeneralInductiveBar U xs
+barFromLevelBrouwerGeneral U xs zero every =
+  general-bar-hit
+    (substBrouwer U
+      (appendRightNeutralBrouwerGeneral xs)
+      (every [] refl))
+barFromLevelBrouwerGeneral U xs (suc n) every =
+  general-bar-step
+    (λ a ->
+      barFromLevelBrouwerGeneral U (snocBrouwerGeneral xs a) n
+        (λ ys lenEq ->
+          substBrouwer U
+            (symBrouwer (appendAssocBrouwerGeneral xs (a ∷ []) ys))
+            (every (a ∷ ys) (congBrouwer suc lenEq))))
+
+generalDeterminingPrefixes :
+  ∀ {A : Set} ->
+  (f : (Nat -> A) -> Nat) ->
+  List A -> Set
+generalDeterminingPrefixes f xs =
+  ∀ α β ->
+    extendsBrouwerGeneral α xs ->
+    extendsBrouwerGeneral β xs ->
+    f α ≡ f β
+
+generalBrouwerBarContinuous :
+  ∀ {A : Set} -> ((Nat -> A) -> Nat) -> Set
+generalBrouwerBarContinuous f =
+  GeneralInductiveBar (generalDeterminingPrefixes f) []
+
+generalBrouwerWitness :
+  ∀ {A : Set} ->
+  (U : List A -> Set) ->
+  ((Nat -> A) -> Nat) ->
+  Set
+generalBrouwerWitness U f =
+  ∀ α -> U (prefixBrouwerGeneral (f α) α)
+
+generalBrouwerThesisAtPrefix :
+  ∀ {A : Set} {U : List A -> Set}
+    {f : (Nat -> A) -> Nat} {xs : List A} ->
+  GeneralMonotoneBar U ->
+  generalBrouwerWitness U f ->
+  GeneralInductiveBar (generalDeterminingPrefixes f) xs ->
+  GeneralInductiveBar U xs
+generalBrouwerThesisAtPrefix {A = A} {U = U} {f = f} {xs = xs}
+  mono wit (general-bar-hit determines) =
+  general-bar-step next
+  where
+    claim :
+      (a : A) (ys : List A) ->
+      lengthBrouwerGeneral ys ≡ f (padBrouwerGeneral a xs) ->
+      U (appendBrouwerGeneral xs ys)
+    claim a ys lenEq =
+      substBrouwer U decompositionEq
+        (mono (prefixBrouwerGeneral (f α) α) suffix (wit α))
+      where
+        root : List A
+        root = appendBrouwerGeneral xs ys
+
+        α : Nat -> A
+        α = padBrouwerGeneral a root
+
+        determinesEq :
+          f α ≡ f (padBrouwerGeneral a xs)
+        determinesEq =
+          determines α (padBrouwerGeneral a xs)
+            (extendsAppendBrouwerGeneral α xs ys
+              (padExtendsBrouwerGeneral a root))
+            (padExtendsBrouwerGeneral a xs)
+
+        fAlphaEqLength :
+          f α ≡ lengthBrouwerGeneral ys
+        fAlphaEqLength = transBrouwer determinesEq (symBrouwer lenEq)
+
+        bounded :
+          f α ≤ᴳ lengthBrouwerGeneral root
+        bounded =
+          transportLeBrouwer fAlphaEqLength
+            (lengthRightAppendBrouwerGeneral xs ys)
+
+        decomposition :
+          Exists (List A)
+            (λ suffix ->
+              appendBrouwerGeneral (prefixBrouwerGeneral (f α) α) suffix
+                ≡ root)
+        decomposition =
+          decomposePrefixBrouwerGeneral α root (f α)
+            (padExtendsBrouwerGeneral a root) bounded
+
+        suffix : List A
+        suffix = Exists.val decomposition
+
+        decompositionEq :
+          appendBrouwerGeneral (prefixBrouwerGeneral (f α) α) suffix
+            ≡ root
+        decompositionEq = Exists.prf decomposition
+
+    next :
+      (a : A) -> GeneralInductiveBar U (snocBrouwerGeneral xs a)
+    next a =
+      generalBarExtend U mono xs a
+        (barFromLevelBrouwerGeneral U xs
+          (f (padBrouwerGeneral a xs))
+          (claim a))
+generalBrouwerThesisAtPrefix mono wit (general-bar-step next) =
+  general-bar-step
+    (λ a -> generalBrouwerThesisAtPrefix mono wit (next a))
+
+generalBrouwerThesis :
+  ∀ {A : Set} (U : List A -> Set) ->
+  GeneralMonotoneBar U ->
+  (f : (Nat -> A) -> Nat) ->
+  generalBrouwerBarContinuous f ->
+  generalBrouwerWitness U f ->
+  GeneralInductiveBar U []
+generalBrouwerThesis U mono f continuous wit =
+  generalBrouwerThesisAtPrefix mono wit continuous
+
 -- Reflection may use only this closed list of global proof rules.  The
 -- actual Agda conversion rules remain the separate REWRITE manifest in the
 -- learner monolith.  Candidate applications below are checked by the kernel.
@@ -361,6 +631,33 @@ globalReflectedProofWhitelist =
   ∷ quote barFromRelativeLevel
   ∷ quote brouwerThesisAtPrefix
   ∷ quote brouwerThesisForRelativeBarContinuousWitnesses
+  ∷ quote transBrouwer
+  ∷ quote congBrouwer
+  ∷ quote appendBrouwerGeneral
+  ∷ quote snocBrouwerGeneral
+  ∷ quote lengthBrouwerGeneral
+  ∷ quote tailBrouwerGeneral
+  ∷ quote prefixBrouwerGeneral
+  ∷ quote extendsBrouwerGeneral
+  ∷ quote padBrouwerGeneral
+  ∷ quote padExtendsBrouwerGeneral
+  ∷ quote extendsAppendBrouwerGeneral
+  ∷ quote appendRightNeutralBrouwerGeneral
+  ∷ quote appendAssocBrouwerGeneral
+  ∷ quote ≤ᴳ-refl
+  ∷ quote ≤ᴳ-weakenRight
+  ∷ quote lengthRightAppendBrouwerGeneral
+  ∷ quote transportLeBrouwer
+  ∷ quote decomposePrefixBrouwerGeneral
+  ∷ quote GeneralMonotoneBar
+  ∷ quote GeneralInductiveBar
+  ∷ quote generalBarExtend
+  ∷ quote barFromLevelBrouwerGeneral
+  ∷ quote generalDeterminingPrefixes
+  ∷ quote generalBrouwerBarContinuous
+  ∷ quote generalBrouwerWitness
+  ∷ quote generalBrouwerThesisAtPrefix
+  ∷ quote generalBrouwerThesis
   ∷ []
 
 -- Automatic rules have all their explicit inputs recoverable from the goal.
@@ -589,6 +886,16 @@ reflectedBarMeetsEveryStreamRegression bar α =
   InductiveBar U []
 reflectedBrouwerThesisRegression U f witness bar =
   reflectedRewriteUsing (brouwerThesisForRelativeBarContinuousWitnesses U f witness bar)
+
+@0 reflectedGeneralBrouwerThesisRegression :
+  ∀ {A : Set} (U : List A -> Set) ->
+  GeneralMonotoneBar U ->
+  (f : (Nat -> A) -> Nat) ->
+  generalBrouwerBarContinuous f ->
+  generalBrouwerWitness U f ->
+  GeneralInductiveBar U []
+reflectedGeneralBrouwerThesisRegression U mono f bar wit =
+  reflectedRewriteUsing (generalBrouwerThesis U mono f bar wit)
 
 @0 reflectedChadMulFanoutRegression :
   cotangentWorklist
