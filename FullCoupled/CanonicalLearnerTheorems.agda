@@ -5,6 +5,7 @@
 --no-eta-equality
 --no-projection-like
 --no-fast-reduce
+--erased-propext
 --erased-quotients
 #-}
 
