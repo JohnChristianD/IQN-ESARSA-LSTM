@@ -1621,9 +1621,6 @@ learnerBendManifest = record
       ∷ quote hsSelectInt
       ∷ quote hsAbsInt
       ∷ quote hsMaxInt
-      ∷ quote dupInt
-      ∷ quote dupNat
-      ∷ quote dupBool
       ∷ []
   ; trustedPrimitives =
       quote Number.fromNat
