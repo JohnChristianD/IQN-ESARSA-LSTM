@@ -121,12 +121,49 @@ substBrouwer :
   x ≡ y -> P x -> P y
 substBrouwer _ refl px = px
 
+infixl 6 _+ᴮ_
+
+_+ᴮ_ : Nat -> Nat -> Nat
+zero +ᴮ n = n
+suc m +ᴮ n = suc (m +ᴮ n)
+
+plusZeroRightBrouwer : (n : Nat) -> n +ᴮ zero ≡ n
+plusZeroRightBrouwer zero = refl
+plusZeroRightBrouwer (suc n) =
+  congBrouwer suc (plusZeroRightBrouwer n)
+
+plusSucRightBrouwer : (m n : Nat) ->
+  m +ᴮ suc n ≡ suc (m +ᴮ n)
+plusSucRightBrouwer zero n = refl
+plusSucRightBrouwer (suc m) n =
+  congBrouwer suc (plusSucRightBrouwer m n)
+
+lengthSnocBrouwer : (xs : List BrouwerBit) (b : BrouwerBit) ->
+  lengthBrouwer (snocBrouwer xs b) ≡ suc (lengthBrouwer xs)
+lengthSnocBrouwer [] b = refl
+lengthSnocBrouwer (x ∷ xs) b =
+  congBrouwer suc (lengthSnocBrouwer xs b)
+
+lengthPrefixGeneralBrouwer :
+  (xs : List BrouwerBit) (n : Nat) (α : BrouwerStream) ->
+  lengthBrouwer (prefixBrouwer xs α n) ≡
+  lengthBrouwer xs +ᴮ n
+lengthPrefixGeneralBrouwer xs zero α =
+  symBrouwer (plusZeroRightBrouwer (lengthBrouwer xs))
+lengthPrefixGeneralBrouwer xs (suc n) α =
+  transBrouwer
+    (lengthPrefixGeneralBrouwer (snocBrouwer xs (α zero)) n
+      (tailBrouwerStream α))
+    (transBrouwer
+      (congBrouwer (λ k -> k +ᴮ n)
+        (lengthSnocBrouwer xs (α zero)))
+      (symBrouwer
+        (plusSucRightBrouwer (lengthBrouwer xs) n)))
+
 lengthPrefixBrouwer :
   (n : Nat) (α : BrouwerStream) ->
   lengthBrouwer (prefixBrouwer [] α n) ≡ n
-lengthPrefixBrouwer zero α = refl
-lengthPrefixBrouwer (suc n) α =
-  congBrouwer suc (lengthPrefixBrouwer n (tailBrouwerStream α))
+lengthPrefixBrouwer n α = lengthPrefixGeneralBrouwer [] n α
 
 prefixAtOwnLengthBrouwer :
   (n : Nat) (α : BrouwerStream) ->
