@@ -5,12 +5,15 @@
 --no-eta-equality
 --no-projection-like
 --no-fast-reduce
---erased-funext
 --erased-propext
 --erased-quotients
 #-}
 
 module FullCoupled.CanonicalLearnerTheorems where
+
+-- --erased-quotients implies erased function extensionality in Agda 2.9.
+-- --erased-propext provides propositional extensionality; --prop is unnecessary.
+-- --erased-quotients supplies erased funext; no --prop, Cubical mode, or Glue.
 
 open import FullCoupled.CanonicalLearnerMonolith public
 open import Agda.Builtin.Erased.Funext public
@@ -234,19 +237,10 @@ reflectedRewriteBackwardCheck relation = reflectedRewrite
 -- in the learner module. Brouwer continuity principles remain hypotheses
 -- of their own domain-specific developments, not global RNN axioms.
 
-@0 runtimeRootIsWhitelisted :
-  nameMember (quote stepModelConnected) learnerRuntimeWhitelist ≡ True
-runtimeRootIsWhitelisted = refl
-
-@0 constructorOwnerIsNotADependency :
-  removeName (quote Model) (quote Model ∷ quote ParamState ∷ []) ≡
-    (quote ParamState ∷ [])
-constructorOwnerIsNotADependency = refl
-
 -- One compile-time certificate validates runtime closure, registered
 -- rewrites, SMN/DDC semantics, and affine use for every declared root.
 @0 learnerBendCertificate : BendCertificate
-learnerBendCertificate = deriveBend learnerBendManifest
+learnerBendCertificate = deriveBend
 
 stepTrajectoryDC :
   (stepFn : Model -> Model) ->
@@ -283,7 +277,7 @@ connectedRolloutDC h x0 x1 eIn eOut r3 tau qIdx actIdx m0 =
     (stepModelConnected canonicalLearnerSemantics h x0 x1 eIn eOut r3 tau qIdx actIdx)
     m0
 
-@0 connectedTailStableDC :
+@0 connectedRolloutInvariantDC :
   (inv : Model -> Set) ->
   (h : Hyper) ->
   (x0 x1 eIn eOut r3 tau qIdx actIdx : Int) ->
@@ -294,7 +288,7 @@ connectedRolloutDC h x0 x1 eIn eOut r3 tau qIdx actIdx m0 =
       x0 x1 eIn eOut r3 tau qIdx actIdx m)) ->
   ∀ n -> inv (Exists.val
     (connectedRolloutDC h x0 x1 eIn eOut r3 tau qIdx actIdx m0) n)
-connectedTailStableDC inv h x0 x1 eIn eOut r3 tau qIdx actIdx m0 initOk stepOk n =
+connectedRolloutInvariantDC inv h x0 x1 eIn eOut r3 tau qIdx actIdx m0 initOk stepOk n =
   let stepFn = stepModelConnected canonicalLearnerSemantics h x0 x1 eIn eOut r3 tau qIdx actIdx
       dcCert = stepTrajectoryDC stepFn m0
   in inductiveInvariantDC inv stepFn m0 initOk stepOk

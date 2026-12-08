@@ -6,6 +6,7 @@
 --no-projection-like
 --no-fast-reduce
 --exact-split
+--erased-propext
 #-}
 
 module FullCoupled.CanonicalLearnerMonolith where
@@ -35,6 +36,7 @@ module ReflectionAPI where
   open import Agda.Builtin.Reflection public
 open import Agda.Builtin.Sigma public using (Σ) renaming (_,_ to _Σ,_)
 open import Agda.Builtin.String public using () renaming (String to ReflString)
+open import Agda.Builtin.Erased.Propext public
 open import Haskell.Prelude public
 
 {-# FOREIGN AGDA2HS
@@ -1378,6 +1380,318 @@ stepModelRaw
 {-# COMPILE AGDA2HS initModel #-}
 {-# COMPILE AGDA2HS stepModelRaw #-}
 
+-- One compile-time manifest owns runtime closure, affine boundaries,
+-- trusted leaves, rewrite rules, and shared metatheory dependencies.
+record BendManifest : Set where
+  no-eta-equality
+  constructor mkBendManifest
+  field
+    runtimeRoots : List Name
+    runtimeWhitelist : List Name
+    trustedAxioms : List Name
+    trustedPrimitives : List Name
+    trustedTypes : List Name
+    runtimeDataTypes : List Name
+    dataConstructors : List Name
+    trustedInstances : List Name
+    trustedUniverses : List Name
+    erasedConstraints : List Name
+    rewriteRules : List Name
+    metatheorySymbols : List Name
+    copyPolicy : List (Name × Name)
+    copyEliminators : List Name
+
+open BendManifest public
+
+record BendFunctionCertificate : Set where
+  no-eta-equality
+  constructor mkBendFunctionCertificate
+  field
+    @0 certifiedFunction : Name
+    @0 certifiedAffineUse :
+      Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
+
+record BendCertificate : Set where
+  no-eta-equality
+  constructor mkBendCertificate
+  field
+    @0 certifiedRoots : List BendFunctionCertificate
+    @0 certifiedRuntimeClosure : List Name
+    @0 certifiedRewriteRules : List Name
+    @0 certifiedMetatheorySymbols : List Name
+
+stepModelConnected :
+  (@0 semantics : CanonicalLearnerSemantics) ->
+  Hyper ->
+  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+  Model -> Model
+stepModelConnected _ h x0 x1 eIn eOut r3 tau qIdx actIdx m =
+  stepModelRaw h m x0 x1 eIn eOut r3 tau qIdx actIdx
+
+learnerBendManifest : BendManifest
+learnerBendManifest = record
+  { runtimeRoots = quote stepModelConnected ∷ quote initModel ∷ []
+  ; runtimeWhitelist =
+      quote stepModelConnected
+      ∷ quote dupInt
+      ∷ quote hsShiftR
+      ∷ quote hsShiftL
+      ∷ quote hsBangApp
+      ∷ quote hsSeq
+      ∷ quote Number.fromNat
+      ∷ quote Haskell.Prelude.Num._+_
+      ∷ quote Haskell.Prelude.Num._-_
+      ∷ quote Haskell.Prelude.Num._*_
+      ∷ quote Haskell.Prelude.Eq._==_
+      ∷ quote Haskell.Prelude.Ord._<_
+      ∷ quote Haskell.Prelude.Ord._<=_
+      ∷ quote Int
+      ∷ quote Bool
+      ∷ quote Nat
+      ∷ quote IsTrue
+      ∷ quote IsFalse
+      ∷ quote ⊤
+      ∷ quote List
+      ∷ quote _×_
+      ∷ quote AffPair
+      ∷ quote Agda.Primitive.Level
+      ∷ quote True
+      ∷ quote False
+      ∷ quote zero
+      ∷ quote suc
+      ∷ quote IsTrue.itsTrue
+      ∷ quote IsFalse.itsFalse
+      ∷ quote tt
+      ∷ quote []
+      ∷ quote _∷_
+      ∷ quote _,_
+      ∷ quote MkAffPair
+      ∷ quote MkHyper
+      ∷ quote MkParam
+      ∷ quote MkDuelingRes
+      ∷ quote MkCellAct
+      ∷ quote MkModel
+      ∷ quote Haskell.Prelude.iNumInt
+      ∷ quote Haskell.Prelude.iNumberInt
+      ∷ quote Haskell.Prelude.iEqInt
+      ∷ quote Haskell.Prelude.iOrdInt
+      ∷ quote Agda.Primitive.lzero
+      ∷ quote Agda.Primitive.lsuc
+      ∷ quote Agda.Primitive._⊔_
+      ∷ quote Hyper
+      ∷ quote ParamState
+      ∷ quote Model
+      ∷ quote withPair
+      ∷ quote withParam
+      ∷ quote withHyper
+      ∷ quote withDuelingRes
+      ∷ quote withAffPair
+      ∷ quote withCellAct
+      ∷ quote DuelingRes
+      ∷ quote CellAct
+      ∷ quote split2
+      ∷ quote hsSelectInt
+      ∷ quote hsAbsInt
+      ∷ quote hsMaxInt
+      ∷ quote split3
+      ∷ quote split4
+      ∷ quote split5
+      ∷ quote split6
+      ∷ quote split7
+      ∷ quote split8
+      ∷ quote eqIntAff
+      ∷ quote absAff
+      ∷ quote monusAff
+      ∷ quote reluAff
+      ∷ quote qmulAff
+      ∷ quote bdivAff
+      ∷ quote whbfPairAff
+      ∷ quote qm4Aff
+      ∷ quote qm4GeLUAff
+      ∷ quote qm4GeLUDerivSame
+      ∷ quote bitLenStepAff
+      ∷ quote bitLenPos62Aff
+      ∷ quote nrStep30Aff
+      ∷ quote divClzNrAff
+      ∷ quote invSqrtStep30Aff
+      ∷ quote invSqrtClzNrAff
+      ∷ quote qm4Same
+      ∷ quote qtanhSame
+      ∷ quote qm4GeLUSame
+      ∷ quote qcosPiAff
+      ∷ quote philoxMixAff
+      ∷ quote coupledL2PairAff
+      ∷ quote qlogUnitAff
+      ∷ quote listMaxAff
+      ∷ quote quantmoid4UnnormPairsAff
+      ∷ quote quantmoid4SoftStepAff
+      ∷ quote quantmoid4SoftEvalAff
+      ∷ quote duelingAdvSumAff
+      ∷ quote duelingCenterAff
+      ∷ quote stepActionHeadsAff
+      ∷ quote stepQuantileAccAff
+      ∷ quote minLstmMonoidComposeAff
+      ∷ quote minLstmApplyMonoidAff
+      ∷ quote pullMulAff
+      ∷ quote pullQm4Aff
+      ∷ quote pullTanh2Aff
+      ∷ quote pullCoupledL2PairAff
+      ∷ quote pullHuberPinAff
+      ∷ quote pullMinLstmCellAff
+      ∷ quote munchBonusAff
+      ∷ quote streamStepParamAff
+      ∷ quote stepCellFwd
+      ∷ quote CotIndex
+      ∷ quote CotIndexZero
+      ∷ quote CotIndexSuc
+      ∷ quote CotExpr
+      ∷ quote CotVar
+      ∷ quote CotAdd
+      ∷ quote CotMul
+      ∷ quote CotTape
+      ∷ quote TapeVar
+      ∷ quote TapeAdd
+      ∷ quote TapeMul
+      ∷ quote CotFuel
+      ∷ quote CotFuelZero
+      ∷ quote CotFuelSuc
+      ∷ quote cotFuelAdd
+      ∷ quote CotTapeResult
+      ∷ quote MkCotTapeResult
+      ∷ quote withCotTapeResult
+      ∷ quote cotTape
+      ∷ quote cotZeros
+      ∷ quote cotangentAccumulate
+      ∷ quote cotangentWorklist
+      ∷ quote iterativeCotangents
+      ∷ quote cotangentPair
+      ∷ quote pullMulArg0Aff
+      ∷ quote initActionHeads
+      ∷ quote initModel
+      ∷ quote stepModelRaw
+      ∷ quote champHyper
+      ∷ []
+  ; trustedAxioms =
+      quote hsShiftR
+      ∷ quote hsShiftL
+      ∷ quote hsBangApp
+      ∷ quote hsSeq
+      ∷ quote hsSelectInt
+      ∷ quote hsAbsInt
+      ∷ quote hsMaxInt
+      ∷ []
+  ; trustedPrimitives =
+      quote Number.fromNat
+      ∷ quote Haskell.Prelude.Num._+_
+      ∷ quote Haskell.Prelude.Num._-_
+      ∷ quote Haskell.Prelude.Num._*_
+      ∷ quote Haskell.Prelude.Eq._==_
+      ∷ quote Haskell.Prelude.Ord._<_
+      ∷ quote Haskell.Prelude.Ord._<=_
+      ∷ []
+  ; trustedTypes =
+      quote Int
+      ∷ quote Bool
+      ∷ quote Nat
+      ∷ quote List
+      ∷ quote _×_
+      ∷ quote Agda.Primitive.Level
+      ∷ []
+  ; runtimeDataTypes =
+      quote Int
+      ∷ quote Bool
+      ∷ quote Nat
+      ∷ quote List
+      ∷ quote _×_
+      ∷ quote Agda.Primitive.Level
+      ∷ quote IsTrue
+      ∷ quote IsFalse
+      ∷ quote ⊤
+      ∷ quote AffPair
+      ∷ quote Hyper
+      ∷ quote ParamState
+      ∷ quote DuelingRes
+      ∷ quote CellAct
+      ∷ quote Model
+      ∷ quote CotIndex
+      ∷ quote CotExpr
+      ∷ quote CotTape
+      ∷ quote CotFuel
+      ∷ quote CotTapeResult
+      ∷ []
+  ; dataConstructors =
+      quote True
+      ∷ quote False
+      ∷ quote zero
+      ∷ quote suc
+      ∷ quote IsTrue.itsTrue
+      ∷ quote IsFalse.itsFalse
+      ∷ quote tt
+      ∷ quote []
+      ∷ quote _∷_
+      ∷ quote _,_
+      ∷ quote MkAffPair
+      ∷ quote MkHyper
+      ∷ quote MkParam
+      ∷ quote MkDuelingRes
+      ∷ quote MkCellAct
+      ∷ quote MkModel
+      ∷ quote CotIndexZero
+      ∷ quote CotIndexSuc
+      ∷ quote CotVar
+      ∷ quote CotAdd
+      ∷ quote CotMul
+      ∷ quote TapeVar
+      ∷ quote TapeAdd
+      ∷ quote TapeMul
+      ∷ quote CotFuelZero
+      ∷ quote CotFuelSuc
+      ∷ quote MkCotTapeResult
+      ∷ []
+  ; trustedInstances =
+      quote Haskell.Prelude.iNumInt
+      ∷ quote Haskell.Prelude.iNumberInt
+      ∷ quote Haskell.Prelude.iEqInt
+      ∷ quote Haskell.Prelude.iOrdInt
+      ∷ []
+  ; trustedUniverses =
+      quote Agda.Primitive.lzero
+      ∷ quote Agda.Primitive.lsuc
+      ∷ quote Agda.Primitive._⊔_
+      ∷ []
+  ; erasedConstraints =
+      quote IsTrue
+      ∷ quote IsFalse
+      ∷ []
+  ; rewriteRules =
+      quote elZero
+      ∷ quote elInt
+      ∷ quote elArr
+      ∷ quote elProd
+      ∷ quote elVar
+      ∷ quote elAll
+      ∷ quote resize-id
+      ∷ quote resize-in-id
+      ∷ quote resize-out-id
+      ∷ quote qStepZero
+      ∷ quote qStepSmnRule
+      ∷ []
+  ; metatheorySymbols =
+      quote qStep
+      ∷ quote qSmn
+      ∷ quote qPair
+      ∷ quote RunsTo
+      ∷ quote qStepSmn
+      ∷ quote canonicalLearnerSemantics
+      ∷ quote acChoice
+      ∷ quote ddcNat
+      ∷ quote dcNat
+      ∷ quote inductiveInvariantDC
+      ∷ []
+  ; copyPolicy = (quote split2 , quote dupInt) ∷ []
+  ; copyEliminators = quote withPair ∷ []
+  }
+
 -- ============================================================================
 -- PART IV. PURE WHITELIST STRICT-AFFINE + BEND2 + REWRITE + SMN/DDC + CHAD
 -- ============================================================================
@@ -1397,6 +1711,34 @@ module ReflectionAudit where
 
   _>>TC_ : ∀ {a b : Set} -> TC a -> TC b -> TC b
   m >>TC n = m >>=TC (\ _ -> n)
+
+  appendNames : List Name -> List Name -> List Name
+  appendNames [] ys = ys
+  appendNames (x ∷ xs) ys = x ∷ appendNames xs ys
+
+  nameMember : Name -> List Name -> Bool
+  nameMember _ [] = False
+  nameMember x (y ∷ ys) = primQNameEquality x y || nameMember x ys
+
+  removeName : Name -> List Name -> List Name
+  removeName _ [] = []
+  removeName x (y ∷ ys) =
+    if primQNameEquality x y then removeName x ys else y ∷ removeName x ys
+
+  appendNats : List Nat -> List Nat -> List Nat
+  appendNats [] ys = ys
+  appendNats (x ∷ xs) ys = x ∷ appendNats xs ys
+
+  copyBoundaryMember : Name -> List (Name × Name) -> Bool
+  copyBoundaryMember _ [] = False
+  copyBoundaryMember owner ((boundary , _) ∷ policies) =
+    primQNameEquality owner boundary || copyBoundaryMember owner policies
+
+  rawCopyMember : Name -> List (Name × Name) -> Bool
+  rawCopyMember _ [] = False
+  rawCopyMember raw ((_ , candidate) ∷ policies) =
+    primQNameEquality raw candidate || rawCopyMember raw policies
+
 
   isQuantityRuntime : Quantity -> Bool
   isQuantityRuntime quantity-0 = False
@@ -1503,102 +1845,31 @@ module ReflectionAudit where
   ...   | False = ((if natEq c (suc zero) then ■ else □) ∷ occs , (okRest && natLe c (suc zero) , remCs))
 
   isPrimitiveCopyBoundary : Name -> Bool
-  isPrimitiveCopyBoundary fn = primQNameEquality fn (quote split2)
+  isPrimitiveCopyBoundary fn = copyBoundaryMember fn (copyPolicy learnerBendManifest)
 
   isRawDup : Name -> Bool
-  isRawDup nm = primQNameEquality nm (quote dupInt)
-
-  appendNames : List Name -> List Name -> List Name
-  appendNames [] ys = ys
-  appendNames (x ∷ xs) ys = x ∷ appendNames xs ys
-
-  nameMember : Name -> List Name -> Bool
-  nameMember _ [] = False
-  nameMember x (y ∷ ys) = primQNameEquality x y || nameMember x ys
-
-  removeName : Name -> List Name -> List Name
-  removeName _ [] = []
-  removeName x (y ∷ ys) =
-    if primQNameEquality x y then removeName x ys else y ∷ removeName x ys
-
-  appendNats : List Nat -> List Nat -> List Nat
-  appendNats [] ys = ys
-  appendNats (x ∷ xs) ys = x ∷ appendNats xs ys
+  isRawDup nm = rawCopyMember nm (copyPolicy learnerBendManifest)
 
   trustedAxiom : Name -> Bool
-  trustedAxiom nm =
-    primQNameEquality nm (quote hsShiftR) ||
-    primQNameEquality nm (quote hsShiftL) ||
-    primQNameEquality nm (quote hsBangApp) ||
-    primQNameEquality nm (quote hsSeq) ||
-    primQNameEquality nm (quote hsSelectInt) ||
-    primQNameEquality nm (quote hsAbsInt) ||
-    primQNameEquality nm (quote hsMaxInt)
+  trustedAxiom nm = nameMember nm (trustedAxioms learnerBendManifest)
 
   trustedPrimitive : Name -> Bool
-  trustedPrimitive nm =
-    primQNameEquality nm (quote Number.fromNat) ||
-    primQNameEquality nm (quote Haskell.Prelude.Num._+_) ||
-    primQNameEquality nm (quote Haskell.Prelude.Num._-_) ||
-    primQNameEquality nm (quote Haskell.Prelude.Num._*_) ||
-    primQNameEquality nm (quote Haskell.Prelude.Eq._==_) ||
-    primQNameEquality nm (quote Haskell.Prelude.Ord._<_) ||
-    primQNameEquality nm (quote Haskell.Prelude.Ord._<=_)
+  trustedPrimitive nm = nameMember nm (trustedPrimitives learnerBendManifest)
 
   trustedType : Name -> Bool
-  trustedType nm =
-    primQNameEquality nm (quote Int) ||
-    primQNameEquality nm (quote Bool) ||
-    primQNameEquality nm (quote Nat) ||
-    primQNameEquality nm (quote List) ||
-    primQNameEquality nm (quote _×_) ||
-    primQNameEquality nm (quote Agda.Primitive.Level)
+  trustedType nm = nameMember nm (trustedTypes learnerBendManifest)
 
   isAllowedDataCon : Name -> Bool
-  isAllowedDataCon nm =
-    primQNameEquality nm (quote True) ||
-    primQNameEquality nm (quote False) ||
-    primQNameEquality nm (quote zero) ||
-    primQNameEquality nm (quote suc) ||
-    primQNameEquality nm (quote IsTrue.itsTrue) ||
-    primQNameEquality nm (quote IsFalse.itsFalse) ||
-    primQNameEquality nm (quote tt) ||
-    primQNameEquality nm (quote []) ||
-    primQNameEquality nm (quote _∷_) ||
-    primQNameEquality nm (quote _,_) ||
-    primQNameEquality nm (quote MkAffPair) ||
-    primQNameEquality nm (quote MkHyper) ||
-    primQNameEquality nm (quote MkParam) ||
-    primQNameEquality nm (quote MkDuelingRes) ||
-    primQNameEquality nm (quote MkCellAct) ||
-    primQNameEquality nm (quote MkModel) ||
-    primQNameEquality nm (quote CotIndexZero) ||
-    primQNameEquality nm (quote CotIndexSuc) ||
-    primQNameEquality nm (quote CotVar) ||
-    primQNameEquality nm (quote CotAdd) ||
-    primQNameEquality nm (quote CotMul) ||
-    primQNameEquality nm (quote TapeVar) ||
-    primQNameEquality nm (quote TapeAdd) ||
-    primQNameEquality nm (quote TapeMul) ||
-    primQNameEquality nm (quote CotFuelZero) ||
-    primQNameEquality nm (quote CotFuelSuc) ||
-    primQNameEquality nm (quote MkCotTapeResult)
+  isAllowedDataCon nm = nameMember nm (dataConstructors learnerBendManifest)
 
   trustedInstance : Name -> Bool
-  trustedInstance nm =
-    primQNameEquality nm (quote Haskell.Prelude.iNumInt) ||
-    primQNameEquality nm (quote Haskell.Prelude.iNumberInt) ||
-    primQNameEquality nm (quote Haskell.Prelude.iEqInt) ||
-    primQNameEquality nm (quote Haskell.Prelude.iOrdInt)
+  trustedInstance nm = nameMember nm (trustedInstances learnerBendManifest)
 
   trustedUniverse : Name -> Bool
-  trustedUniverse nm =
-    primQNameEquality nm (quote Agda.Primitive.lzero) ||
-    primQNameEquality nm (quote Agda.Primitive.lsuc) ||
-    primQNameEquality nm (quote Agda.Primitive._⊔_)
+  trustedUniverse nm = nameMember nm (trustedUniverses learnerBendManifest)
 
-  -- Universe constructors occur in reflected type applications, not as live
-  -- runtime values. Their heads are already restricted by trustedUniverse.
+  -- Universe constructors occur in reflected type applications, not as
+  -- live runtime values. Their heads are restricted by trustedUniverses.
   isUniverseLevelTerm : Term -> Bool
   isUniverseLevelTerm (def nm _) = trustedUniverse nm
   isUniverseLevelTerm _ = False
@@ -1607,58 +1878,17 @@ module ReflectionAudit where
     isUniverseLevelTerm (def (quote Agda.Primitive.lzero) []) ≡ True
   lzeroIsUniverseLevel = refl
 
-  -- Agda2HS accepts these indexed singleton constraints as compile-time
-  -- evidence for literal desugaring. Its compiler checks each instance and
-  -- erases the evidence; they are not extracted runtime datatypes.
   isAgda2HsErasedConstraint : Name -> Bool
-  isAgda2HsErasedConstraint nm =
-    primQNameEquality nm (quote IsTrue) ||
-    primQNameEquality nm (quote IsFalse)
+  isAgda2HsErasedConstraint nm = nameMember nm (erasedConstraints learnerBendManifest)
 
   isAllowedRuntimeData : Name -> Bool
-  isAllowedRuntimeData nm =
-    trustedType nm ||
-    primQNameEquality nm (quote IsTrue) ||
-    primQNameEquality nm (quote IsFalse) ||
-    primQNameEquality nm (quote ⊤) ||
-    primQNameEquality nm (quote AffPair) ||
-    primQNameEquality nm (quote Hyper) ||
-    primQNameEquality nm (quote ParamState) ||
-    primQNameEquality nm (quote DuelingRes) ||
-    primQNameEquality nm (quote CellAct) ||
-    primQNameEquality nm (quote Model) ||
-    primQNameEquality nm (quote CotIndex) ||
-    primQNameEquality nm (quote CotExpr) ||
-    primQNameEquality nm (quote CotTape) ||
-    primQNameEquality nm (quote CotFuel) ||
-    primQNameEquality nm (quote CotTapeResult)
+  isAllowedRuntimeData nm = nameMember nm (runtimeDataTypes learnerBendManifest)
 
   isAllowedRewriteRule : Name -> Bool
-  isAllowedRewriteRule nm =
-    primQNameEquality nm (quote elZero) ||
-    primQNameEquality nm (quote elInt) ||
-    primQNameEquality nm (quote elArr) ||
-    primQNameEquality nm (quote elProd) ||
-    primQNameEquality nm (quote elVar) ||
-    primQNameEquality nm (quote elAll) ||
-    primQNameEquality nm (quote resize-id) ||
-    primQNameEquality nm (quote resize-in-id) ||
-    primQNameEquality nm (quote resize-out-id) ||
-    primQNameEquality nm (quote qStepZero) ||
-    primQNameEquality nm (quote qStepSmnRule)
+  isAllowedRewriteRule nm = nameMember nm (rewriteRules learnerBendManifest)
 
   isAllowedSmnDdcSymbol : Name -> Bool
-  isAllowedSmnDdcSymbol nm =
-    primQNameEquality nm (quote qStep) ||
-    primQNameEquality nm (quote qSmn) ||
-    primQNameEquality nm (quote qPair) ||
-    primQNameEquality nm (quote RunsTo) ||
-    primQNameEquality nm (quote qStepSmn) ||
-    primQNameEquality nm (quote canonicalLearnerSemantics) ||
-    primQNameEquality nm (quote acChoice) ||
-    primQNameEquality nm (quote ddcNat) ||
-    primQNameEquality nm (quote dcNat) ||
-    primQNameEquality nm (quote inductiveInvariantDC)
+  isAllowedSmnDdcSymbol nm = nameMember nm (metatheorySymbols learnerBendManifest)
 
   isLeafAllowed : List Name -> Name -> Name -> Bool
   isLeafAllowed wl owner fn =
@@ -1709,7 +1939,7 @@ module ReflectionAudit where
       let (ec , ok) = auditElimsVec wl erasedIdxs False es
       in (ec , ok && nameMember c wl && isAllowedDataCon c)
     auditTermVec wl erasedIdxs allowDup (def f es) =
-      if allowDup && primQNameEquality f (quote withPair)
+      if allowDup && nameMember f (copyEliminators learnerBendManifest)
         then (let (ec , ok) = auditCopyPairSpine wl erasedIdxs es
               in (ec , ok && nameMember f wl))
         else (let (ec , ok) = auditElimsVec wl erasedIdxs False es
@@ -1839,11 +2069,30 @@ module ReflectionAudit where
   countName target (fn ∷ fns) =
     natAdd (if primQNameEquality target fn then suc zero else zero) (countName target fns)
 
+  allCopyRefsZero : List (Name × Name) -> List Name -> Bool
+  allCopyRefsZero [] _ = True
+  allCopyRefsZero ((boundary , raw) ∷ policies) refs =
+    natEq (countName raw refs) zero && allCopyRefsZero policies refs
+
+  allOtherCopyRefsZero : Name -> List (Name × Name) -> List Name -> Bool
+  allOtherCopyRefsZero _ [] _ = True
+  allOtherCopyRefsZero expected ((boundary , raw) ∷ policies) refs =
+    (primQNameEquality expected raw || natEq (countName raw refs) zero) &&
+    allOtherCopyRefsZero expected policies refs
+
   checkDupPolicy : Name -> List Name -> Bool
-  checkDupPolicy owner refs =
-    if isPrimitiveCopyBoundary owner
-      then natEq (countName (quote dupInt) refs) (suc zero)
-      else natEq (countName (quote dupInt) refs) zero
+  checkDupPolicy owner refs = checkCopyPolicy owner refs (copyPolicy learnerBendManifest)
+    where
+      checkCopyPolicy : Name -> List Name -> List (Name × Name) -> Bool
+      checkCopyPolicy owner refs [] = allCopyRefsZero (copyPolicy learnerBendManifest) refs
+      checkCopyPolicy owner refs ((boundary , raw) ∷ policies)
+        with primQNameEquality owner boundary
+      ... | True =
+        natEq (countName raw refs) (suc zero) &&
+        allOtherCopyRefsZero raw (copyPolicy learnerBendManifest) refs
+      ... | False =
+        natEq (countName raw refs) zero &&
+        checkCopyPolicy owner refs policies
 
   isZeroSort : Refl.Sort -> Bool
   isZeroSort (Refl.lit zero) = True
@@ -2083,253 +2332,31 @@ module ReflectionAudit where
       else Agda.Builtin.Reflection.withReconstructed True (getDefinition s) >>TC
            Agda.Builtin.Reflection.withReconstructed True (getType s) >>TC
            checkSmnDdcList ss
+  rootCertificates : List Name -> TC (List BendFunctionCertificate)
+  rootCertificates [] = returnTC []
+  rootCertificates (fn ∷ fns) =
+    auditSingleFn (runtimeWhitelist learnerBendManifest) [] fn >>=TC \ (occs , _) ->
+      rootCertificates fns >>=TC \ rest ->
+        returnTC (mkBendFunctionCertificate fn (mkAffCert occs) ∷ rest)
+
+  macro
+    deriveBend : Term -> TC ⊤
+    deriveBend hole =
+      checkRewriteList (rewriteRules learnerBendManifest) >>TC
+      checkSmnDdcList (metatheorySymbols learnerBendManifest) >>TC
+      collectAndCheck 4096 (runtimeWhitelist learnerBendManifest) [] (runtimeRoots learnerBendManifest) >>=TC \ closure ->
+        rootCertificates (runtimeRoots learnerBendManifest) >>=TC \ roots ->
+        quoteTC roots >>=TC \ qRoots ->
+        quoteTC closure >>=TC \ qClosure ->
+        quoteTC (rewriteRules learnerBendManifest) >>=TC \ qRewrites ->
+        quoteTC (metatheorySymbols learnerBendManifest) >>=TC \ qMetatheory ->
+          unify hole
+            (con (quote mkBendCertificate)
+              (arg (arg-info visible (modality relevant quantity-0)) qRoots ∷
+               arg (arg-info visible (modality relevant quantity-0)) qClosure ∷
+               arg (arg-info visible (modality relevant quantity-0)) qRewrites ∷
+               arg (arg-info visible (modality relevant quantity-0)) qMetatheory ∷ []))
 
 open ReflectionAudit public
-
-stepModelConnected :
-  (@0 semantics : CanonicalLearnerSemantics) ->
-  Hyper ->
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-  Model -> Model
-stepModelConnected _ h x0 x1 eIn eOut r3 tau qIdx actIdx m =
-  stepModelRaw h m x0 x1 eIn eOut r3 tau qIdx actIdx
-
-learnerRuntimeWhitelist : List Name
-learnerRuntimeWhitelist =
-    quote stepModelConnected
-  ∷ quote dupInt
-  ∷ quote hsShiftR
-  ∷ quote hsShiftL
-  ∷ quote hsBangApp
-  ∷ quote hsSeq
-  ∷ quote Number.fromNat
-  ∷ quote Haskell.Prelude.Num._+_
-  ∷ quote Haskell.Prelude.Num._-_
-  ∷ quote Haskell.Prelude.Num._*_
-  ∷ quote Haskell.Prelude.Eq._==_
-  ∷ quote Haskell.Prelude.Ord._<_
-  ∷ quote Haskell.Prelude.Ord._<=_
-  ∷ quote Int
-  ∷ quote Bool
-  ∷ quote Nat
-  ∷ quote IsTrue
-  ∷ quote IsFalse
-  ∷ quote ⊤
-  ∷ quote List
-  ∷ quote _×_
-  ∷ quote AffPair
-  ∷ quote Agda.Primitive.Level
-  ∷ quote True
-  ∷ quote False
-  ∷ quote zero
-  ∷ quote suc
-  ∷ quote IsTrue.itsTrue
-  ∷ quote IsFalse.itsFalse
-  ∷ quote tt
-  ∷ quote []
-  ∷ quote _∷_
-  ∷ quote _,_
-  ∷ quote MkAffPair
-  ∷ quote MkHyper
-  ∷ quote MkParam
-  ∷ quote MkDuelingRes
-  ∷ quote MkCellAct
-  ∷ quote MkModel
-  ∷ quote Haskell.Prelude.iNumInt
-  ∷ quote Haskell.Prelude.iNumberInt
-  ∷ quote Haskell.Prelude.iEqInt
-  ∷ quote Haskell.Prelude.iOrdInt
-  ∷ quote Agda.Primitive.lzero
-  ∷ quote Agda.Primitive.lsuc
-  ∷ quote Agda.Primitive._⊔_
-  ∷ quote Hyper
-  ∷ quote ParamState
-  ∷ quote Model
-  ∷ quote withPair
-  ∷ quote withParam
-  ∷ quote withHyper
-  ∷ quote withDuelingRes
-  ∷ quote withAffPair
-  ∷ quote withCellAct
-  ∷ quote DuelingRes
-  ∷ quote CellAct
-  ∷ quote split2
-  ∷ quote hsSelectInt
-  ∷ quote hsAbsInt
-  ∷ quote hsMaxInt
-  ∷ quote split3
-  ∷ quote split4
-  ∷ quote split5
-  ∷ quote split6
-  ∷ quote split7
-  ∷ quote split8
-  ∷ quote eqIntAff
-  ∷ quote absAff
-  ∷ quote monusAff
-  ∷ quote reluAff
-  ∷ quote qmulAff
-  ∷ quote bdivAff
-  ∷ quote whbfPairAff
-  ∷ quote qm4Aff
-  ∷ quote qm4GeLUAff
-  ∷ quote qm4GeLUDerivSame
-  ∷ quote bitLenStepAff
-  ∷ quote bitLenPos62Aff
-  ∷ quote nrStep30Aff
-  ∷ quote divClzNrAff
-  ∷ quote invSqrtStep30Aff
-  ∷ quote invSqrtClzNrAff
-  ∷ quote qm4Same
-  ∷ quote qtanhSame
-  ∷ quote qm4GeLUSame
-  ∷ quote qcosPiAff
-  ∷ quote philoxMixAff
-  ∷ quote coupledL2PairAff
-  ∷ quote qlogUnitAff
-  ∷ quote listMaxAff
-  ∷ quote quantmoid4UnnormPairsAff
-  ∷ quote quantmoid4SoftStepAff
-  ∷ quote quantmoid4SoftEvalAff
-  ∷ quote duelingAdvSumAff
-  ∷ quote duelingCenterAff
-  ∷ quote stepActionHeadsAff
-  ∷ quote stepQuantileAccAff
-  ∷ quote minLstmMonoidComposeAff
-  ∷ quote minLstmApplyMonoidAff
-  ∷ quote pullMulAff
-  ∷ quote pullQm4Aff
-  ∷ quote pullTanh2Aff
-  ∷ quote pullCoupledL2PairAff
-  ∷ quote pullHuberPinAff
-  ∷ quote pullMinLstmCellAff
-  ∷ quote munchBonusAff
-  ∷ quote streamStepParamAff
-  ∷ quote stepCellFwd
-  ∷ quote CotIndex
-  ∷ quote CotIndexZero
-  ∷ quote CotIndexSuc
-  ∷ quote CotExpr
-  ∷ quote CotVar
-  ∷ quote CotAdd
-  ∷ quote CotMul
-  ∷ quote CotTape
-  ∷ quote TapeVar
-  ∷ quote TapeAdd
-  ∷ quote TapeMul
-  ∷ quote CotFuel
-  ∷ quote CotFuelZero
-  ∷ quote CotFuelSuc
-  ∷ quote cotFuelAdd
-  ∷ quote CotTapeResult
-  ∷ quote MkCotTapeResult
-  ∷ quote withCotTapeResult
-  ∷ quote cotTape
-  ∷ quote cotZeros
-  ∷ quote cotangentAccumulate
-  ∷ quote cotangentWorklist
-  ∷ quote iterativeCotangents
-  ∷ quote cotangentPair
-  ∷ quote pullMulArg0Aff
-  ∷ quote initActionHeads
-  ∷ quote initModel
-  ∷ quote stepModelRaw
-  ∷ quote champHyper
-  ∷ []
-
--- One manifest owns runtime roots, rewrite rules, and SMN/DDC semantics.
--- deriveBend audits these together and seals one erased certificate.
-record BendManifest : Set where
-  no-eta-equality
-  constructor mkBendManifest
-  field
-    bendRuntimeWhitelist : List Name
-    bendRuntimeRoots : List Name
-    bendRewriteRules : List Name
-    bendSemanticSymbols : List Name
-
-open BendManifest public
-
-record BendRootCertificate : Set where
-  no-eta-equality
-  constructor mkBendRootCertificate
-  field
-    bendRootName : Name
-    bendAffineWitness :
-      Exists (List Occur)
-        (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
-
-open BendRootCertificate public
-
-record BendCertificate : Set where
-  no-eta-equality
-  constructor mkBendCertificate
-  field
-    bendCheckedClosure : List Name
-    bendCheckedRoots : List BendRootCertificate
-    bendRewriteValidation : ⊤
-    bendSemanticValidation : ⊤
-
-open BendCertificate public
-
--- Build each root's affine witness after the shared closure pass succeeds.
-deriveRootCertificates : List Name -> List Name -> TC Term
-deriveRootCertificates _ [] = returnTC (con (quote []) [])
-deriveRootCertificates wl (fn ∷ fns) =
-  auditSingleFn wl [] fn >>=TC \ (occs , _) ->
-    quoteTC fn >>=TC \ qFn ->
-      quoteTC occs >>=TC \ qOccs ->
-        deriveRootCertificates wl fns >>=TC \ qTail ->
-          let qAffine = def (quote mkAffCert)
-                (arg (arg-info visible (modality relevant quantity-ω)) qOccs ∷ [])
-              qRoot = con (quote mkBendRootCertificate)
-                (arg (arg-info visible (modality relevant quantity-ω)) qFn ∷
-                 arg (arg-info visible (modality relevant quantity-ω)) qAffine ∷ [])
-          in returnTC
-               (con (quote _∷_)
-                 (arg (arg-info visible (modality relevant quantity-ω)) qRoot ∷
-                  arg (arg-info visible (modality relevant quantity-ω)) qTail ∷ []))
-
-@0 learnerBendManifest : BendManifest
-learnerBendManifest =
-  mkBendManifest
-    learnerRuntimeWhitelist
-    (quote stepModelConnected ∷ quote initModel ∷ [])
-    ( quote elZero ∷ quote elInt ∷ quote elArr ∷
-      quote elProd ∷ quote elVar ∷ quote elAll ∷
-      quote resize-id ∷ quote resize-in-id ∷ quote resize-out-id ∷
-      quote qStepZero ∷ quote qStepSmnRule ∷ [] )
-    ( quote qStep ∷ quote qSmn ∷ quote qPair ∷ quote RunsTo ∷
-      quote qStepSmn ∷ quote canonicalLearnerSemantics ∷
-      quote acChoice ∷ quote ddcNat ∷ quote dcNat ∷
-      quote inductiveInvariantDC ∷ [] )
-
-macro
-  deriveBend : BendManifest -> Term -> TC ⊤
-  deriveBend manifest hole =
-    let wl = bendRuntimeWhitelist manifest
-        roots = bendRuntimeRoots manifest
-    in checkRewriteList (bendRewriteRules manifest) >>TC
-       checkSmnDdcList (bendSemanticSymbols manifest) >>TC
-       collectAndCheck 4096 wl [] roots >>=TC \ closure ->
-         quoteTC closure >>=TC \ qClosure ->
-           deriveRootCertificates wl roots >>=TC \ qRoots ->
-             unify hole
-               (con (quote mkBendCertificate)
-                 (arg (arg-info visible (modality relevant quantity-ω)) qClosure ∷
-                  arg (arg-info visible (modality relevant quantity-ω)) qRoots ∷
-                  arg (arg-info visible (modality relevant quantity-ω)) (con (quote tt) []) ∷
-                  arg (arg-info visible (modality relevant quantity-ω)) (con (quote tt) []) ∷ []))
-
-@0 rawCopyPrimitiveIsWhitelisted :
-  nameMember (quote dupInt) learnerRuntimeWhitelist ≡ True
-rawCopyPrimitiveIsWhitelisted = refl
-
-@0 dupIntOnlyAtCopyBoundary :
-  isLeafAllowed learnerRuntimeWhitelist (quote split2) (quote dupInt) ≡ True
-dupIntOnlyAtCopyBoundary = refl
-
-@0 dupIntRejectedOutsideCopyBoundary :
-  isLeafAllowed learnerRuntimeWhitelist (quote split3) (quote dupInt) ≡ False
-dupIntRejectedOutsideCopyBoundary = refl
 
 {-# COMPILE AGDA2HS stepModelConnected #-}
