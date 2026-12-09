@@ -5,6 +5,7 @@
 --no-projection-like
 --no-fast-reduce
 --erased-quotients
+--sized-types
 --guardedness
 #-}
 
