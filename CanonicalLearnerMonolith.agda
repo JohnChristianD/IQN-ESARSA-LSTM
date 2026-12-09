@@ -205,7 +205,7 @@ postulate
   hsMaxInt : Int -> Int -> Int
   libdivideS64BranchfreeGen : Int -> Int × Int
   libdivideS64BranchfreeDo : Int -> Int × Int -> Int
-  philox4x32_10 : Int -> Int -> Int -> Int -> Int -> Int -> Int × (Int × (Int × Int))
+  philox4x32Ten : Int -> Int -> Int -> Int -> Int -> Int -> Int × (Int × (Int × Int))
 
   @0 dupIntSpec : ∀ x -> dupInt x ≡ (x , x)
   @0 dupNatSpec : ∀ n -> dupNat n ≡ (n , n)
@@ -224,7 +224,7 @@ postulate
 {-# COMPILE AGDA2HS hsMaxInt existing-class #-}
 {-# COMPILE AGDA2HS libdivideS64BranchfreeGen existing-class #-}
 {-# COMPILE AGDA2HS libdivideS64BranchfreeDo existing-class #-}
-{-# COMPILE AGDA2HS philox4x32_10 existing-class #-}
+{-# COMPILE AGDA2HS philox4x32Ten existing-class #-}
 
 {-# FOREIGN AGDA2HS
 hsShiftR :: Int -> Int -> Int
@@ -258,8 +258,8 @@ hsMaxInt a b = hsSelectInt (a < b) b a
 
 -- Random123 Philox4x32-10: the library's philox4 wrapper fixes ten rounds.
 -- Key words and counter words are reduced modulo 2^32 by fromIntegral.
-philox4x32_10 :: Int -> Int -> Int -> Int -> Int -> Int -> (Int, (Int, (Int, Int)))
-philox4x32_10 key0 key1 counter0 counter1 counter2 counter3 =
+philox4x32Ten :: Int -> Int -> Int -> Int -> Int -> Int -> (Int, (Int, (Int, Int)))
+philox4x32Ten key0 key1 counter0 counter1 counter2 counter3 =
   let key :: (Words.Word32, Words.Word32)
       key = (RawPrelude.fromIntegral key0, RawPrelude.fromIntegral key1)
       counter :: (Words.Word32, Words.Word32, Words.Word32, Words.Word32)
@@ -1934,7 +1934,7 @@ philox4Q26 :
   Int -> Int -> Int -> Int -> Int -> Int ->
   Int × (Int × (Int × Int))
 philox4Q26 key0 key1 counter0 counter1 counter2 counter3 =
-  withPair (philox4x32_10 key0 key1 counter0 counter1 counter2 counter3)
+  withPair (philox4x32Ten key0 key1 counter0 counter1 counter2 counter3)
     (\ r0 rest0 ->
       withPair rest0 (\ r1 rest1 ->
         withPair rest1 (\ r2 r3 ->
@@ -1976,7 +1976,7 @@ learnerBendManifest = record
       ∷ quote stepModelConnectedCRN
       ∷ quote philox4Q26
       ∷ quote centeredWordQ26
-      ∷ quote philox4x32_10
+      ∷ quote philox4x32Ten
       ∷ quote dupInt
       ∷ quote dupNat
       ∷ quote dupBool
@@ -2135,7 +2135,7 @@ learnerBendManifest = record
       ∷ quote hsMaxInt
       ∷ quote libdivideS64BranchfreeGen
       ∷ quote libdivideS64BranchfreeDo
-      ∷ quote philox4x32_10
+      ∷ quote philox4x32Ten
       ∷ []
   ; trustedPrimitives =
       quote Number.fromNat
