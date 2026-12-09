@@ -1953,18 +1953,17 @@ stepModelConnected _ h x0 x1 eIn eOut r3 tau qIdx actIdx m =
 centeredWordQ26 : Int -> Int
 centeredWordQ26 word = hsShiftR (word - 2147483648) 5
 
+centerPhilox4Q26 : Int × (Int × (Int × Int)) -> Int × (Int × (Int × Int))
+centerPhilox4Q26 (r0 , (r1 , (r2 , r3))) =
+  ( centeredWordQ26 r0
+  , (centeredWordQ26 r1, (centeredWordQ26 r2, centeredWordQ26 r3))
+  )
+
 philox4Q26 :
   Int -> Int -> Int -> Int -> Int -> Int ->
   Int × (Int × (Int × Int))
 philox4Q26 key0 key1 counter0 counter1 counter2 counter3 =
-  withPair (philox4x32Ten key0 key1 counter0 counter1 counter2 counter3)
-    (\ r0 rest0 ->
-      withPair rest0 (\ philoxWord1 rest1 ->
-        withPair rest1 (\ philoxWord2 philoxWord3 ->
-          ( centeredWordQ26 r0
-          , (centeredWordQ26 philoxWord1,
-             (centeredWordQ26 philoxWord2, centeredWordQ26 philoxWord3))
-          ))))
+  centerPhilox4Q26 (philox4x32Ten key0 key1 counter0 counter1 counter2 counter3)
 
 stepModelConnectedCRN :
   (@0 semantics : CanonicalLearnerSemantics) ->
@@ -1981,6 +1980,7 @@ stepModelConnectedCRN _ h key0 key1 episode stepIndex noiseSite blockIndex anti
         in stepModelRaw h m x0 x1 eIn pairedNoise r3 tau qIdx actIdx))
 
 {-# COMPILE AGDA2HS centeredWordQ26 #-}
+{-# COMPILE AGDA2HS centerPhilox4Q26 #-}
 {-# COMPILE AGDA2HS philox4Q26 #-}
 {-# COMPILE AGDA2HS stepModelConnectedCRN #-}
 
@@ -1999,6 +1999,7 @@ learnerBendManifest = record
       quote stepModelConnected
       ∷ quote stepModelConnectedCRN
       ∷ quote philox4Q26
+      ∷ quote centerPhilox4Q26
       ∷ quote centeredWordQ26
       ∷ quote philox4x32Ten
       ∷ quote dupInt
