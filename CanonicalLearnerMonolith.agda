@@ -1493,9 +1493,9 @@ streamStepParamAff :
 streamStepParamAff s0 s1 s2 s3 gammaLam betaQ l2Decay lr eps (MkParam w e v) grad delta _ =
   split2 s1 (\ s1a s1b ->
     split2 s2 (\ s2a s2b ->
-      split3 s3 (\ s3a s3b s3c ->
-        split2 delta (\ d0 d1 ->
-          split3 w (\ wDecay wUpd wDrop ->
+      split2 s3 (\ s3a s3b ->
+        split2 delta (\ d0 _ ->
+          split2 w (\ wDecay wUpd ->
             let eNext = qmulAff s1a gammaLam e + grad
             in split2 eNext (\ eA eB ->
                  let deltaE = qmulAff s2a d0 eA
@@ -1508,8 +1508,7 @@ streamStepParamAff s0 s1 s2 s3 gammaLam betaQ l2Decay lr eps (MkParam w e v) gra
                                 let decay = qmulAff s3b lrA (qmulAff s3a l2Decay wDecay)
                                     wNext = (wUpd - decay) + qmulAff s2b lrB normG
                                 in split2 wNext (\ wSeq wOut ->
-                                     hsSeq (wSeq + (d1 * 0) + (s3c * 0) + (wDrop * 0) + (eB * 0))
-                                       (MkParam wOut 0 vState)))))))))))
+                                     hsSeq wSeq (MkParam wOut eB vState)))))))))))
 
 stepActionHeadsAff :
   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
