@@ -49,6 +49,37 @@ connectedRolloutDC h x0 x1 eIn eOut r3 tau qIdx actIdx m0 =
     (stepModelConnected canonicalLearnerSemantics h x0 x1 eIn eOut r3 tau qIdx actIdx)
     m0
 
+-- Counter-addressed rollout: counterAt n chooses the Philox step lane.
+-- Reusing key and coordinates across compared learners gives common random
+-- numbers; changing anti from False to True flips one centered noise lane.
+connectedRolloutCRNDC :
+  (h : Hyper) ->
+  (key0 key1 episode noiseSite blockIndex : Int) ->
+  (anti : Bool) ->
+  (counterAt : Nat -> Int) ->
+  (x0 x1 r3 tau qIdx actIdx : Int) ->
+  (m0 : Model) ->
+  Exists (Nat -> Model)
+    (\ seqFn -> AffPair (seqFn zero ≡ m0)
+      (∀ n -> seqFn (suc n) ≡
+        stepModelConnectedCRN canonicalLearnerSemantics h
+          key0 key1 episode (counterAt n) noiseSite blockIndex anti
+          x0 x1 r3 tau qIdx actIdx (seqFn n)))
+connectedRolloutCRNDC h key0 key1 episode noiseSite blockIndex anti counterAt
+  x0 x1 r3 tau qIdx actIdx m0 =
+  ddcNat
+    (\ n prev next ->
+      next ≡ stepModelConnectedCRN canonicalLearnerSemantics h
+        key0 key1 episode (counterAt n) noiseSite blockIndex anti
+        x0 x1 r3 tau qIdx actIdx prev)
+    m0
+    (\ n prev ->
+      witness
+        (stepModelConnectedCRN canonicalLearnerSemantics h
+          key0 key1 episode (counterAt n) noiseSite blockIndex anti
+          x0 x1 r3 tau qIdx actIdx prev)
+        refl)
+
 @0 connectedRolloutInvariantDC :
   (inv : Model -> Set) ->
   (h : Hyper) ->
