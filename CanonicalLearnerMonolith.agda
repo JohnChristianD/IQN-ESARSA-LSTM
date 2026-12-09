@@ -89,10 +89,14 @@ DNCNot P = P -> DNCFalsehood
 -- funext Set0 Set0.
 CantorFunExtensionality : Set₁
 CantorFunExtensionality =
-  (A B : Set) ->
-  (f g : A -> B) ->
+  {A : Set} {P : A -> Set} {f g : (x : A) -> P x} ->
   ((x : A) -> f x ≡ g x) ->
   f ≡ g
+
+-- Reuse Agda.Builtin.Erased.Funext's globally postulated, erased axiom;
+-- this alias adds no import and no runtime assumption.
+@0 cantorFunExtensionality : CantorFunExtensionality
+cantorFunExtensionality = funext
 
 -- Co-natural numbers as decreasing Boolean streams. Equality to the
 -- all-True stream is the equality used by TypeTopology's WLPO statement.
@@ -129,7 +133,6 @@ MarkovPrinciple =
 postulate
   -- The three assumptions are global and erased; no module parameters hide
   -- the logical dependencies of the Cantor-space corollaries.
-  @0 cantorFunExtensionality : CantorFunExtensionality
   @0 cantorPiSearchable : CantorPiSearchable
   @0 cantorNotWLPO : DNCNot CantorWLPO
   @0 cantorMarkovPrinciple : MarkovPrinciple
