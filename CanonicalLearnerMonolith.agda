@@ -1134,13 +1134,68 @@ qm4GeLUAff q1a q1b q1c q1d q1e sh x0 x1 x2 x3 x4 x5 x6 =
 bitLenPos62Aff : Int -> Int
 bitLenPos62Aff d = 64 - hsCountLeadingZeros (hsMaxInt d 1)
 
--- Exact signed-64 quotient semantics matching libdivide_s64_do:
--- truncation toward zero, signed divisor, and a strict nonzero-divisor
--- precondition. The Q-format scale is applied to the numerator first.
--- Haskell.Prelude already exposes Integral.quot for Int; no new FFI is used.
+-- Pure, portable signed-64 quotient core. Int is the existing
+-- Word64-backed signed representation; conversion to Integer recovers
+-- its mathematical magnitude, including abs(minBound) = 2^63.
+-- A 65-bit restoring scan computes the unsigned quotient without FFI.
+natHalf : Nat -> Nat
+natHalf zero = zero
+natHalf (suc zero) = zero
+natHalf (suc (suc n)) = suc (natHalf n)
+
+natOdd : Nat -> Bool
+natOdd zero = False
+natOdd (suc zero) = True
+natOdd (suc (suc n)) = natOdd n
+
+natBit : Nat -> Nat -> Bool
+natBit n zero = natOdd n
+natBit n (suc k) = natBit (natHalf n) k
+
+natDivMod64 : Nat -> Nat -> Nat × Nat
+natDivMod64 n zero = (zero , zero)
+natDivMod64 n d@(suc _) = scan 65 n d zero zero
+  where
+    scan : Nat -> Nat -> Nat -> Nat -> Nat -> Nat × Nat
+    scan zero _ _ q r = (q , r)
+    scan (suc fuel) n d q r with natBit n fuel
+    ... | False =
+      let q₂ = q + q
+          r₂ = r + r
+      in if r₂ < d
+         then scan fuel n d q₂ r₂
+         else scan fuel n d (suc q₂) (r₂ - d)
+    ... | True =
+      let q₂ = q + q
+          r₂ = suc (r + r)
+      in if r₂ < d
+         then scan fuel n d q₂ r₂
+         else scan fuel n d (suc q₂) (r₂ - d)
+
+natSignedMagnitude : Integer -> Nat × Bool
+natSignedMagnitude (pos n) = (n , False)
+natSignedMagnitude (negsuc n) = (suc n , True)
+
+signXor : Bool -> Bool -> Bool
+signXor False b = b
+signXor True False = True
+signXor True True = False
+
+signedInteger : Nat -> Bool -> Integer
+signedInteger zero _ = pos zero
+signedInteger (suc n) False = pos (suc n)
+signedInteger (suc n) True = negsuc n
+
+-- libdivide_s64_do's defined domain is nonzero divisors and excludes
+-- INT64_MIN / -1 overflow. On that domain this returns truncation toward
+-- zero. Zero-divisor and signed-overflow cases are outside libdivide's
+-- specified contract. Q-format scaling remains the Int64 shift at entry.
 libdivideS64ScaledAff : Int -> Int -> Int -> Int
-libdivideS64ScaledAff num s0 denom =
-  quot (hsShiftL num s0) denom
+libdivideS64ScaledAff num s0 denom
+  with natSignedMagnitude (intToInteger (hsShiftL num s0))
+     | natSignedMagnitude (intToInteger denom)
+... | (n , nNeg) | (d , dNeg) with natDivMod64 n d
+... | (q , _) = integerToInt (signedInteger q (signXor nNeg dNeg))
 
 invSqrtStep30Aff : Int -> Int -> Int
 invSqrtStep30Aff m y =
@@ -1599,6 +1654,13 @@ stepQuantileAccAff q1 ts5Pct qIdx hL2 vEst aMean wAct r3 gamma3 vSoft (tau ∷ t
 {-# COMPILE AGDA2HS qm4Aff #-}
 {-# COMPILE AGDA2HS qm4GeLUAff #-}
 {-# COMPILE AGDA2HS qm4GeLUDerivSame #-}
+{-# COMPILE AGDA2HS natHalf #-}
+{-# COMPILE AGDA2HS natOdd #-}
+{-# COMPILE AGDA2HS natBit #-}
+{-# COMPILE AGDA2HS natDivMod64 #-}
+{-# COMPILE AGDA2HS natSignedMagnitude #-}
+{-# COMPILE AGDA2HS signXor #-}
+{-# COMPILE AGDA2HS signedInteger #-}
 {-# COMPILE AGDA2HS bitLenPos62Aff #-}
 {-# COMPILE AGDA2HS libdivideS64ScaledAff #-}
 {-# COMPILE AGDA2HS invSqrtStep30Aff #-}
@@ -1887,6 +1949,13 @@ learnerBendManifest = record
       ∷ quote qm4Aff
       ∷ quote qm4GeLUAff
       ∷ quote qm4GeLUDerivSame
+      ∷ quote natHalf
+      ∷ quote natOdd
+      ∷ quote natBit
+      ∷ quote natDivMod64
+      ∷ quote natSignedMagnitude
+      ∷ quote signXor
+      ∷ quote signedInteger
       ∷ quote bitLenPos62Aff
       ∷ quote libdivideS64ScaledAff
       ∷ quote invSqrtStep30Aff
