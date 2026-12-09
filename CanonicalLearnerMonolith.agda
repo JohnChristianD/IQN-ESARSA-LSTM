@@ -5,7 +5,6 @@
 --no-projection-like
 --no-fast-reduce
 --erased-funext
---erased-propext
 --erased-quotients
 #-}
 
@@ -15,10 +14,8 @@ open import Agda.Primitive using (Level ; lzero ; lsuc ; _⊔_) public
 open import Agda.Builtin.Equality.Rewrite public
 open import Agda.Builtin.Sigma public using (Σ) renaming (_,_ to _Σ,_)
 open import Agda.Builtin.String public using () renaming (String to ReflString)
--- These imports provide the global erased function, proposition, and quotient
--- extensionality primitives enabled by the corresponding Agda options.
+-- These imports provide erased function extensionality and set quotients.
 open import Agda.Builtin.Erased.Funext public
-open import Agda.Builtin.Erased.Propext public
 open import Agda.Builtin.Erased.Quotient public
 open import Haskell.Prelude public
 -- Keep the unqualified, extraction-facing reflection surface explicit.
