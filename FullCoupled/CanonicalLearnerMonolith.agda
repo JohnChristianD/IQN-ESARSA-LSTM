@@ -5,7 +5,7 @@
 --no-eta-equality
 --no-projection-like
 --no-fast-reduce
---erased-propext
+--erased-funext
 --no-termination-check
 #-}
 
@@ -36,7 +36,7 @@ module ReflectionAPI where
   open import Agda.Builtin.Reflection public
 open import Agda.Builtin.Sigma public using (Σ) renaming (_,_ to _Σ,_)
 open import Agda.Builtin.String public using () renaming (String to ReflString)
-open import Agda.Builtin.Erased.Propext public
+open import Agda.Builtin.Erased.Funext public
 open import Haskell.Prelude public
 
 {-# FOREIGN AGDA2HS
