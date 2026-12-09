@@ -50,18 +50,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          block="$(awk '/^\\{-# FOREIGN AGDA2HS$/ { inside=1; next } inside && /^#-}/ { exit } inside { print }' CanonicalLearnerMonolith.agda)"
-          actual="$(printf '%s\\n' "$block" | grep '^import qualified ' | sort)"
-          expected="$(printf '%s\\n' \\
-            'import qualified Data.Bits as Bits' \\
-            'import qualified Data.Int as Ints' \\
-            'import qualified Data.Word as Words' \\
-            'import qualified Prelude as RawPrelude' | sort)"
-          diff -u <(printf '%s\\n' "$expected") <(printf '%s\\n' "$actual")
+          block="$(awk 'index($0, "{-# FOREIGN AGDA2HS") == 1 { inside=1; next } inside && index($0, "#-}") == 1 { exit } inside { print }' CanonicalLearnerMonolith.agda)"
+          actual="$(printf '%s\n' "$block" | grep '^import qualified ' | sort)"
+          expected="$(printf '%s\n' 'import qualified Data.Bits as Bits' 'import qualified Data.Int as Ints' 'import qualified Data.Word as Words' 'import qualified Prelude as RawPrelude' | sort)"
+          diff -u <(printf '%s\n' "$expected") <(printf '%s\n' "$actual")
           for symbol in Ints.Int64 Ints.Int8 Words.Word64 RawPrelude.Integer; do
             grep -Fq "$symbol" <<<"$block"
           done
-          if grep -Eq 'Int32|Word32|GHC\\.|Foreign\\.' <<<"$block"; then
+          if grep -Eq 'Int32|Word32|GHC[.]|Foreign[.]' <<<"$block"; then
             echo "Unapproved host type or import in FOREIGN AGDA2HS block" >&2
             exit 1
           fi
