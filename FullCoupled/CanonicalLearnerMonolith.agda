@@ -52,8 +52,6 @@ import qualified Prelude as RawPrelude
 postulate
   hsShiftR  : Int -> Int -> Int
   hsShiftL  : Int -> Int -> Int
-  hsQuot    : Int -> Int -> Int
-  hsRem     : Int -> Int -> Int
   hsBangApp : ∀ {a b : Set} -> (a -> b) -> a -> b
   hsSeq     : ∀ {a b : Set} -> a -> b -> b
   dupInt    : Int -> (Int × Int)
@@ -69,8 +67,6 @@ postulate
 
 {-# COMPILE AGDA2HS hsShiftR  existing-class #-}
 {-# COMPILE AGDA2HS hsShiftL  existing-class #-}
-{-# COMPILE AGDA2HS hsQuot    existing-class #-}
-{-# COMPILE AGDA2HS hsRem     existing-class #-}
 {-# COMPILE AGDA2HS hsBangApp existing-class #-}
 {-# COMPILE AGDA2HS hsSeq     existing-class #-}
 {-# COMPILE AGDA2HS dupInt    existing-class #-}
@@ -85,10 +81,6 @@ hsShiftR :: Int -> Int -> Int
 hsShiftR = Bits.shiftR
 hsShiftL :: Int -> Int -> Int
 hsShiftL = Bits.shiftL
-hsQuot :: Int -> Int -> Int
-hsQuot = Prelude.quot
-hsRem :: Int -> Int -> Int
-hsRem = Prelude.rem
 hsBangApp :: (a -> b) -> a -> b
 hsBangApp = (RawPrelude.$!)
 hsSeq :: a -> b -> b
