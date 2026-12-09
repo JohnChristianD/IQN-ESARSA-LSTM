@@ -125,14 +125,14 @@ postulate
 
   -- Corollary 4.5: compactness + ¬WLPO yields only double-negated UC.
   @0 ttCantorCorollary45 :
-    @0 (κ : CantorPiSearchable) ->
-    @0 (nwlpo : DNCNot CantorWLPO) ->
+    (@0 κ : CantorPiSearchable) ->
+    (@0 nwlpo : DNCNot CantorWLPO) ->
     (f : CantorSequence -> Nat) ->
     DNCNot (DNCNot (CantorUniformlyContinuous f))
 
   -- Corollary 4.6: MP + ¬WLPO + compactness yields actual Σ-modulus UC.
   @0 ttCantorCorollary46 :
-    @0 (mp : MarkovPrinciple) ->
+    (@0 mp : MarkovPrinciple) ->
     @0 (nwlpo : DNCNot CantorWLPO) ->
     @0 (κ : CantorPiSearchable) ->
     (f : CantorSequence -> Nat) ->
