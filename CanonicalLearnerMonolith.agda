@@ -84,8 +84,18 @@ data DNCFalsehood : Set where
 DNCNot : Set -> Set
 DNCNot P = P -> DNCFalsehood
 
--- Co-natural numbers as decreasing Boolean streams. "Infinite" means every
--- observation is true; WLPO decides this at every such co-natural.
+-- Function extensionality is an explicit, globally erased dependency of
+-- the TypeTopology DNC module. Its source module is parameterized by
+-- funext Set0 Set0.
+CantorFunExtensionality : Set₁
+CantorFunExtensionality =
+  (A B : Set) ->
+  (f g : A -> B) ->
+  ((x : A) -> f x ≡ g x) ->
+  f ≡ g
+
+-- Co-natural numbers as decreasing Boolean streams. Equality to the
+-- all-True stream is the equality used by TypeTopology's WLPO statement.
 record CantorNatInfinity : Set where
   no-eta-equality
   constructor MkCantorNatInfinity
@@ -106,7 +116,7 @@ isCoNatInfinite u = (n : Nat) -> coNatBits u n ≡ True
 CantorWLPO : Set
 CantorWLPO =
   (u : CantorNatInfinity) ->
-  Either (isCoNatInfinite u) (DNCNot (isCoNatInfinite u))
+  Either (u ≡ coNatInfinite) (DNCNot (u ≡ coNatInfinite))
 
 -- Markov's Principle for decidable predicates over Nat.
 MarkovPrinciple : Set₁
@@ -119,12 +129,14 @@ MarkovPrinciple =
 postulate
   -- The three assumptions are global and erased; no module parameters hide
   -- the logical dependencies of the Cantor-space corollaries.
+  @0 cantorFunExtensionality : CantorFunExtensionality
   @0 cantorPiSearchable : CantorPiSearchable
   @0 cantorNotWLPO : DNCNot CantorWLPO
   @0 cantorMarkovPrinciple : MarkovPrinciple
 
   -- Corollary 4.5: compactness + ¬WLPO yields only double-negated UC.
   @0 ttCantorCorollary45 :
+    (@0 fe : CantorFunExtensionality) ->
     (@0 κ : CantorPiSearchable) ->
     (@0 nwlpo : DNCNot CantorWLPO) ->
     (f : CantorSequence -> Nat) ->
@@ -132,6 +144,7 @@ postulate
 
   -- Corollary 4.6: MP + ¬WLPO + compactness yields actual Σ-modulus UC.
   @0 ttCantorCorollary46 :
+    (@0 fe : CantorFunExtensionality) ->
     (@0 mp : MarkovPrinciple) ->
     @0 (nwlpo : DNCNot CantorWLPO) ->
     @0 (κ : CantorPiSearchable) ->
@@ -153,7 +166,8 @@ macro
   reflectCantorDoubleNegatedUniformity f hole =
     unify hole
       (def (quote ttCantorCorollary45)
-        (arg cantorVisibleErased (def (quote cantorPiSearchable) []) ∷
+        (arg cantorVisibleErased (def (quote cantorFunExtensionality) []) ∷
+         arg cantorVisibleErased (def (quote cantorPiSearchable) []) ∷
          arg cantorVisibleErased (def (quote cantorNotWLPO) []) ∷
          arg cantorVisibleRelevant f ∷ []))
 
@@ -161,7 +175,8 @@ macro
   reflectCantorUniformityWithMP f hole =
     unify hole
       (def (quote ttCantorCorollary46)
-        (arg cantorVisibleErased (def (quote cantorMarkovPrinciple) []) ∷
+        (arg cantorVisibleErased (def (quote cantorFunExtensionality) []) ∷
+         arg cantorVisibleErased (def (quote cantorMarkovPrinciple) []) ∷
          arg cantorVisibleErased (def (quote cantorNotWLPO) []) ∷
          arg cantorVisibleErased (def (quote cantorPiSearchable) []) ∷
          arg cantorVisibleRelevant f ∷ []))
