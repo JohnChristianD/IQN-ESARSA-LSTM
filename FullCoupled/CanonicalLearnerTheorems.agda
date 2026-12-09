@@ -252,16 +252,6 @@ stepTrajectoryDC stepFn m0 =
   dcNat (\ cur nxt -> nxt ≡ stepFn cur) m0
     (\ cur -> witness (stepFn cur) refl)
 
-stepTrajectoryBaseRefl :
-  ∀ (stepFn : Model -> Model) (m0 : Model) ->
-  Exists.val (stepTrajectoryDC stepFn m0) zero ≡ m0
-stepTrajectoryBaseRefl _ _ = refl
-
-stepTrajectoryStepRefl :
-  ∀ (stepFn : Model -> Model) (m0 : Model) (n : Nat) ->
-  Exists.val (stepTrajectoryDC stepFn m0) (suc n) ≡
-  stepFn (Exists.val (stepTrajectoryDC stepFn m0) n)
-stepTrajectoryStepRefl _ _ _ = refl
 
 connectedRolloutDC :
   (h : Hyper) ->
