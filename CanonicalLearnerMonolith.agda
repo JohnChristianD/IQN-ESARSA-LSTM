@@ -1649,32 +1649,6 @@ pullMinLstmCellAff q1g1 q1o q1t q1i q1f sF dHiqn k0 k1 wi wig wfg wog act =
                   gK1 = qmulAff 26 dF0b (qmulAff 26 k0a nx0b) + qmulAff 26 dF1b (qmulAff 26 k0b nx1b)
               in MkAffPair (MkAffPair cn3 hnOut) (MkAffPair (MkAffPair gK0 (MkAffPair gK1 gWi)) (MkAffPair gWig (MkAffPair gWfg gWog))))))))))))))))))))))))))
 
-stepQuantileAccAff :
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-  List Int -> Int -> AffPair Int Int
-stepQuantileAccAff _ _ _ _ _ _ _ _ _ _ [] acc = MkAffPair 0 acc
-stepQuantileAccAff q1 ts5Pct qIdx hL2 vEst aMean wAct r3 gamma3 vSoft (tau ∷ taus) acc =
-  split2 q1 (\ q1a q1b ->
-  split2 ts5Pct (\ ts0 ts1 ->
-  split2 qIdx (\ qi0 qi1 ->
-  split2 hL2 (\ hl0 hl1 ->
-  split2 vEst (\ ve0 ve1 ->
-  split2 aMean (\ am0 am1 ->
-  split2 wAct (\ wa0 wa1 ->
-  split2 r3 (\ r3a r3b ->
-  split2 gamma3 (\ gm0 gm1 ->
-  split2 vSoft (\ vs0 vs1 ->
-  split3 tau (\ tau0 tau1 tau2 ->
-    let cosT = qcosPiAff q1a tau0 qi0
-    in split2 cosT (\ ct0 ct1 ->
-         let cosM = 67108864 + reluAff ct0 ct1
-             hIqn = qmulAff 26 hl0 cosM
-             qTau = ve0 + qmulAff 26 wa0 hIqn - am0
-             td   = r3a + qmulAff 26 gm0 vs0 - qTau
-             dkQ  = pullHuberPinAff 26 ts0 td tau1 (67108864 - tau2)
-         in withAffPair (stepQuantileAccAff q1b ts1 qi1 hl1 ve1 am1 wa1 r3b gm1 vs1 taus (acc + dkQ)) (\ cnt dkSum ->
-              MkAffPair (cnt + 1) dkSum)))))))))))))
-
 {-# COMPILE AGDA2HS eqIntAff #-}
 {-# COMPILE AGDA2HS absAff #-}
 {-# COMPILE AGDA2HS monusAff #-}
@@ -1701,7 +1675,7 @@ stepQuantileAccAff q1 ts5Pct qIdx hL2 vEst aMean wAct r3 gamma3 vSoft (tau ∷ t
 {-# COMPILE AGDA2HS duelingAdvSumAff #-}
 {-# COMPILE AGDA2HS duelingCenterAff #-}
 {-# COMPILE AGDA2HS stepActionHeadsAff #-}
-{-# COMPILE AGDA2HS stepQuantileAccAff #-}
+
 {-# COMPILE AGDA2HS minLstmMonoidComposeAff #-}
 {-# COMPILE AGDA2HS minLstmApplyMonoidAff #-}
 {-# COMPILE AGDA2HS pullMulAff #-}
@@ -1991,7 +1965,7 @@ learnerBendManifest = record
       ∷ quote duelingAdvSumAff
       ∷ quote duelingCenterAff
       ∷ quote stepActionHeadsAff
-      ∷ quote stepQuantileAccAff
+
       ∷ quote minLstmMonoidComposeAff
       ∷ quote minLstmApplyMonoidAff
       ∷ quote pullMulAff
