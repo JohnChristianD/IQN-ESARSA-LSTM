@@ -18,9 +18,8 @@ open import Agda.Builtin.String public using () renaming (String to ReflString)
 open import Agda.Builtin.Erased.Funext public
 open import Agda.Builtin.Erased.Quotient public
 open import Haskell.Prelude public
--- Keep the unqualified, extraction-facing reflection surface explicit.
--- The complete metaprogramming API is also available under ReflectionAPI.*,
--- without polluting the runtime module's unqualified namespace.
+-- Keep the runtime-relevant reflection surface explicit and collision-free.
+-- The local audit opens the complete API only inside its compile-time module.
 open import Agda.Builtin.Reflection public
   using
     ( Name; primQNameEquality; primShowQName
@@ -36,9 +35,6 @@ open import Agda.Builtin.Reflection public
     )
   renaming (Type to ReflType; abs to reflAbs; pi to reflPi)
 import Agda.Builtin.Reflection as Refl
-
-module ReflectionAPI where
-  open import Agda.Builtin.Reflection public
 
 -- ============================================================================
 -- PART 0. CANTOR CONTINUITY: ERASED TYPE-TOPOLOGY COROLLARY INTERFACE
@@ -746,7 +742,7 @@ module ReflectedRewrite where
       iIsStringRefl .IsString.Constraint _ = ⊤
       iIsStringRefl .IsString.fromString s = s
 
-  open ReflectionAPI
+  open import Agda.Builtin.Reflection
     renaming (Type to ReflType; abs to reflAbs; pi to reflPi)
 
   infixl 1 _>>=R_
@@ -2704,12 +2700,12 @@ module ReflectionAudit where
 
   auditSingleFn : List Name -> List Name -> Name -> TC (List Occur × List Name)
   auditSingleFn wl stackSeen fn =
-    Agda.Builtin.Reflection.withReconstructed True (getDefinition fn)
+    Refl.withReconstructed True (getDefinition fn)
       >>=TC \ d -> caseDef d
     where
       caseDef : Definition -> TC (List Occur × List Name)
       caseDef (function cs) =
-        Agda.Builtin.Reflection.withReconstructed True (getType fn)
+        Refl.withReconstructed True (getType fn)
           >>=TC \ ty ->
             let (occs , affineOK) = auditTopClauses wl (isPrimitiveCopyBoundary fn) cs
                 refs = appendNames (refsClauses cs) (refsPolType ty)
@@ -2734,7 +2730,7 @@ module ReflectionAudit where
           else if isAgda2HsErasedConstraint fn
             then returnTC ([] , cs)
           else
-            Agda.Builtin.Reflection.withReconstructed True (getType fn)
+            Refl.withReconstructed True (getType fn)
               >>=TC \ ty ->
                 if not (isSet0DataSig ty)
                   then typeError (strErr "Non-Set0 datatype in live runtime: " ∷ strErr (primShowQName fn) ∷ [])
@@ -2743,7 +2739,7 @@ module ReflectionAudit where
         if not (nameMember fn wl && isAllowedRuntimeData fn)
           then typeError (strErr "Un-whitelisted record in live runtime: " ∷ strErr (primShowQName fn) ∷ [])
           else
-            Agda.Builtin.Reflection.withReconstructed True (getType fn)
+            Refl.withReconstructed True (getType fn)
               >>=TC \ ty ->
                 if not (isSet0DataSig ty)
                   then typeError (strErr "Non-Set0 record in live runtime: " ∷ strErr (primShowQName fn) ∷ [])
@@ -2753,7 +2749,7 @@ module ReflectionAudit where
                 isAllowedRuntimeData d && isAllowedDataCon fn)
           then typeError (strErr "Un-whitelisted constructor: " ∷ strErr (primShowQName fn) ∷ [])
           else
-            Agda.Builtin.Reflection.withReconstructed True (getType fn)
+            Refl.withReconstructed True (getType fn)
               >>=TC \ ty ->
                 if not (auditStrictlyPositive d ty)
                   then typeError (strErr "Non-positive or dead-wall constructor: " ∷ strErr (primShowQName fn) ∷ [])
@@ -2818,15 +2814,15 @@ module ReflectionAudit where
   checkRewriteList (r ∷ rs) =
     if not (isAllowedRewriteRule r)
       then typeError (strErr "Un-whitelisted rewrite rule: " ∷ strErr (primShowQName r) ∷ [])
-      else Agda.Builtin.Reflection.withReconstructed True (getType r) >>TC checkRewriteList rs
+      else Refl.withReconstructed True (getType r) >>TC checkRewriteList rs
 
   checkSmnDdcList : List Name -> TC ⊤
   checkSmnDdcList [] = returnTC tt
   checkSmnDdcList (s ∷ ss) =
     if not (isAllowedSmnDdcSymbol s)
       then typeError (strErr "Un-whitelisted SMN/DDC reflection symbol: " ∷ strErr (primShowQName s) ∷ [])
-      else Agda.Builtin.Reflection.withReconstructed True (getDefinition s) >>TC
-           Agda.Builtin.Reflection.withReconstructed True (getType s) >>TC
+      else Refl.withReconstructed True (getDefinition s) >>TC
+           Refl.withReconstructed True (getType s) >>TC
            checkSmnDdcList ss
   rootCertificates : List Name -> TC (List BendFunctionCertificate)
   rootCertificates [] = returnTC []
