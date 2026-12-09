@@ -1245,6 +1245,29 @@ iterativeChadMulFanoutRegression =
     (eqSym (dupIntSpec 1))
     refl
 
+-- The Q26 product node must also propagate both paths when its operands alias.
+-- Keep the expected scaled terms symbolic: qmulAff is backed by the extracted
+-- fixed-point shift primitive, so Agda proves accumulation without assuming
+-- a host-level shift implementation during typechecking.
+@0 iterativeChadQmulFanoutRegression :
+  (sh : Int) ->
+  cotangentWorklist
+    (CotFuelSuc (CotFuelSuc (CotFuelSuc CotFuelZero)))
+    (0 ∷ [])
+    ((TapeQmul sh (TapeVar CotIndexZero) (TapeVar CotIndexZero) 3 3 , 1) ∷ [])
+    ≡ ((qmulAff sh 1 3 + qmulAff sh 1 3) ∷ [])
+iterativeChadQmulFanoutRegression sh =
+  bendRwt
+    (\ p ->
+      withPair p
+        (\ dy0 dy1 ->
+          cotangentWorklist (CotFuelSuc (CotFuelSuc CotFuelZero)) (0 ∷ [])
+            ((TapeVar CotIndexZero , qmulAff sh dy0 3)
+             ∷ (TapeVar CotIndexZero , qmulAff sh dy1 3) ∷ []))
+      ≡ ((qmulAff sh 1 3 + qmulAff sh 1 3) ∷ []))
+    (eqSym (dupIntSpec 1))
+    refl
+
 
 whbfPairAff : Int -> Int -> Int -> Int -> (Int × Int)
 whbfPairAff x0a x1a x0b x1b = (hsShiftR (x0a + x1a) 1 , hsShiftR (x0b - x1b) 1)
@@ -1936,10 +1959,11 @@ philox4Q26 :
 philox4Q26 key0 key1 counter0 counter1 counter2 counter3 =
   withPair (philox4x32Ten key0 key1 counter0 counter1 counter2 counter3)
     (\ r0 rest0 ->
-      withPair rest0 (\ r1 rest1 ->
-        withPair rest1 (\ r2 r3 ->
+      withPair rest0 (\ philoxWord1 rest1 ->
+        withPair rest1 (\ philoxWord2 philoxWord3 ->
           ( centeredWordQ26 r0
-          , (centeredWordQ26 r1, (centeredWordQ26 r2, centeredWordQ26 r3))
+          , (centeredWordQ26 philoxWord1,
+             (centeredWordQ26 philoxWord2, centeredWordQ26 philoxWord3))
           ))))
 
 stepModelConnectedCRN :
