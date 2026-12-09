@@ -967,6 +967,114 @@ splitBool2 x k = withBoolPair (dupBool x) k
 {-# COMPILE AGDA2HS withBoolPair #-}
 {-# COMPILE AGDA2HS splitBool2 #-}
 
+split3 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> a) -> a
+split3 x k =
+  split2 x (\ x0 x12 ->
+    split2 x12 (\ x1 x2 -> k x0 x1 x2))
+
+split4 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> a) -> a
+split4 x k =
+  split2 x (\ x01 x23 ->
+    split2 x01 (\ x0 x1 ->
+      split2 x23 (\ x2 x3 -> k x0 x1 x2 x3)))
+
+split5 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> a) -> a
+split5 x k =
+  split2 x (\ x01 x24 ->
+    split2 x01 (\ x0 x1 ->
+      split3 x24 (\ x2 x3 x4 -> k x0 x1 x2 x3 x4)))
+
+split6 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
+split6 x k =
+  split2 x (\ x02 x35 ->
+    split3 x02 (\ x0 x1 x2 ->
+      split3 x35 (\ x3 x4 x5 -> k x0 x1 x2 x3 x4 x5)))
+
+split7 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
+split7 x k =
+  split2 x (\ x02 x36 ->
+    split3 x02 (\ x0 x1 x2 ->
+      split4 x36 (\ x3 x4 x5 x6 -> k x0 x1 x2 x3 x4 x5 x6)))
+
+split8 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
+split8 x k =
+  split2 x (\ x03 x47 ->
+    split4 x03 (\ x0 x1 x2 x3 ->
+      split4 x47 (\ x4 x5 x6 x7 -> k x0 x1 x2 x3 x4 x5 x6 x7)))
+
+@0 split2Spec : ∀ {@0 a : Set} (x : Int) (k : Int -> Int -> a) -> split2 x k ≡ k x x
+split2Spec x k = bendRwt (\ p -> withPair p k ≡ k x x) (eqSym (dupIntSpec x)) refl
+
+@0 splitNat2Spec : ∀ {@0 a : Set} (x : Nat) (k : Nat -> Nat -> a) -> splitNat2 x k ≡ k x x
+splitNat2Spec x k =
+  bendRwt (\ p -> withNatPair p k ≡ k x x) (eqSym (dupNatSpec x)) refl
+
+@0 splitBool2Spec : ∀ {@0 a : Set} (x : Bool) (k : Bool -> Bool -> a) -> splitBool2 x k ≡ k x x
+splitBool2Spec x k =
+  bendRwt (\ p -> withBoolPair p k ≡ k x x) (eqSym (dupBoolSpec x)) refl
+
+{-# COMPILE AGDA2HS withPair #-}
+{-# COMPILE AGDA2HS split2 #-}
+{-# COMPILE AGDA2HS split3 #-}
+{-# COMPILE AGDA2HS split4 #-}
+{-# COMPILE AGDA2HS split5 #-}
+{-# COMPILE AGDA2HS split6 #-}
+{-# COMPILE AGDA2HS split7 #-}
+{-# COMPILE AGDA2HS split8 #-}
+
+record Hyper : Set where
+  no-eta-equality; pattern
+  constructor MkHyper
+  field
+    qOne qShift width nQuant horizon lrShift beta l2Keep eps lnEps ts5Pct gamma3 munchShift tempShift noisyShift : Int
+open Hyper public
+
+withHyper :
+  ∀ {a : Set} -> Hyper ->
+  (Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+   Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
+withHyper (MkHyper f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14) k =
+  k f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14
+
+{-# COMPILE AGDA2HS Hyper #-}
+{-# COMPILE AGDA2HS withHyper #-}
+
+champHyper : Hyper
+champHyper = MkHyper 67108864 26 24 31 3 6 66437775 62914560 262144 16384 3355443 66109128 5 1 4
+
+{-# COMPILE AGDA2HS champHyper #-}
+
+record ParamState : Set where
+  no-eta-equality; pattern
+  constructor MkParam
+  field
+    pWeight pTrace pVel : Int
+open ParamState public
+
+withParam : ∀ {a : Set} -> ParamState -> (Int -> Int -> Int -> a) -> a
+withParam (MkParam w e v) k = k w e v
+
+{-# COMPILE AGDA2HS ParamState #-}
+{-# COMPILE AGDA2HS withParam #-}
+
+eqIntAff : Int -> Int -> Int
+eqIntAff a b =
+  split2 a (\ a0 a1 ->
+    split2 b (\ b0 b1 ->
+      hsSelectInt (a0 < b0) 0 (hsSelectInt (b1 < a1) 0 1)))
+
+absAff : Int -> Int
+absAff = hsAbsInt
+
+monusAff : Int -> Int -> Int -> Int -> Int
+monusAff a0 a1 b0 b1 = hsSelectInt (b0 < a0) (a1 - b1) 0
+
+reluAff : Int -> Int -> Int
+reluAff signInput magnitude = hsSelectInt (0 < signInput) magnitude 0
+
+qmulAff : Int -> Int -> Int -> Int
+qmulAff sh a b = hsShiftR (a * b) sh
+
 data CotIndex : Set where
   CotIndexZero : CotIndex
   CotIndexSuc : CotIndex -> CotIndex
@@ -1136,114 +1244,6 @@ iterativeChadMulFanoutRegression =
       ≡ (6 ∷ []))
     (eqSym (dupIntSpec 1))
     refl
-
-split3 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> a) -> a
-split3 x k =
-  split2 x (\ x0 x12 ->
-    split2 x12 (\ x1 x2 -> k x0 x1 x2))
-
-split4 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> a) -> a
-split4 x k =
-  split2 x (\ x01 x23 ->
-    split2 x01 (\ x0 x1 ->
-      split2 x23 (\ x2 x3 -> k x0 x1 x2 x3)))
-
-split5 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> a) -> a
-split5 x k =
-  split2 x (\ x01 x24 ->
-    split2 x01 (\ x0 x1 ->
-      split3 x24 (\ x2 x3 x4 -> k x0 x1 x2 x3 x4)))
-
-split6 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
-split6 x k =
-  split2 x (\ x02 x35 ->
-    split3 x02 (\ x0 x1 x2 ->
-      split3 x35 (\ x3 x4 x5 -> k x0 x1 x2 x3 x4 x5)))
-
-split7 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
-split7 x k =
-  split2 x (\ x02 x36 ->
-    split3 x02 (\ x0 x1 x2 ->
-      split4 x36 (\ x3 x4 x5 x6 -> k x0 x1 x2 x3 x4 x5 x6)))
-
-split8 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
-split8 x k =
-  split2 x (\ x03 x47 ->
-    split4 x03 (\ x0 x1 x2 x3 ->
-      split4 x47 (\ x4 x5 x6 x7 -> k x0 x1 x2 x3 x4 x5 x6 x7)))
-
-@0 split2Spec : ∀ {@0 a : Set} (x : Int) (k : Int -> Int -> a) -> split2 x k ≡ k x x
-split2Spec x k = bendRwt (\ p -> withPair p k ≡ k x x) (eqSym (dupIntSpec x)) refl
-
-@0 splitNat2Spec : ∀ {@0 a : Set} (x : Nat) (k : Nat -> Nat -> a) -> splitNat2 x k ≡ k x x
-splitNat2Spec x k =
-  bendRwt (\ p -> withNatPair p k ≡ k x x) (eqSym (dupNatSpec x)) refl
-
-@0 splitBool2Spec : ∀ {@0 a : Set} (x : Bool) (k : Bool -> Bool -> a) -> splitBool2 x k ≡ k x x
-splitBool2Spec x k =
-  bendRwt (\ p -> withBoolPair p k ≡ k x x) (eqSym (dupBoolSpec x)) refl
-
-{-# COMPILE AGDA2HS withPair #-}
-{-# COMPILE AGDA2HS split2 #-}
-{-# COMPILE AGDA2HS split3 #-}
-{-# COMPILE AGDA2HS split4 #-}
-{-# COMPILE AGDA2HS split5 #-}
-{-# COMPILE AGDA2HS split6 #-}
-{-# COMPILE AGDA2HS split7 #-}
-{-# COMPILE AGDA2HS split8 #-}
-
-record Hyper : Set where
-  no-eta-equality; pattern
-  constructor MkHyper
-  field
-    qOne qShift width nQuant horizon lrShift beta l2Keep eps lnEps ts5Pct gamma3 munchShift tempShift noisyShift : Int
-open Hyper public
-
-withHyper :
-  ∀ {a : Set} -> Hyper ->
-  (Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-   Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
-withHyper (MkHyper f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14) k =
-  k f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14
-
-{-# COMPILE AGDA2HS Hyper #-}
-{-# COMPILE AGDA2HS withHyper #-}
-
-champHyper : Hyper
-champHyper = MkHyper 67108864 26 24 31 3 6 66437775 62914560 262144 16384 3355443 66109128 5 1 4
-
-{-# COMPILE AGDA2HS champHyper #-}
-
-record ParamState : Set where
-  no-eta-equality; pattern
-  constructor MkParam
-  field
-    pWeight pTrace pVel : Int
-open ParamState public
-
-withParam : ∀ {a : Set} -> ParamState -> (Int -> Int -> Int -> a) -> a
-withParam (MkParam w e v) k = k w e v
-
-{-# COMPILE AGDA2HS ParamState #-}
-{-# COMPILE AGDA2HS withParam #-}
-
-eqIntAff : Int -> Int -> Int
-eqIntAff a b =
-  split2 a (\ a0 a1 ->
-    split2 b (\ b0 b1 ->
-      hsSelectInt (a0 < b0) 0 (hsSelectInt (b1 < a1) 0 1)))
-
-absAff : Int -> Int
-absAff = hsAbsInt
-
-monusAff : Int -> Int -> Int -> Int -> Int
-monusAff a0 a1 b0 b1 = hsSelectInt (b0 < a0) (a1 - b1) 0
-
-reluAff : Int -> Int -> Int
-reluAff signInput magnitude = hsSelectInt (0 < signInput) magnitude 0
-
-qmulAff : Int -> Int -> Int -> Int
-qmulAff sh a b = hsShiftR (a * b) sh
 
 
 whbfPairAff : Int -> Int -> Int -> Int -> (Int × Int)
