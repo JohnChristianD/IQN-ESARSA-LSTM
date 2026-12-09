@@ -8,13 +8,13 @@
 --erased-quotients
 #-}
 
-module CanonicalLearnerTheorems where
+module FullCoupled.CanonicalLearnerTheorems where
 
 -- --erased-quotients implies erased function extensionality in Agda 2.9.
 -- --erased-propext provides propositional extensionality; --prop is unnecessary.
 -- --erased-quotients supplies erased funext; no --prop, Cubical mode, or Glue.
 
-open import FullCoupled.CanonicalLearnerMonolith public
+open import CanonicalLearnerMonolith public
 open import Agda.Builtin.Erased.Funext public
 open import Agda.Builtin.Erased.Quotient public
 
