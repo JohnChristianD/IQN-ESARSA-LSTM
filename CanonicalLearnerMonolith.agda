@@ -20,7 +20,6 @@ open import Agda.Builtin.String public using () renaming (String to ReflString)
 open import Agda.Builtin.Erased.Funext public
 open import Agda.Builtin.Erased.Propext public
 open import Agda.Builtin.Erased.Quotient public
-open import Agda.Builtin.Float public
 open import Haskell.Prelude public
 -- Keep the unqualified, extraction-facing reflection surface explicit.
 -- The complete metaprogramming API is also available under ReflectionAPI.*,
