@@ -1536,14 +1536,14 @@ pullCoupledL2PairAff sh d0 d1 na nb inv =
       split2 sh1 (\ sh1a sh1b ->
         split2 d0 (\ d0a d0b ->
           split2 d1 (\ d1a d1b ->
-            split3 na (\ na0 na1 na2 ->
-              split3 nb (\ nb0 nb1 nb2 ->
+            split2 na (\ na0 na1 ->
+              split2 nb (\ nb0 nb1 ->
                 split2 inv (\ inv0 inv1 ->
                   let dot = qmulAff sh0a na0 d0a + qmulAff sh0b nb0 d1a
                   in split2 dot (\ dot0 dot1 ->
                        let da = qmulAff sh1a inv0 (d0b - qmulAff 26 na1 dot0)
                            db = qmulAff sh1b inv1 (d1b - qmulAff 26 nb1 dot1)
-                       in (da , db + (na2 * 0) + (nb2 * 0)))))))))))
+                       in (da , db))))))))))
 
 munchBonusAff : Int -> Int -> Int
 munchBonusAff lpAct munchSh =
@@ -1796,7 +1796,7 @@ stepModelRaw
   withParam wfgP (\ wfg wefg wfgv ->
   withParam wogP (\ wog weog wogv ->
   withParam vwP  (\ vw  ve   vwv  ->
-  split8 sh (\ sA sB sC sD sE sF sG sMag ->
+  split6 sh (\ sA sB sC sF sG sMag ->
   split8 sMag (\ sm0 sm1 sm2 sm3 sm4 sm5 sm6 sm7 ->
   split7 q1 (\ q1a q1b q1c q1f q1g q1h q1t ->
   split2 q1t (\ q1t0 q1t1 ->
@@ -1845,7 +1845,7 @@ stepModelRaw
                       td     = rMunch + qmulAff 26 gm1 vSoft - qAct
                       dk     = pullHuberPinAff sC ts5Pct td tau1 (67108864 - tau2)
                   in split8 dk (\ dkA dkB dkC dkD dkE dkF dkG dkH ->
-                     let aWMean = libdivideS64ScaledAff (wSum + (0 * (sD + sE))) 26 (tc1 * 67108864)
+                     let aWMean = libdivideS64ScaledAff wSum 26 (tc1 * 67108864)
                          dHiqn  = qmulAff 26 (vwb + awAct - aWMean) cosM1
                          cellRe = MkCellAct nx0b nx1b ci1 f0e f0f cp1 cp2 cc1 igP1 igP2 fgP1 fgP2 ogP1 ogP2 gs2 fgNorm igNb ogAb cb cn2 cn3 cn4 zg1 hl4 d0c d1c
                      in withAffPair
