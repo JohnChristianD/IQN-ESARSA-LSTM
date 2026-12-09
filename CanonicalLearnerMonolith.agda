@@ -15,7 +15,8 @@ open import Agda.Primitive using (Level ; lzero ; lsuc ; _⊔_) public
 open import Agda.Builtin.Equality.Rewrite public
 open import Agda.Builtin.Sigma public using (Σ) renaming (_,_ to _Σ,_)
 open import Agda.Builtin.String public using () renaming (String to ReflString)
--- --erased-quotients also enables erased function extensionality.
+-- These imports provide the global erased function, proposition, and quotient
+-- extensionality primitives enabled by the corresponding Agda options.
 open import Agda.Builtin.Erased.Funext public
 open import Agda.Builtin.Erased.Propext public
 open import Agda.Builtin.Erased.Quotient public
@@ -188,6 +189,8 @@ reflectedCantorCorollary46Smoke f =
 
 {-# FOREIGN AGDA2HS
 import qualified Data.Bits as Bits
+import qualified Data.Int as Ints
+import qualified Data.Word as Words
 import qualified Prelude as RawPrelude
 #-}
 
@@ -309,7 +312,6 @@ libdivideS64BranchfreeGen divisor
 libdivideS64BranchfreeDo :: Int -> (Int, Int) -> Int
 libdivideS64BranchfreeDo numerator (magic, more) =
   let n = RawPrelude.fromIntegral numerator :: Ints.Int64
-      m = RawPrelude.fromIntegral magic :: Ints.Int64
       shift = RawPrelude.fromIntegral (more Bits..&. 0x3F)
       sign8 = RawPrelude.fromIntegral more :: Ints.Int8
       sign = RawPrelude.fromIntegral (Bits.shiftR sign8 7) :: Ints.Int64
