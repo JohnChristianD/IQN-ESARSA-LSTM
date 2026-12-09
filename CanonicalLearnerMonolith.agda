@@ -36,7 +36,7 @@ open import Agda.Builtin.Reflection public
     ; Clause; clause; absurd-clause
     ; Definition; function; data-type; record-type; data-cons; axiom; prim-fun
     ; strErr
-    ; TC; bindTC; returnTC; unify; typeError; quoteTC; getDefinition; getType; checkType
+    ; TC; bindTC; returnTC; unify; typeError; quoteTC; getDefinition; getType
     )
   renaming (Type to ReflType; abs to reflAbs; pi to reflPi)
 import Agda.Builtin.Reflection as Refl
@@ -1210,29 +1210,29 @@ qm4GeLUAff q1a q1b q1c q1d q1e sh x0 x1 x2 x3 x4 x5 x6 =
 bitLenPos62Aff : Int -> Int
 bitLenPos62Aff d = 64 - hsCountLeadingZeros (hsMaxInt d 1)
 
--- Branchfree libdivide replacement, expanded by Agda reflection at every
--- call site. The resulting term is the exact setup/do pair used by libdivide.
+-- Typed Agda surface for the branchfree signed-64 libdivide path.
+-- The registered rewrite makes the generator/do expansion part of Agda's
+-- conversion relation; the extracted function is the same exact expression.
+-- Divisor setup may branch; the per-numerator do operation is branchfree.
 -- Division by zero and INT64_MIN / -1 remain outside the C contract.
-private
-  libdivideVisibleRelevant : ArgInfo
-  libdivideVisibleRelevant =
-    arg-info visible (modality relevant quantity-ω)
+libdivideS64ScaledAff : Int -> Int -> Int -> Int
+libdivideS64ScaledAff numerator scale divisor =
+  libdivideS64BranchfreeDo
+    (hsShiftL numerator scale)
+    (libdivideS64BranchfreeGen divisor)
 
-macro
-  libdivideS64ScaledAff : Term -> Term -> Term -> Term -> TC ⊤
-  libdivideS64ScaledAff numerator scale divisor hole =
-    bindTC (checkType numerator (def (quote Int) [])) (λ n ->
-    bindTC (checkType scale (def (quote Int) [])) (λ s ->
-    bindTC (checkType divisor (def (quote Int) [])) (λ d ->
-    unify hole
-      (def (quote libdivideS64BranchfreeDo)
-        (arg libdivideVisibleRelevant
-          (def (quote hsShiftL)
-            (arg libdivideVisibleRelevant n ∷
-             arg libdivideVisibleRelevant s ∷ [])) ∷
-         arg libdivideVisibleRelevant
-          (def (quote libdivideS64BranchfreeGen)
-            (arg libdivideVisibleRelevant d ∷ [])) ∷ [])))))
+libdivideS64ScaledAffRule :
+  (numerator scale divisor : Int) ->
+  libdivideS64ScaledAff numerator scale divisor ≡
+  libdivideS64BranchfreeDo
+    (hsShiftL numerator scale)
+    (libdivideS64BranchfreeGen divisor)
+libdivideS64ScaledAffRule _ _ _ = refl
+
+{-# REWRITE libdivideS64ScaledAffRule #-}
+{-# COMPILE AGDA2HS libdivideS64ScaledAff #-}
+
+
 
 @0 reflectedLibdivideS64Smoke :
   (numerator scale divisor : Int) -> Int
@@ -1697,6 +1697,7 @@ stepQuantileAccAff q1 ts5Pct qIdx hL2 vEst aMean wAct r3 gamma3 vSoft (tau ∷ t
 {-# COMPILE AGDA2HS qm4GeLUAff #-}
 {-# COMPILE AGDA2HS qm4GeLUDerivSame #-}
 {-# COMPILE AGDA2HS bitLenPos62Aff #-}
+{-# COMPILE AGDA2HS libdivideS64ScaledAff #-}
 {-# COMPILE AGDA2HS invSqrtStep30Aff #-}
 {-# COMPILE AGDA2HS invSqrtClzNrAff #-}
 {-# COMPILE AGDA2HS qm4Same #-}
@@ -1984,6 +1985,7 @@ learnerBendManifest = record
       ∷ quote bitLenPos62Aff
       ∷ quote libdivideS64BranchfreeGen
       ∷ quote libdivideS64BranchfreeDo
+      ∷ quote libdivideS64ScaledAff
       ∷ quote invSqrtStep30Aff
       ∷ quote invSqrtClzNrAff
       ∷ quote qm4Same
@@ -2146,6 +2148,7 @@ learnerBendManifest = record
   ; rewriteRules =
       quote qStepZero
       ∷ quote qStepSmnRule
+      ∷ quote libdivideS64ScaledAffRule
       ∷ []
   ; metatheorySymbols =
       quote qStep
