@@ -11,6 +11,12 @@
 
   outputs = { nixpkgs, agda2hs-upstream, ... }:
     let
+      # Pinned TypeTopology source supplies the proved Corollary 4.5/4.6
+      # continuity results; it has no Agda standard-library dependency.
+      typeTopologySrc = builtins.fetchGit {
+        url = "https://github.com/martinescardo/TypeTopology.git";
+        rev = "83a186e9297a49b650eb052951241ce819eb4604";
+      };
       systems = [
         "x86_64-linux"
         "aarch64-linux"
@@ -96,7 +102,7 @@
 
             exec ${tool}/bin/agda2hs \
               --config "${./.ci/agda/agda2hs.yaml}" \
-              -i "$cache_root" -i . "$@"
+              -i "$cache_root" -i . -i "${typeTopologySrc}/source" "$@"
           '';
         };
 
