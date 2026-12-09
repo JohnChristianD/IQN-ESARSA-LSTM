@@ -62,6 +62,38 @@ jobs:
             exit 1
           fi
 
+      - name: Enforce global Agda rewrite whitelists
+        shell: bash
+        run: |
+          set -euo pipefail
+          rewrite_names() {
+            awk '
+              index($0, "{-# REWRITE") {
+                sub(/^.*\{-# REWRITE[[:space:]]+/, "")
+                sub(/[[:space:]]+#-}.*/, "")
+                gsub(/[[:space:]]+/, "\\n")
+                print
+              }
+            ' "$1" | sed '/^$/d' | sort -u
+          }
+
+          learner_expected="$(sed -n '/; rewriteRules =/,/; metatheorySymbols =/p' CanonicalLearnerMonolith.agda \
+            | grep -oE 'quote [[:alnum:]_.]+' | awk '{print $2}' | sort -u)"
+          theorem_expected="$(printf '%s\\n' elZero elInt elArr elProd elVar elAll | sort -u)"
+
+          while IFS= read -r file; do
+            case "$file" in
+              CanonicalLearnerMonolith.agda) expected="$learner_expected" ;;
+              TheoremsMonolith.agda) expected="$theorem_expected" ;;
+              *) expected="" ;;
+            esac
+            actual="$(rewrite_names "$file")"
+            diff -u <(printf '%s\\n' "$expected") <(printf '%s\\n' "$actual") || {
+              echo "Unwhitelisted or stale REWRITE pragma in $file" >&2
+              exit 1
+            }
+          done < <(git ls-files '*.agda')
+          
       - name: Typecheck safe theorem module with Agda2HS
         env:
           XDG_CACHE_HOME: ${{ github.workspace }}/.cache
