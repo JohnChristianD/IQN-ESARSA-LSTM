@@ -16,7 +16,6 @@ module CanonicalLearnerTheorems where
 
 open import FullCoupled.CanonicalLearnerMonolith public
 open import Agda.Builtin.Erased.Funext public
-open import Agda.Builtin.Erased.Propext public
 open import Agda.Builtin.Erased.Quotient public
 
 -- TypeTopology-style extensionality is explicit and erased. Quotients remain
