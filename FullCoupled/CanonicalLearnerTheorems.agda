@@ -1,5 +1,4 @@
 {-# OPTIONS
---erasure
 --rewriting
 --confluence-check
 --no-eta-equality
@@ -15,7 +14,6 @@ module CanonicalLearnerTheorems where
 -- --erased-quotients supplies erased funext; no --prop, Cubical mode, or Glue.
 
 open import CanonicalLearnerMonolith public
-open import Agda.Builtin.Erased.Funext public
 open import Agda.Builtin.Erased.Quotient public
 
 -- TypeTopology-style extensionality is explicit and erased. Quotients remain
