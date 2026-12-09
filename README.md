@@ -139,4 +139,4 @@ The Agda learner routes integer quotients through the vendored `cbits/libdivide.
 
 Q26 numerator scaling is explicit at each Agda call site. The quotient primitive itself performs no reciprocal approximation, denominator clamping, or hidden fixed-point rescaling.
 
-When linking extracted Haskell outside CI, include `cbits/libdivide_s64.c` in the native link. The C and extracted-Haskell smoke tests live under `cbits/`.
+When linking extracted Haskell outside CI, enable GHC's `ForeignFunctionInterface` extension and include `cbits/libdivide_s64.c` in the native link. The C and extracted-Haskell smoke tests live under `cbits/`.
