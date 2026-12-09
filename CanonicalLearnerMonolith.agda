@@ -1877,8 +1877,8 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.Num._+_
       ∷ quote Haskell.Prelude.Num._-_
       ∷ quote Haskell.Prelude.Num._*_
-      ∷ quote quot
-      ∷ quote iIntegralInt
+      ∷ quote intToInteger
+      ∷ quote integerToInt
       ∷ quote Haskell.Prelude.Eq._==_
       ∷ quote Haskell.Prelude.Ord._<_
       ∷ quote Haskell.Prelude.Ord._<=_
@@ -2031,7 +2031,6 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.Num._+_
       ∷ quote Haskell.Prelude.Num._-_
       ∷ quote Haskell.Prelude.Num._*_
-      ∷ quote quot
       ∷ quote Haskell.Prelude.Eq._==_
       ∷ quote Haskell.Prelude.Ord._<_
       ∷ quote Haskell.Prelude.Ord._<=_
@@ -2043,7 +2042,8 @@ learnerBendManifest = record
       ∷ quote List
       ∷ quote _×_
       ∷ quote Agda.Primitive.Level
-      ∷ []
+      ∷ []      ∷ quote Integer
+
   ; runtimeDataTypes =
       quote Int
       ∷ quote Bool
@@ -2065,9 +2065,12 @@ learnerBendManifest = record
       ∷ quote CotTape
       ∷ quote CotFuel
       ∷ quote CotTapeResult
-      ∷ []
+      ∷ []      ∷ quote Integer
+
   ; dataConstructors =
       quote True
+      ∷ quote pos
+      ∷ quote negsuc
       ∷ quote False
       ∷ quote zero
       ∷ quote suc
@@ -2100,7 +2103,6 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.iNumberInt
       ∷ quote Haskell.Prelude.iEqInt
       ∷ quote Haskell.Prelude.iOrdInt
-      ∷ quote iIntegralInt
       ∷ []
   ; trustedUniverses =
       quote Agda.Primitive.lzero
