@@ -1230,7 +1230,6 @@ libdivideS64ScaledAffRule :
 libdivideS64ScaledAffRule _ _ _ = refl
 
 {-# REWRITE libdivideS64ScaledAffRule #-}
-{-# COMPILE AGDA2HS libdivideS64ScaledAff #-}
 
 
 
