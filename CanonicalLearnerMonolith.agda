@@ -526,11 +526,11 @@ canonicalLearnerSemantics : CanonicalLearnerSemantics
 canonicalLearnerSemantics =
   mkCanonicalLearnerSemantics qStepStationary qStepSmn
 
-@0 learnerPropExt :
+@0 metatheoryPropExt :
   (P Q : Set) ->
   Is-proposition P -> Is-proposition Q ->
   (P -> Q) -> (Q -> P) -> P ≡ Q
-learnerPropExt P Q propP propQ forward backward =
+metatheoryPropExt P Q propP propQ forward backward =
   propext propP propQ forward backward
 
 
