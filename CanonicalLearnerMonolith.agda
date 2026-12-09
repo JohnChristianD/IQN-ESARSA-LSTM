@@ -1693,10 +1693,15 @@ pullMinLstmCellAff q1g1 q1o q1t q1i q1f sF dHiqn k0 k1 wi wig wfg wog act =
      split2 gs2 (\ gs2a gs2b ->
      let dOg = pullQm4Aff sF q1o0 q1o1 (qmulAff 26 dZ1 cn4a) ogP1 ogP2
          dC  = qmulAff 26 dZ0 ogAb + dCellNorm
-     in split3 dC (\ dC0 dC1 dC2 ->
-        let dCand = qmulAff 26 dC0 (qmulAff 26 igNb (pullTanh2Aff 26 q1t0 q1t1 67108864 cp1 cp2))
-            dIg   = pullQm4Aff 26 q1i0 q1i1 (libdivideS64ScaledAff (qmulAff 26 dC1 (cc1 - cn4b)) 26 gs2a) igP1 igP2
-            dFg   = pullQm4Aff 26 q1f0 q1f1 (libdivideS64ScaledAff (qmulAff 26 dC2 (cb  - cn4c)) 26 gs2b) fgP1 fgP2
+     in withAffPair (minLstmStepCotangents 26 fgNorm cb igNb cc1 dC) (\ dGateNorms dCandidateSeed ->
+        withPair dGateNorms (\ dForgetNorm dInputNorm ->
+        let dCand = qmulAff 26 dCandidateSeed (pullTanh2Aff 26 q1t0 q1t1 67108864 cp1 cp2)
+            dIgRaw = libdivideS64ScaledAff
+              (qmulAff 26 dInputNorm (67108864 - igNb) - qmulAff 26 dForgetNorm igNb) 26 gs2a
+            dFgRaw = libdivideS64ScaledAff
+              (qmulAff 26 dForgetNorm (67108864 - fgNorm) - qmulAff 26 dInputNorm fgNorm) 26 gs2b
+            dIg = pullQm4Aff 26 q1i0 q1i1 dIgRaw igP1 igP2
+            dFg = pullQm4Aff 26 q1f0 q1f1 dFgRaw fgP1 fgP2
         in split3 dCand (\ dCa dCb dCc ->
            split2 dIg (\ dIg0 dIg1 ->
            split2 dFg (\ dFg0 dFg1 ->
@@ -1716,7 +1721,7 @@ pullMinLstmCellAff q1g1 q1o q1t q1i q1f sF dHiqn k0 k1 wi wig wfg wog act =
               split2 k1 (\ k1a k1b ->
               let gK0 = qmulAff 26 dF0a (qmulAff 26 k1a nx0a) + qmulAff 26 dF1a (qmulAff 26 k1b nx1a)
                   gK1 = qmulAff 26 dF0b (qmulAff 26 k0a nx0b) + qmulAff 26 dF1b (qmulAff 26 k0b nx1b)
-              in MkAffPair (MkAffPair cn3 hnOut) (MkAffPair (MkAffPair gK0 (MkAffPair gK1 gWi)) (MkAffPair gWig (MkAffPair gWfg gWog)))))))))))))))))))))))))
+              in MkAffPair (MkAffPair cn3 hnOut) (MkAffPair (MkAffPair gK0 (MkAffPair gK1 gWi)) (MkAffPair gWig (MkAffPair gWfg gWog))))))))))))))))))))))))))
 
 {-# COMPILE AGDA2HS eqIntAff #-}
 {-# COMPILE AGDA2HS absAff #-}
