@@ -321,7 +321,7 @@ libdivideS64BranchfreeDo numerator (magic, more) =
       qSign = Bits.shiftR q 63
       corrected = q + (qSign Bits..&. bias)
       shifted = Bits.shiftR corrected shift
-      result = (shifted Bits.xor sign) - sign
+      result = (Bits.xor shifted sign) - sign
   in RawPrelude.fromIntegral result
 #-}
 
