@@ -37,6 +37,7 @@ module ReflectionAPI where
 open import Agda.Builtin.Sigma public using (Σ) renaming (_,_ to _Σ,_)
 open import Agda.Builtin.String public using () renaming (String to ReflString)
 open import Agda.Builtin.Erased.Funext public
+open import Agda.Builtin.Float public
 open import Haskell.Prelude public
 
 {-# FOREIGN AGDA2HS
