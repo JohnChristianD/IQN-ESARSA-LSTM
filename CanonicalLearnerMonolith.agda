@@ -9,13 +9,14 @@
 --guardedness
 #-}
 
-module FullCoupled.CanonicalLearnerMonolith where
+module CanonicalLearnerMonolith where
 
 open import Agda.Primitive using (Level ; lzero ; lsuc ; _⊔_) public
 open import Agda.Builtin.Equality.Rewrite public
 open import Agda.Builtin.Sigma public using (Σ) renaming (_,_ to _Σ,_)
 open import Agda.Builtin.String public using () renaming (String to ReflString)
 open import Agda.Builtin.Erased.Funext public
+open import Agda.Builtin.Erased.Quotient public
 open import Agda.Builtin.Float public
 open import Haskell.Prelude public
 -- Keep the unqualified, extraction-facing reflection surface explicit.
@@ -273,11 +274,23 @@ module Metatheory where
           (RunsTo e (qPair idx x) v ->
            RunsTo (qSmn e idx) x v)
 
+  -- Countable choice for explicitly presented dependent families.
+  -- Each Exists value carries its witness: this is the constructive
+  -- type-theoretic AC-N theorem, not arbitrary setoid-level choice.
+  acNat : ∀ {X : Nat -> Set} (P : ∀ n -> X n -> Set) ->
+          (∀ n -> Exists (X n) (P n)) ->
+          Exists (∀ n -> X n) (λ f -> ∀ n -> P n (f n))
+  acNat P choices =
+    witness (λ n -> Exists.val (choices n))
+            (λ n -> Exists.prf (choices n))
+
   acChoice : ∀ {A B : Set} {R : A -> B -> Set} ->
              (∀ x -> Exists B (R x)) ->
              Exists (A -> B) (\ f -> ∀ x -> R x (f x))
   acChoice f = witness (\ x -> Exists.val (f x)) (\ x -> Exists.prf (f x))
 
+  -- Uniform dependent choice: the next witness is selected from the
+  -- relation at the current state, preserving the dependent index.
   ddcNat : ∀ {X : Nat -> Set} (r : ∀ n -> X n -> X (suc n) -> Set) (x0 : X zero) ->
            (∀ n (x : X n) -> Exists (X (suc n)) (\ y -> r n x y)) ->
            Exists (∀ n -> X n) (\ seqFn -> AffPair (seqFn zero ≡ x0) (∀ n -> r n (seqFn n) (seqFn (suc n))))
@@ -308,6 +321,44 @@ module Metatheory where
   inductiveInvariantDC inv stepFn x0 initOk stepOk seqFn eq0 eqStep (suc n) =
     bendRwt inv (eqSym (eqStep n))
       (stepOk (seqFn n) (inductiveInvariantDC inv stepFn x0 initOk stepOk seqFn eq0 eqStep n))
+
+  -- Baire space and finite-prefix equality.
+  -- Brouwer continuity is a parameterized principle, never a global axiom.
+  Baire : Set
+  Baire = Nat -> Nat
+
+  data PrefixEq (α β : Baire) : Nat -> Set where
+    prefixZero : PrefixEq α β zero
+    prefixSuc : ∀ {n} -> α zero ≡ β zero ->
+      PrefixEq (λ k -> α (suc k)) (λ k -> β (suc k)) n ->
+      PrefixEq α β (suc n)
+
+  record BairePointwiseContinuity (f : Baire -> Nat) : Set where
+    no-eta-equality
+    field
+      @0 pointwiseModulus : Baire -> Nat
+      @0 pointwiseAgreement :
+        ∀ α β -> PrefixEq α β (pointwiseModulus α) -> f α ≡ f β
+
+  record BaireUniformContinuity (f : Baire -> Nat) : Set where
+    no-eta-equality
+    field
+      @0 uniformModulus : Nat
+      @0 uniformAgreement :
+        ∀ α β -> PrefixEq α β uniformModulus -> f α ≡ f β
+
+  record BrouwerContinuityPrinciple : Set₁ where
+    no-eta-equality
+    field
+      @0 pointwiseContinuity :
+        ∀ (f : Baire -> Nat) -> BairePointwiseContinuity f
+
+  record BaireContinuousChoice (P : Baire -> Nat -> Set) : Set where
+    no-eta-equality
+    field
+      @0 choose : Baire -> Nat
+      @0 chooseCorrect : ∀ α -> P α (choose α)
+      @0 chooseContinuous : BairePointwiseContinuity choose
 
   bellmanSelectAff : Nat -> (Nat -> Int) -> Nat
   bellmanSelectAff zero    _ = zero
@@ -474,6 +525,212 @@ open CanonicalLearnerSemantics public
 canonicalLearnerSemantics : CanonicalLearnerSemantics
 canonicalLearnerSemantics =
   mkCanonicalLearnerSemantics qStepStationary qStepSmn
+
+@0 learnerPropExt :
+  (P Q : Set) ->
+  Is-proposition P -> Is-proposition Q ->
+  (P -> Q) -> (Q -> P) -> P ≡ Q
+learnerPropExt P Q propP propQ forward backward =
+  propext propP propQ forward backward
+
+
+@0 quotientConstantTransport :
+  ∀ {a b : Level} {A : Set a} {B : Set b} {x y : A} ->
+  (p : x ≡ y) -> (v : B) ->
+  Agda.Builtin.Erased.Quotient.subst (λ _ -> B) p v ≡ v
+quotientConstantTransport refl _ = refl
+
+@0 quotientEqTrans :
+  ∀ {b : Level} {B : Set b} {x y z : B} ->
+  x ≡ y -> y ≡ z -> x ≡ z
+quotientEqTrans refl yz = yz
+
+@0 quotientLift :
+  ∀ {a r b : Level} {A : Set a} {@0 R : A -> A -> Set r} {B : Set b} ->
+  (f : A -> B) ->
+  @0 Is-set B ->
+  @0 (∀ {x y} -> R x y -> f x ≡ f y) ->
+  A / R -> B
+quotientLift f setB respects =
+  qrec (λ _ -> _) f
+    (λ {x} {y} rel ->
+      quotientEqTrans (quotientConstantTransport (resp rel) (f x)) (respects rel))
+    (λ _ -> setB)
+
+@0 quotientLiftPoint :
+  ∀ {a r b : Level} {A : Set a} {@0 R : A -> A -> Set r} {B : Set b} ->
+  (f : A -> B) -> (@0 setB : Is-set B) ->
+  (@0 respects : ∀ {x y} -> R x y -> f x ≡ f y) ->
+  (x : A) -> quotientLift f setB respects [ x ] ≡ f x
+quotientLiftPoint f setB respects x = refl
+
+
+
+-- Equality symmetry remains an erased proof-level operation.
+@0 quotientEqSym :
+  ∀ {b : Level} {B : Set b} {x y : B} ->
+  x ≡ y -> y ≡ x
+quotientEqSym refl = refl
+
+-- Reflected representative rewriting.
+--
+-- The macro searches the local telescope for either:
+--   * a proof of the requested equality itself;
+--   * a representative relation proof r, yielding resp r; or
+--   * the reverse of resp r.
+--
+-- Every candidate is checked against the actual goal by Agda's kernel.
+-- Reflection only builds candidates; it does not trust syntactic matching
+-- or introduce a new equality principle.
+module ReflectedRewrite where
+
+  private
+    instance
+      iIsStringRefl : IsString ReflString
+      iIsStringRefl .IsString.Constraint _ = ⊤
+      iIsStringRefl .IsString.fromString s = s
+
+  open ReflectionAPI
+    renaming (Type to ReflType; abs to reflAbs; pi to reflPi)
+
+  infixl 1 _>>=R_
+  _>>=R_ :
+    ∀ {a b : Level} {A : Set a} {B : Set b} ->
+    TC A -> (A -> TC B) -> TC B
+  _>>=R_ = bindTC
+
+  -- Make the erased quotient relation explicit in the reflected spine.
+  -- This avoids asking Agda to infer an erased relation parameter from
+  -- quotient equality, where that information is intentionally irrelevant.
+  @0 quotientRespExplicit :
+    ∀ {a r : Level} {A : Set a} ->
+    (@0 R : A -> A -> Set r) -> (x y : A) ->
+    R x y -> [ x ] ≡ [ y ]
+  quotientRespExplicit {A = A} R x y relation =
+    resp {A = A} {R = R} {x = x} {y = y} relation
+
+  reverseArgs : List (Arg Term) -> List (Arg Term)
+  reverseArgs args = reverseAcc args []
+    where
+      reverseAcc :
+        List (Arg Term) -> List (Arg Term) -> List (Arg Term)
+      reverseAcc [] acc = acc
+      reverseAcc (arg info term ∷ rest) acc =
+        reverseAcc rest (arg info term ∷ acc)
+
+  isVisible : ArgInfo -> Bool
+  isVisible (arg-info visible _) = True
+  isVisible (arg-info hidden _) = False
+  isVisible (arg-info instance′ _) = False
+
+  applyExplicit : Name -> List Term -> ReflType -> Term
+  applyExplicit fn explicitArgs ty = def fn (collect ty explicitArgs [])
+    where
+      collect :
+        ReflType -> List Term -> List (Arg Term) -> List (Arg Term)
+      collect (reflPi (arg info _) (reflAbs _ codomain)) supplied revArgs
+        with isVisible info | supplied
+      ... | True  | [] =
+        collect codomain [] (arg info unknown ∷ revArgs)
+      ... | True  | term ∷ terms =
+        collect codomain terms (arg info term ∷ revArgs)
+      ... | False | _ =
+        collect codomain supplied (arg info unknown ∷ revArgs)
+      collect _ _ revArgs = reverseArgs revArgs
+
+  applyByName : Name -> List Term -> TC Term
+  applyByName fn args =
+    withReconstructed True (getType fn) >>=R λ ty ->
+      returnTC (applyExplicit fn args ty)
+
+  respTermFromType : Nat -> Term -> TC Term
+  respTermFromType index (var relationIndex (arg _ x ∷ arg _ y ∷ [])) =
+    applyByName (quote quotientRespExplicit)
+      (var relationIndex [] ∷ x ∷ y ∷ var index [] ∷ [])
+  respTermFromType index (def relationName (arg _ x ∷ arg _ y ∷ [])) =
+    applyByName (quote quotientRespExplicit)
+      (def relationName [] ∷ x ∷ y ∷ var index [] ∷ [])
+  respTermFromType index (con relationName (arg _ x ∷ arg _ y ∷ [])) =
+    applyByName (quote quotientRespExplicit)
+      (con relationName [] ∷ x ∷ y ∷ var index [] ∷ [])
+  respTermFromType _ _ =
+    typeError
+      (strErr "reflectedRewrite: witness type is not a binary relation application" ∷ [])
+
+  respTerm : Nat -> TC Term
+  respTerm index =
+    inferType (var index []) >>=R λ witnessType ->
+      respTermFromType index witnessType
+
+  solveWith : Term -> Term -> TC ⊤
+  solveWith candidate hole =
+    withReconstructed True
+      (inferType hole >>=R λ target ->
+       checkType candidate target >>=R λ checked ->
+       unify hole checked)
+
+
+  tryExact : Nat -> Term -> TC ⊤
+  tryExact index hole =
+    solveWith (var index []) hole
+
+  tryResp : Nat -> Term -> TC ⊤
+  tryResp index hole =
+    respTerm index >>=R λ candidate ->
+      solveWith candidate hole
+
+  trySymResp : Nat -> Term -> TC ⊤
+  trySymResp index hole =
+    respTerm index >>=R λ candidate ->
+      applyByName (quote quotientEqSym) (candidate ∷ []) >>=R λ reversed ->
+        solveWith reversed hole
+
+  tryCandidate : Nat -> Term -> TC ⊤
+  tryCandidate index hole =
+    catchTC
+      (tryExact index hole)
+      (catchTC
+        (tryResp index hole)
+        (trySymResp index hole))
+
+  reverseTelescope : Telescope -> Telescope
+  reverseTelescope telescope = reverseAcc telescope []
+    where
+      reverseAcc : Telescope -> Telescope -> Telescope
+      reverseAcc [] acc = acc
+      reverseAcc (entry ∷ rest) acc = reverseAcc rest (entry ∷ acc)
+
+  searchContext : Nat -> Telescope -> Term -> TC ⊤
+  searchContext _ [] _ =
+    typeError
+      (strErr "reflectedRewrite: no local equality or quotient relation witness matches this goal" ∷ [])
+  searchContext index (_ ∷ rest) hole =
+    catchTC
+      (tryCandidate index hole)
+      (searchContext (suc index) rest hole)
+
+  macro
+    reflectedRewrite : Term -> TC ⊤
+    reflectedRewrite hole =
+      workOnTypes
+        (withReconstructed True
+          (getContext >>=R λ context ->
+            searchContext zero (reverseTelescope context) hole))
+
+open ReflectedRewrite public
+
+-- Regression checks: forward and reverse representative witnesses both
+-- elaborate through the builtin quotient constructor's erased resp proof.
+@0 reflectedRewriteForwardCheck :
+  ∀ {a r : Level} {A : Set a} {@0 R : A -> A -> Set r} {x y : A} ->
+  R x y -> [ x ] ≡ [ y ]
+reflectedRewriteForwardCheck relation = reflectedRewrite
+
+@0 reflectedRewriteBackwardCheck :
+  ∀ {a r : Level} {A : Set a} {@0 R : A -> A -> Set r} {x y : A} ->
+  R y x -> [ x ] ≡ [ y ]
+reflectedRewriteBackwardCheck relation = reflectedRewrite
+
 
 -- ============================================================================
 -- PART III. ARBITRARY-ACTION AFFINE NN & ITERATIVE-CHAD KERNELS (AGDA2HS)
@@ -1724,9 +1981,16 @@ learnerBendManifest = record
       ∷ quote qStepSmn
       ∷ quote canonicalLearnerSemantics
       ∷ quote acChoice
+      ∷ quote acNat
       ∷ quote ddcNat
       ∷ quote dcNat
       ∷ quote inductiveInvariantDC
+      ∷ quote Baire
+      ∷ quote PrefixEq
+      ∷ quote BairePointwiseContinuity
+      ∷ quote BaireUniformContinuity
+      ∷ quote BrouwerContinuityPrinciple
+      ∷ quote BaireContinuousChoice
       ∷ []
   ; copyPolicy =
       (quote split2 , quote dupInt)
@@ -1935,7 +2199,7 @@ module ReflectionAudit where
   isAllowedRewriteRule : Name -> Bool
   isAllowedRewriteRule nm = nameMember nm (rewriteRules learnerBendManifest)
 
-  isAllowedSmnDdcSymbol : Name -> Bool
+  isAllowedMetatheorySymbol : Name -> Bool
   isAllowedSmnDdcSymbol nm = nameMember nm (metatheorySymbols learnerBendManifest)
 
   isLeafAllowed : List Name -> Name -> Name -> Bool
@@ -2394,11 +2658,11 @@ module ReflectionAudit where
       then typeError (strErr "Un-whitelisted rewrite rule: " ∷ strErr (primShowQName r) ∷ [])
       else Agda.Builtin.Reflection.withReconstructed True (getType r) >>TC checkRewriteList rs
 
-  checkSmnDdcList : List Name -> TC ⊤
+  checkMetatheoryList : List Name -> TC ⊤
   checkSmnDdcList [] = returnTC tt
   checkSmnDdcList (s ∷ ss) =
     if not (isAllowedSmnDdcSymbol s)
-      then typeError (strErr "Un-whitelisted SMN/DDC reflection symbol: " ∷ strErr (primShowQName s) ∷ [])
+      then typeError (strErr "Un-whitelisted metatheory reflection symbol: " ∷ strErr (primShowQName s) ∷ [])
       else Agda.Builtin.Reflection.withReconstructed True (getDefinition s) >>TC
            Agda.Builtin.Reflection.withReconstructed True (getType s) >>TC
            checkSmnDdcList ss
