@@ -1567,6 +1567,7 @@ learnerBendManifest = record
   ; trustedAxioms =
       quote hsShiftR
       ∷ quote hsShiftL
+      ∷ quote hsCountLeadingZeros
       ∷ quote hsBangApp
       ∷ quote hsSeq
       ∷ quote hsSelectInt
