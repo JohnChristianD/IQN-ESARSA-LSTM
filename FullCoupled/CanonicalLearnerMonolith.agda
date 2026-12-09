@@ -700,8 +700,6 @@ reluAff signInput magnitude = hsSelectInt (0 < signInput) magnitude 0
 qmulAff : Int -> Int -> Int -> Int
 qmulAff sh a b = hsShiftR (a * b) sh
 
-bdivAff : Int -> Int -> Int -> Int
-bdivAff num inv30 sh = hsShiftR (num * inv30) sh
 
 whbfPairAff : Int -> Int -> Int -> Int -> (Int × Int)
 whbfPairAff x0a x1a x0b x1b = (hsShiftR (x0a + x1a) 1 , hsShiftR (x0b - x1b) 1)
@@ -1221,7 +1219,6 @@ stepQuantileAccAff q1 ts5Pct qIdx hL2 vEst aMean wAct r3 gamma3 vSoft (tau ∷ t
 {-# COMPILE AGDA2HS monusAff #-}
 {-# COMPILE AGDA2HS reluAff #-}
 {-# COMPILE AGDA2HS qmulAff #-}
-{-# COMPILE AGDA2HS bdivAff #-}
 {-# COMPILE AGDA2HS whbfPairAff #-}
 {-# COMPILE AGDA2HS qm4Aff #-}
 {-# COMPILE AGDA2HS qm4GeLUAff #-}
@@ -1509,7 +1506,6 @@ learnerBendManifest = record
       ∷ quote monusAff
       ∷ quote reluAff
       ∷ quote qmulAff
-      ∷ quote bdivAff
       ∷ quote whbfPairAff
       ∷ quote qm4Aff
       ∷ quote qm4GeLUAff
