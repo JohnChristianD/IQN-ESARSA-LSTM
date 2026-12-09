@@ -129,3 +129,14 @@ s\bigl(s w_3 - (w_3-w_2)c_3(s, T-b) - (w_2-w_1)c_2(s, T-b) - (w_1-w_0)c_1(s, T-b
 ## Integer CRN design contract
 
 The canonical Agda learner is the sole authority for executable stochastic semantics. Philox counter generation and every distribution transform must live in the Agda implementation and be extracted from it. No Haskell-side RNG implementation or test harness is part of the learner implementation. Production CRN integration remains outstanding until typed key/counter state and all required stochastic transforms are implemented and checked in Agda.
+
+
+---
+
+### Strict signed-64 quotient backend
+
+The Agda learner routes integer quotients through the vendored `cbits/libdivide.h` 5.4.0 implementation. `cbits/libdivide_s64.c` uses the branchful signed-64 API (`libdivide_s64_gen` and `libdivide_s64_do`), so quotient rounding follows libdivide's signed truncation-toward-zero behavior. The divisor must be nonzero; the upstream generator treats zero as an error.
+
+Q26 numerator scaling is explicit at each Agda call site. The quotient primitive itself performs no reciprocal approximation, denominator clamping, or hidden fixed-point rescaling.
+
+When linking extracted Haskell outside CI, include `cbits/libdivide_s64.c` in the native link. The C and extracted-Haskell smoke tests live under `cbits/`.
