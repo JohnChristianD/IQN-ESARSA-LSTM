@@ -2067,7 +2067,6 @@ learnerBendManifest = record
       ∷ quote List
       ∷ quote _×_
       ∷ quote Agda.Primitive.Level
-      ∷ quote Integer
       ∷ []
 
   ; runtimeDataTypes =
@@ -2091,13 +2090,10 @@ learnerBendManifest = record
       ∷ quote CotTape
       ∷ quote CotFuel
       ∷ quote CotTapeResult
-      ∷ quote Integer
       ∷ []
 
   ; dataConstructors =
       quote True
-      ∷ quote pos
-      ∷ quote negsuc
       ∷ quote False
       ∷ quote zero
       ∷ quote suc
