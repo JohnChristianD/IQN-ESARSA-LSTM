@@ -184,6 +184,7 @@ import qualified Data.Bits as Bits
 import qualified Data.Int as Ints
 import qualified Data.Word as Words
 import qualified Prelude as RawPrelude
+import qualified System.Random.Random123.Philox as Philox
 #-}
 
 -- ============================================================================
@@ -204,6 +205,7 @@ postulate
   hsMaxInt : Int -> Int -> Int
   libdivideS64BranchfreeGen : Int -> Int × Int
   libdivideS64BranchfreeDo : Int -> Int × Int -> Int
+  philox4x32_10 : Int -> Int -> Int -> Int -> Int -> Int -> Int × (Int × (Int × Int))
 
   @0 dupIntSpec : ∀ x -> dupInt x ≡ (x , x)
   @0 dupNatSpec : ∀ n -> dupNat n ≡ (n , n)
@@ -222,6 +224,7 @@ postulate
 {-# COMPILE AGDA2HS hsMaxInt existing-class #-}
 {-# COMPILE AGDA2HS libdivideS64BranchfreeGen existing-class #-}
 {-# COMPILE AGDA2HS libdivideS64BranchfreeDo existing-class #-}
+{-# COMPILE AGDA2HS philox4x32_10 existing-class #-}
 
 {-# FOREIGN AGDA2HS
 hsShiftR :: Int -> Int -> Int
@@ -252,6 +255,30 @@ hsAbsInt x =
   in Bits.xor x mask - mask
 hsMaxInt :: Int -> Int -> Int
 hsMaxInt a b = hsSelectInt (a < b) b a
+
+-- Random123 Philox4x32-10: the library's philox4 wrapper fixes ten rounds.
+-- Key words and counter words are reduced modulo 2^32 by fromIntegral.
+philox4x32_10 :: Int -> Int -> Int -> Int -> Int -> Int -> (Int, (Int, (Int, Int)))
+philox4x32_10 key0 key1 counter0 counter1 counter2 counter3 =
+  let key :: (Words.Word32, Words.Word32)
+      key = (RawPrelude.fromIntegral key0, RawPrelude.fromIntegral key1)
+      counter :: (Words.Word32, Words.Word32, Words.Word32, Words.Word32)
+      counter =
+        ( RawPrelude.fromIntegral counter0
+        , RawPrelude.fromIntegral counter1
+        , RawPrelude.fromIntegral counter2
+        , RawPrelude.fromIntegral counter3
+        )
+      (r0, r1, r2, r3) = Philox.philox4 key counter
+  in ( RawPrelude.fromIntegral r0
+     , ( RawPrelude.fromIntegral r1
+       , (RawPrelude.fromIntegral r2, RawPrelude.fromIntegral r3)
+       )
+     )
+
+-- Signed fixed-point uniform word in [-1, 1), Q26.
+centeredWordQ26 :: Int -> Int
+centeredWordQ26 word = hsShiftR (word - 2147483648) 5
 
 -- Signed high-half product, using four 32-bit limbs. All intermediate
 -- operations have the same fixed-width wraparound semantics as libdivide.h.
