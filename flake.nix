@@ -23,10 +23,10 @@
       ghcFor = system:
         let pkgs = pkgsFor system;
         in (pkgs.haskellPackages.ghcWithPackages.override {
-          useLLVM = true;
+          useLLVM = false;
         }) (ps: [ ps.ieee754 ps.vector ]);
 
-      # All interactive and CI invocations use the same optimized LLVM flags.
+      # All interactive and CI invocations use the same native GHC flags.
       ghcCommandFor = system:
         let
           pkgs = pkgsFor system;
@@ -35,7 +35,7 @@
           name = "ghc";
           runtimeInputs = [ ghc ];
           text = ''
-            exec ${ghc}/bin/ghc -O2 -fllvm "$@"
+            exec ${ghc}/bin/ghc -O0 -fasm "$@"
           '';
         };
 

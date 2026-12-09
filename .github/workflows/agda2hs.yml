@@ -64,7 +64,7 @@ jobs:
       - name: Typecheck extracted Haskell with GHC
         run: nix develop -L .#agda-ci -c ghc -fno-code -fforce-recomp -i./build/agda2hs -odir build/ghc -hidir build/ghc build/agda2hs/FullCoupled/CanonicalLearnerMonolith.hs
 
-      - name: Compile extracted Haskell with optimized LLVM GHC
+      - name: Compile extracted Haskell with native GHC (-O0 -fasm)
         run: nix develop -L .#agda-ci -c ghc -fforce-recomp -i./build/agda2hs -odir build/ghc -hidir build/ghc -c build/agda2hs/FullCoupled/CanonicalLearnerMonolith.hs
 
       - name: Save Nix store

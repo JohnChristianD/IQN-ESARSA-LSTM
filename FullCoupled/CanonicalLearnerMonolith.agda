@@ -5,7 +5,7 @@
 --no-eta-equality
 --no-projection-like
 --no-fast-reduce
---erased-propext
+--erased-funext
 --no-termination-check
 #-}
 
@@ -36,7 +36,7 @@ module ReflectionAPI where
   open import Agda.Builtin.Reflection public
 open import Agda.Builtin.Sigma public using (Σ) renaming (_,_ to _Σ,_)
 open import Agda.Builtin.String public using () renaming (String to ReflString)
-open import Agda.Builtin.Erased.Propext public
+open import Agda.Builtin.Erased.Funext public
 open import Haskell.Prelude public
 
 {-# FOREIGN AGDA2HS
@@ -56,11 +56,15 @@ postulate
   hsBangApp : ∀ {a b : Set} -> (a -> b) -> a -> b
   hsSeq     : ∀ {a b : Set} -> a -> b -> b
   dupInt    : Int -> (Int × Int)
+  dupNat    : Nat -> (Nat × Nat)
+  dupBool   : Bool -> (Bool × Bool)
   hsSelectInt : Bool -> Int -> Int -> Int
   hsAbsInt : Int -> Int
   hsMaxInt : Int -> Int -> Int
 
   @0 dupIntSpec : ∀ x -> dupInt x ≡ (x , x)
+  @0 dupNatSpec : ∀ n -> dupNat n ≡ (n , n)
+  @0 dupBoolSpec : ∀ b -> dupBool b ≡ (b , b)
 
 {-# COMPILE AGDA2HS hsShiftR  existing-class #-}
 {-# COMPILE AGDA2HS hsShiftL  existing-class #-}
@@ -69,6 +73,8 @@ postulate
 {-# COMPILE AGDA2HS hsBangApp existing-class #-}
 {-# COMPILE AGDA2HS hsSeq     existing-class #-}
 {-# COMPILE AGDA2HS dupInt    existing-class #-}
+{-# COMPILE AGDA2HS dupNat    existing-class #-}
+{-# COMPILE AGDA2HS dupBool   existing-class #-}
 {-# COMPILE AGDA2HS hsSelectInt existing-class #-}
 {-# COMPILE AGDA2HS hsAbsInt existing-class #-}
 {-# COMPILE AGDA2HS hsMaxInt existing-class #-}
@@ -86,8 +92,14 @@ hsBangApp :: (a -> b) -> a -> b
 hsBangApp = (RawPrelude.$!)
 hsSeq :: a -> b -> b
 hsSeq = RawPrelude.seq
+-- Haskell.Prelude.Int is the project's signed 64-bit Int abstraction.
+-- Preserve this foreign primitive and its existing-class compile pragma.
 dupInt :: Int -> (Int, Int)
 dupInt x = (x, x)
+dupNat :: Natural -> (Natural, Natural)
+dupNat x = (x, x)
+dupBool :: Bool -> (Bool, Bool)
+dupBool x = (x, x)
 hsSelectInt :: Bool -> Int -> Int -> Int
 hsSelectInt b yes no =
   let mask = negate (fromEnum b)
@@ -480,6 +492,22 @@ withPair (x , y) k = k x y
 split2 : ∀ {a : Set} -> Int -> (Int -> Int -> a) -> a
 split2 x k = withPair (dupInt x) k
 
+withNatPair : ∀ {a : Set} -> (Nat × Nat) -> (Nat -> Nat -> a) -> a
+withNatPair (x , y) k = k x y
+
+splitNat2 : ∀ {a : Set} -> Nat -> (Nat -> Nat -> a) -> a
+splitNat2 x k = withNatPair (dupNat x) k
+
+withBoolPair : ∀ {a : Set} -> (Bool × Bool) -> (Bool -> Bool -> a) -> a
+withBoolPair (x , y) k = k x y
+
+splitBool2 : ∀ {a : Set} -> Bool -> (Bool -> Bool -> a) -> a
+splitBool2 x k = withBoolPair (dupBool x) k
+
+{-# COMPILE AGDA2HS withNatPair #-}
+{-# COMPILE AGDA2HS splitNat2 #-}
+{-# COMPILE AGDA2HS withBoolPair #-}
+{-# COMPILE AGDA2HS splitBool2 #-}
 
 data CotIndex : Set where
   CotIndexZero : CotIndex
@@ -643,6 +671,14 @@ split8 x k =
 
 @0 split2Spec : ∀ {@0 a : Set} (x : Int) (k : Int -> Int -> a) -> split2 x k ≡ k x x
 split2Spec x k = bendRwt (\ p -> withPair p k ≡ k x x) (eqSym (dupIntSpec x)) refl
+
+@0 splitNat2Spec : ∀ {@0 a : Set} (x : Nat) (k : Nat -> Nat -> a) -> splitNat2 x k ≡ k x x
+splitNat2Spec x k =
+  bendRwt (\ p -> withNatPair p k ≡ k x x) (eqSym (dupNatSpec x)) refl
+
+@0 splitBool2Spec : ∀ {@0 a : Set} (x : Bool) (k : Bool -> Bool -> a) -> splitBool2 x k ≡ k x x
+splitBool2Spec x k =
+  bendRwt (\ p -> withBoolPair p k ≡ k x x) (eqSym (dupBoolSpec x)) refl
 
 {-# COMPILE AGDA2HS withPair #-}
 {-# COMPILE AGDA2HS split2 #-}
@@ -1430,10 +1466,17 @@ stepModelConnected _ h x0 x1 eIn eOut r3 tau qIdx actIdx m =
 
 learnerBendManifest : BendManifest
 learnerBendManifest = record
-  { runtimeRoots = quote stepModelConnected ∷ quote initModel ∷ []
+  { runtimeRoots =
+      quote stepModelConnected
+      ∷ quote initModel
+      ∷ quote splitNat2
+      ∷ quote splitBool2
+      ∷ []
   ; runtimeWhitelist =
       quote stepModelConnected
       ∷ quote dupInt
+      ∷ quote dupNat
+      ∷ quote dupBool
       ∷ quote hsShiftR
       ∷ quote hsShiftL
       ∷ quote hsBangApp
@@ -1482,6 +1525,11 @@ learnerBendManifest = record
       ∷ quote ParamState
       ∷ quote Model
       ∷ quote withPair
+      ∷ quote split2
+      ∷ quote withNatPair
+      ∷ quote splitNat2
+      ∷ quote withBoolPair
+      ∷ quote splitBool2
       ∷ quote withParam
       ∷ quote withHyper
       ∷ quote withDuelingRes
@@ -1489,7 +1537,6 @@ learnerBendManifest = record
       ∷ quote withCellAct
       ∷ quote DuelingRes
       ∷ quote CellAct
-      ∷ quote split2
       ∷ quote hsSelectInt
       ∷ quote hsAbsInt
       ∷ quote hsMaxInt
@@ -1688,8 +1735,16 @@ learnerBendManifest = record
       ∷ quote dcNat
       ∷ quote inductiveInvariantDC
       ∷ []
-  ; copyPolicy = (quote split2 , quote dupInt) ∷ []
-  ; copyEliminators = quote withPair ∷ []
+  ; copyPolicy =
+      (quote split2 , quote dupInt)
+      ∷ (quote splitNat2 , quote dupNat)
+      ∷ (quote splitBool2 , quote dupBool)
+      ∷ []
+  ; copyEliminators =
+      quote withPair
+      ∷ quote withNatPair
+      ∷ quote withBoolPair
+      ∷ []
   }
 
 -- ============================================================================
@@ -2093,6 +2148,28 @@ module ReflectionAudit where
       ... | False =
         natEq (countName raw refs) zero &&
         checkCopyPolicy owner refs policies
+
+  -- Regression checks for the three closed, type-specific affine
+  -- duplication boundaries.  A mismatched or repeated raw copy is rejected.
+  @0 intCopyBoundaryAccepted :
+    checkDupPolicy (quote split2) (quote dupInt ∷ []) ≡ True
+  intCopyBoundaryAccepted = refl
+
+  @0 natCopyBoundaryAccepted :
+    checkDupPolicy (quote splitNat2) (quote dupNat ∷ []) ≡ True
+  natCopyBoundaryAccepted = refl
+
+  @0 boolCopyBoundaryAccepted :
+    checkDupPolicy (quote splitBool2) (quote dupBool ∷ []) ≡ True
+  boolCopyBoundaryAccepted = refl
+
+  @0 mismatchedNatCopyRejected :
+    checkDupPolicy (quote split2) (quote dupNat ∷ []) ≡ False
+  mismatchedNatCopyRejected = refl
+
+  @0 repeatedIntCopyRejected :
+    checkDupPolicy (quote split2) (quote dupInt ∷ quote dupInt ∷ []) ≡ False
+  repeatedIntCopyRejected = refl
 
   isZeroSort : Refl.Sort -> Bool
   isZeroSort (Refl.lit zero) = True
