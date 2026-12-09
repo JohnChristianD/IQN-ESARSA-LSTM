@@ -78,17 +78,17 @@ module CantorNegativeWLPO
 
   @0 cantor-uniform-continuity-from-MP : _
   cantor-uniform-continuity-from-MP =
-    \\ mp nwlpo κ f → TT-MLTT.pr₁ (Corollary-4·6 mp nwlpo) κ f
+    λ mp nwlpo κ f → TT-MLTT.pr₁ (Corollary-4·6 mp nwlpo) κ f
 
   open import Agda.Builtin.Reflection
     using
-      ( Term; TC; def; arg; arg-info; visible; modality; relevant
+      ( Term; TC; ArgInfo; def; arg; arg-info; visible; modality; relevant
       ; quantity-ω; unify
       )
   open import Agda.Builtin.Unit using (⊤)
 
   private
-    visibleRelevant : Agda.Builtin.Reflection.ArgInfo
+    visibleRelevant : ArgInfo
     visibleRelevant = arg-info visible (modality relevant quantity-ω)
 
   -- Reflected proof application. The kernel checks the fully applied
