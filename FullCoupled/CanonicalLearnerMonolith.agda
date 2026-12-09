@@ -1,5 +1,4 @@
 {-# OPTIONS
---erasure
 --rewriting
 --confluence-check
 --no-eta-equality
