@@ -676,15 +676,24 @@ reflectedRewriteForwardCheck relation = reflectedRewrite
 reflectedRewriteBackwardCheck relation = reflectedRewrite
 
 
--- Ordinary and countable dependent choice from explicit witness data.
--- These are constructive programs, not global choice postulates.
-acChoice : ∀ {A B : Set} {R : A -> B -> Set} ->
-           (∀ x -> Exists B (R x)) ->
-           Exists (A -> B) (\ f -> ∀ x -> R x (f x))
+-- Dependent choice over an arbitrary explicitly indexed family.
+-- This is witness projection, not a set-theoretic choice postulate.
+acChoice : ∀ {A : Set} {B : A -> Set} {R : ∀ x -> B x -> Set} ->
+           (∀ x -> Exists (B x) (R x)) ->
+           Exists ((x : A) -> B x) (\ f -> ∀ x -> R x (f x))
 acChoice choices =
   witness
     (\ x -> Exists.val (choices x))
     (\ x -> Exists.prf (choices x))
+
+-- Countable dependent choice / AC-N, stated directly over X : Nat -> Set.
+acChoiceN : ∀ {X : Nat -> Set} {P : (n : Nat) -> X n -> Set} ->
+            (∀ n -> Exists (X n) (P n)) ->
+            Exists ((n : Nat) -> X n) (\ f -> ∀ n -> P n (f n))
+acChoiceN choices =
+  witness
+    (\ n -> Exists.val (choices n))
+    (\ n -> Exists.prf (choices n))
 
 dcNat : ∀ {a : Set} (r : a -> a -> Set) (x0 : a) ->
         (∀ x -> Exists a (\ y -> r x y)) ->
@@ -1925,6 +1934,7 @@ learnerBendManifest = record
       ∷ quote qStepSmn
       ∷ quote canonicalLearnerSemantics
       ∷ quote acChoice
+      ∷ quote acChoiceN
       ∷ quote ddcNat
       ∷ quote dcNat
       ∷ quote inductiveInvariantDC
