@@ -273,32 +273,6 @@ module Metatheory where
           (RunsTo e (qPair idx x) v ->
            RunsTo (qSmn e idx) x v)
 
-  ddcNat : ∀ {X : Nat -> Set} (r : ∀ n -> X n -> X (suc n) -> Set) (x0 : X zero) ->
-           (∀ n (x : X n) -> Exists (X (suc n)) (\ y -> r n x y)) ->
-           Exists (∀ n -> X n) (\ seqFn -> AffPair (seqFn zero ≡ x0) (∀ n -> r n (seqFn n) (seqFn (suc n))))
-  ddcNat {X} r x0 step = witness seqFn (MkAffPair refl prfStep)
-    where
-      seqFn : ∀ n -> X n
-      seqFn zero    = x0
-      seqFn (suc n) = Exists.val (step n (seqFn n))
-
-      prfStep : ∀ n -> r n (seqFn n) (seqFn (suc n))
-      prfStep n = Exists.prf (step n (seqFn n))
-
-  @0 inductiveInvariantDC :
-    ∀ {a : Set} (inv : a -> Set) (stepFn : a -> a) (x0 : a) ->
-    inv x0 ->
-    (∀ x -> inv x -> inv (stepFn x)) ->
-    (seqFn : Nat -> a) ->
-    seqFn zero ≡ x0 ->
-    (∀ n -> seqFn (suc n) ≡ stepFn (seqFn n)) ->
-    ∀ n -> inv (seqFn n)
-  inductiveInvariantDC inv _ x0 initOk _ seqFn eq0 _ zero =
-    bendRwt inv (eqSym eq0) initOk
-  inductiveInvariantDC inv stepFn x0 initOk stepOk seqFn eq0 eqStep (suc n) =
-    bendRwt inv (eqSym (eqStep n))
-      (stepOk (seqFn n) (inductiveInvariantDC inv stepFn x0 initOk stepOk seqFn eq0 eqStep n))
-
   bellmanSelectAff : Nat -> (Nat -> Int) -> Nat
   bellmanSelectAff zero    _ = zero
   bellmanSelectAff (suc h) f =
@@ -1713,8 +1687,6 @@ learnerBendManifest = record
       ∷ quote RunsTo
       ∷ quote qStepSmn
       ∷ quote canonicalLearnerSemantics
-      ∷ quote ddcNat
-      ∷ quote inductiveInvariantDC
       ∷ []
   ; copyPolicy =
       (quote split2 , quote dupInt)
