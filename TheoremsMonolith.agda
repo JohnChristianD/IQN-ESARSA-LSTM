@@ -50,6 +50,67 @@ data Void : Set where
 ¬ A = A → Void
 open import Agda.Builtin.Coinduction public
 
+-- TypeTopology's Cantor continuity corollaries are proof-only dependencies.
+-- The negative-WLPO result is uniform continuity under double negation;
+-- the stronger Corollary 4.6 returns an actual Sigma modulus with MP.
+import MLTT.Spartan as TT-MLTT
+import UF.FunExt as TT-FunExt
+
+module CantorNegativeWLPO
+  (fe : TT-FunExt.funext TT-MLTT.𝓤₀ TT-MLTT.𝓤₀) where
+
+  open import TypeTopology.DecidabilityOfNonContinuity fe
+    using
+      ( ¬WLPO-iff-all-maps-are-¬¬-continuous
+      ; Corollary-4·5
+      ; Corollary-4·6
+      )
+
+  @0 negWLPO-iff-double-negated-NatInfinity-continuity : _
+  negWLPO-iff-double-negated-NatInfinity-continuity =
+    ¬WLPO-iff-all-maps-are-¬¬-continuous
+
+  @0 cantor-double-negated-uniform-continuity : _
+  cantor-double-negated-uniform-continuity = Corollary-4·5
+
+  @0 cantor-uniform-continuity-with-MP : _
+  cantor-uniform-continuity-with-MP = Corollary-4·6
+
+  @0 cantor-uniform-continuity-from-MP : _
+  cantor-uniform-continuity-from-MP =
+    \\ mp nwlpo κ f → TT-MLTT.pr₁ (Corollary-4·6 mp nwlpo) κ f
+
+  open import Agda.Builtin.Reflection
+    using
+      ( Term; TC; def; arg; arg-info; visible; modality; relevant
+      ; quantity-ω; unify
+      )
+  open import Agda.Builtin.Unit using (⊤)
+
+  private
+    visibleRelevant : Agda.Builtin.Reflection.ArgInfo
+    visibleRelevant = arg-info visible (modality relevant quantity-ω)
+
+  -- Reflected proof application. The kernel checks the fully applied
+  -- TypeTopology theorem against the goal; this is not a rewrite axiom.
+  macro
+    reflectCantorDoubleNegatedUniformity : Term → Term → Term → Term → TC ⊤
+    reflectCantorDoubleNegatedUniformity κ nwlpo f hole =
+      unify hole
+        (def (quote Corollary-4·5)
+          (arg visibleRelevant κ ∷
+           arg visibleRelevant nwlpo ∷
+           arg visibleRelevant f ∷ []))
+
+    reflectCantorUniformityWithMP : Term → Term → Term → Term → Term → TC ⊤
+    reflectCantorUniformityWithMP mp nwlpo κ f hole =
+      unify hole
+        (def (quote cantor-uniform-continuity-from-MP)
+          (arg visibleRelevant mp ∷
+           arg visibleRelevant nwlpo ∷
+           arg visibleRelevant κ ∷
+           arg visibleRelevant f ∷ []))
+
 -- Small product alias over the builtin dependent pair.
 infixr 4 _×_
 _×_ : Set → Set → Set
