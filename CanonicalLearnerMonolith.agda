@@ -1647,7 +1647,7 @@ pullMinLstmCellAff q1g1 q1o q1t q1i q1f sF dHiqn k0 k1 wi wig wfg wog act =
               split2 k1 (\ k1a k1b ->
               let gK0 = qmulAff 26 dF0a (qmulAff 26 k1a nx0a) + qmulAff 26 dF1a (qmulAff 26 k1b nx1a)
                   gK1 = qmulAff 26 dF0b (qmulAff 26 k0a nx0b) + qmulAff 26 dF1b (qmulAff 26 k0b nx1b)
-              in MkAffPair (MkAffPair cn3 hnOut) (MkAffPair (MkAffPair gK0 (MkAffPair gK1 gWi)) (MkAffPair gWig (MkAffPair gWfg gWog)))))))))))))))))))))))))))
+              in MkAffPair (MkAffPair cn3 hnOut) (MkAffPair (MkAffPair gK0 (MkAffPair gK1 gWi)) (MkAffPair gWig (MkAffPair gWfg gWog))))))))))))))))))))))))))
 
 stepQuantileAccAff :
   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
