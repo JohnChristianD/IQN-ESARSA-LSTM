@@ -1672,7 +1672,7 @@ stepCellFwd q1 sA sB iv0 lnEps k0 k1 wi wig wfg wog c x0 x1 =
                              let hNext = qm4GeLUSame q1e0 26 zg0
                              in withAffPair (coupledL2PairAff 26 iv0b hNext cn1) (\ normalized normalizerInv ->
                                   withPair normalized (\ hnL2 hDrop ->
-                                  MkCellAct nx0b nx1b ci1 f0e f0f cp1 cp2 cc1 igP1 igP2 fgP1 fgP2 ogP1 ogP2 gs2 fgNormForChad igNb ogAb cb cn2 cn3 cn4 zg1 hnL2 hDrop normalizerInv)))))))))))))))))))))))))))))))
+                                  MkCellAct nx0b nx1b ci1 f0e f0f cp1 cp2 cc1 igP1 igP2 fgP1 fgP2 ogP1 ogP2 gs2 fgNormForChad igNb ogAb cb cn2 cn3 cn4 zg1 hnL2 hDrop normalizerInv))))))))))))))))))))))))))))))))
 
 pullMinLstmCellAff :
   Int -> Int -> Int -> Int -> Int -> Int -> Int ->
