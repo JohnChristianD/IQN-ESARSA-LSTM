@@ -51,6 +51,11 @@ jobs:
           XDG_CACHE_HOME: ${{ github.workspace }}/.cache
         run: nix develop -L .#agda-ci -c agda2hs --disable-backend TheoremsMonolith.agda
 
+      - name: Typecheck inductive Cantor continuity with Agda2HS
+        env:
+          XDG_CACHE_HOME: ${{ github.workspace }}/.cache
+        run: nix develop -L .#agda-ci -c agda2hs --disable-backend CantorContinuity.agda
+
       - name: Typecheck canonical learner theorem layer with Agda2HS
         env:
           XDG_CACHE_HOME: ${{ github.workspace }}/.cache
