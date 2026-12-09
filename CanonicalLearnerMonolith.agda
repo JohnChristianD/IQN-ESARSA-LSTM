@@ -1786,8 +1786,8 @@ stepModelRaw
       in split2 cosT (\ cosTa cosTb ->
          let cosM = 67108864 + reluAff cosTa cosTb
          in split2 cosM (\ cosM0 cosM1 ->
-            split3 hnL2 (\ hl0 hl1 hl3 ->
-            split5 (qmulAff 26 hl0 cosM0) (\ hIqn0 hIqn1 hIqn2 hIqn3 hIqn4 ->
+            split4 hnL2 (\ hl0 hl1 hl3 hl4 ->
+            split4 (qmulAff 26 hl0 cosM0) (\ hIqn0 hIqn1 hIqn2 hIqn3 ->
             split3 vw (\ vwa vwb vwc ->
             let noisyTerm = hsShiftR (qmulAff 26 hl1 (qmulAff 26 eIn eOut)) noisySh
                 vEst = qmulAff 26 vwa hIqn0 + noisyTerm
@@ -1806,7 +1806,7 @@ stepModelRaw
                   in split8 dk (\ dkA dkB dkC dkD dkE dkF dkG dkH ->
                      let aWMean = libdivideS64ScaledAff (wSum + (0 * (sD + sE))) 26 (tc1 * 67108864)
                          dHiqn  = qmulAff 26 (vwb + awAct - aWMean) cosM1
-                         cellRe = MkCellAct nx0b nx1b ci1 f0e f0f cp1 cp2 cc1 igP1 igP2 fgP1 fgP2 ogP1 ogP2 gs2 igNb ogAb cb cn2 cn3 cn4 zg1 hIqn4 d0c d1c
+                         cellRe = MkCellAct nx0b nx1b ci1 f0e f0f cp1 cp2 cc1 igP1 igP2 fgP1 fgP2 ogP1 ogP2 gs2 igNb ogAb cb cn2 cn3 cn4 zg1 hl4 d0c d1c
                      in withAffPair
                           (pullMinLstmCellAff q1g1 (q1o0 + q1o1) (q1t0 + q1t1) (q1i0 + q1i1) (q1f0 + q1f1) sF
                              dHiqn k0b k1b wib wigb wfgb wogb cellRe)
