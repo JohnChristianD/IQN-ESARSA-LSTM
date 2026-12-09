@@ -53,6 +53,7 @@ import qualified Prelude as RawPrelude
 postulate
   hsShiftR  : Int -> Int -> Int
   hsShiftL  : Int -> Int -> Int
+  hsCountLeadingZeros : Int -> Int
   hsBangApp : ∀ {a b : Set} -> (a -> b) -> a -> b
   hsSeq     : ∀ {a b : Set} -> a -> b -> b
   dupInt    : Int -> (Int × Int)
@@ -68,6 +69,7 @@ postulate
 
 {-# COMPILE AGDA2HS hsShiftR  existing-class #-}
 {-# COMPILE AGDA2HS hsShiftL  existing-class #-}
+{-# COMPILE AGDA2HS hsCountLeadingZeros existing-class #-}
 {-# COMPILE AGDA2HS hsBangApp existing-class #-}
 {-# COMPILE AGDA2HS hsSeq     existing-class #-}
 {-# COMPILE AGDA2HS dupInt    existing-class #-}
@@ -82,6 +84,8 @@ hsShiftR :: Int -> Int -> Int
 hsShiftR = Bits.shiftR
 hsShiftL :: Int -> Int -> Int
 hsShiftL = Bits.shiftL
+hsCountLeadingZeros :: Int -> Int
+hsCountLeadingZeros = Bits.countLeadingZeros
 hsBangApp :: (a -> b) -> a -> b
 hsBangApp = (RawPrelude.$!)
 hsSeq :: a -> b -> b
@@ -720,21 +724,10 @@ qm4GeLUAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int 
 qm4GeLUAff q1a q1b q1c q1d q1e sh x0 x1 x2 x3 x4 x5 x6 =
   qmulAff sh x0 (qm4Aff q1a q1b q1c q1d q1e x1 x2 x3 x4 x5 x6 0)
 
-bitLenStepAff : Int -> Int -> Int -> (Int × Int)
-bitLenStepAff sh x acc =
-  split2 sh (\ sh0 sh1 ->
-    split2 x (\ x0 x1 ->
-      split2 (hsSelectInt (0 < hsShiftR x0 sh0) sh1 0) (\ b0 b1 ->
-        (hsShiftR x1 b0 , acc + b1))))
-
+-- Positive-domain bit length via GHC's primitive integral CLZ instance.
+-- All callers normalize the argument to at least one.
 bitLenPos62Aff : Int -> Int
-bitLenPos62Aff d =
-  withPair (bitLenStepAff 32 d 1) (\ x0 a0 ->
-    withPair (bitLenStepAff 16 x0 a0) (\ x1 a1 ->
-      withPair (bitLenStepAff 8 x1 a1) (\ x2 a2 ->
-        withPair (bitLenStepAff 4 x2 a2) (\ x3 a3 ->
-          withPair (bitLenStepAff 2 x3 a3) (\ x4 a4 ->
-            withPair (bitLenStepAff 1 x4 a4) (\ _ a5 -> a5))))))
+bitLenPos62Aff d = 64 - hsCountLeadingZeros (hsMaxInt d 1)
 
 nrStep30Aff : Int -> Int -> Int
 nrStep30Aff m y =
@@ -1223,7 +1216,6 @@ stepQuantileAccAff q1 ts5Pct qIdx hL2 vEst aMean wAct r3 gamma3 vSoft (tau ∷ t
 {-# COMPILE AGDA2HS qm4Aff #-}
 {-# COMPILE AGDA2HS qm4GeLUAff #-}
 {-# COMPILE AGDA2HS qm4GeLUDerivSame #-}
-{-# COMPILE AGDA2HS bitLenStepAff #-}
 {-# COMPILE AGDA2HS bitLenPos62Aff #-}
 {-# COMPILE AGDA2HS nrStep30Aff #-}
 {-# COMPILE AGDA2HS divClzNrAff #-}
@@ -1434,6 +1426,7 @@ learnerBendManifest = record
       ∷ quote dupBool
       ∷ quote hsShiftR
       ∷ quote hsShiftL
+      ∷ quote hsCountLeadingZeros
       ∷ quote hsBangApp
       ∷ quote hsSeq
       ∷ quote Number.fromNat
@@ -1510,7 +1503,6 @@ learnerBendManifest = record
       ∷ quote qm4Aff
       ∷ quote qm4GeLUAff
       ∷ quote qm4GeLUDerivSame
-      ∷ quote bitLenStepAff
       ∷ quote bitLenPos62Aff
       ∷ quote nrStep30Aff
       ∷ quote divClzNrAff
