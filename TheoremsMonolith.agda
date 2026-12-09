@@ -111,6 +111,15 @@ module CantorNegativeWLPO
            arg visibleRelevant κ ∷
            arg visibleRelevant f ∷ []))
 
+  -- These erased checks force both reflected paths through Agda's kernel.
+  @0 reflectedCorollary45Smoke : _
+  reflectedCorollary45Smoke =
+    λ κ nwlpo f → reflectCantorDoubleNegatedUniformity κ nwlpo f
+
+  @0 reflectedCorollary46Smoke : _
+  reflectedCorollary46Smoke =
+    λ mp nwlpo κ f → reflectCantorUniformityWithMP mp nwlpo κ f
+
 -- Small product alias over the builtin dependent pair.
 infixr 4 _×_
 _×_ : Set → Set → Set
