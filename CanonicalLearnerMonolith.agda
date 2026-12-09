@@ -36,7 +36,7 @@ open import Agda.Builtin.Reflection public
     ; Clause; clause; absurd-clause
     ; Definition; function; data-type; record-type; data-cons; axiom; prim-fun
     ; strErr
-    ; TC; bindTC; returnTC; unify; typeError; quoteTC; getDefinition; getType
+    ; TC; bindTC; returnTC; unify; typeError; quoteTC; getDefinition; getType; checkType
     )
   renaming (Type to ReflType; abs to reflAbs; pi to reflPi)
 import Agda.Builtin.Reflection as Refl
@@ -1221,15 +1221,18 @@ private
 macro
   libdivideS64ScaledAff : Term -> Term -> Term -> Term -> TC ⊤
   libdivideS64ScaledAff numerator scale divisor hole =
+    bindTC (checkType numerator (def (quote Int) [])) (λ n ->
+    bindTC (checkType scale (def (quote Int) [])) (λ s ->
+    bindTC (checkType divisor (def (quote Int) [])) (λ d ->
     unify hole
       (def (quote libdivideS64BranchfreeDo)
         (arg libdivideVisibleRelevant
           (def (quote hsShiftL)
-            (arg libdivideVisibleRelevant numerator ∷
-             arg libdivideVisibleRelevant scale ∷ [])) ∷
+            (arg libdivideVisibleRelevant n ∷
+             arg libdivideVisibleRelevant s ∷ [])) ∷
          arg libdivideVisibleRelevant
           (def (quote libdivideS64BranchfreeGen)
-            (arg libdivideVisibleRelevant divisor ∷ [])) ∷ []))
+            (arg libdivideVisibleRelevant d ∷ [])) ∷ [])))))
 
 @0 reflectedLibdivideS64Smoke :
   (numerator scale divisor : Int) -> Int
