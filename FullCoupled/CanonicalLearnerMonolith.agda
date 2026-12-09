@@ -121,7 +121,7 @@ withAffPair (MkAffPair x y) k = k x y
 {-# COMPILE AGDA2HS withAffPair #-}
 
 -- ============================================================================
--- PART II. DEMARCATED METATHEORY MODULE (SYNTHETIC COMPUTING SMN + DC + Weak Brouwer)
+-- PART II. DEMARCATED METATHEORY MODULE (SYNTHETIC COMPUTING SMN + DEPENDENT CHOICE)
 -- ============================================================================
 
 module Metatheory where
@@ -273,11 +273,6 @@ module Metatheory where
           (RunsTo e (qPair idx x) v ->
            RunsTo (qSmn e idx) x v)
 
-  acChoice : ∀ {A B : Set} {R : A -> B -> Set} ->
-             (∀ x -> Exists B (R x)) ->
-             Exists (A -> B) (\ f -> ∀ x -> R x (f x))
-  acChoice f = witness (\ x -> Exists.val (f x)) (\ x -> Exists.prf (f x))
-
   ddcNat : ∀ {X : Nat -> Set} (r : ∀ n -> X n -> X (suc n) -> Set) (x0 : X zero) ->
            (∀ n (x : X n) -> Exists (X (suc n)) (\ y -> r n x y)) ->
            Exists (∀ n -> X n) (\ seqFn -> AffPair (seqFn zero ≡ x0) (∀ n -> r n (seqFn n) (seqFn (suc n))))
@@ -289,11 +284,6 @@ module Metatheory where
 
       prfStep : ∀ n -> r n (seqFn n) (seqFn (suc n))
       prfStep n = Exists.prf (step n (seqFn n))
-
-  dcNat : ∀ {a : Set} (r : a -> a -> Set) (x0 : a) ->
-          (∀ x -> Exists a (\ y -> r x y)) ->
-          Exists (Nat -> a) (\ seqFn -> AffPair (seqFn zero ≡ x0) (∀ n -> r (seqFn n) (seqFn (suc n))))
-  dcNat {a} r x0 step = ddcNat {X = \ _ -> a} (\ _ -> r) x0 (\ _ -> step)
 
   @0 inductiveInvariantDC :
     ∀ {a : Set} (inv : a -> Set) (stepFn : a -> a) (x0 : a) ->
@@ -1723,9 +1713,7 @@ learnerBendManifest = record
       ∷ quote RunsTo
       ∷ quote qStepSmn
       ∷ quote canonicalLearnerSemantics
-      ∷ quote acChoice
       ∷ quote ddcNat
-      ∷ quote dcNat
       ∷ quote inductiveInvariantDC
       ∷ []
   ; copyPolicy =
