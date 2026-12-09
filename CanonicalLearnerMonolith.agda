@@ -1605,7 +1605,7 @@ data CellAct : Set where
     Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
     Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
     Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-    Int ->
+    Int -> Int ->
     CellAct
 
 withCellAct :
@@ -1613,9 +1613,9 @@ withCellAct :
   (Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
    Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
    Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-   Int -> a) -> a
-withCellAct (MkCellAct v0 v1 v2 v3 v4 v5 v6 v7 v8 v9 v10 v11 v12 v13 v14 v15 v16 v17 v18 v19 v20 v21 v22 v23 v24) k =
-  k v0 v1 v2 v3 v4 v5 v6 v7 v8 v9 v10 v11 v12 v13 v14 v15 v16 v17 v18 v19 v20 v21 v22 v23 v24
+   Int -> Int -> a) -> a
+withCellAct (MkCellAct v0 v1 v2 v3 v4 v5 v6 v7 v8 v9 v10 v11 v12 v13 v14 v15 v16 v17 v18 v19 v20 v21 v22 v23 v24 v25) k =
+  k v0 v1 v2 v3 v4 v5 v6 v7 v8 v9 v10 v11 v12 v13 v14 v15 v16 v17 v18 v19 v20 v21 v22 v23 v24 v25
 
 {-# COMPILE AGDA2HS CellAct #-}
 {-# COMPILE AGDA2HS withCellAct #-}
@@ -1660,10 +1660,11 @@ stepCellFwd q1 sA sB iv0 lnEps k0 k1 wi wig wfg wog c x0 x1 =
                     let fgNorm = libdivideS64ScaledAff fgRb 26 gs0
                         igNorm = libdivideS64ScaledAff igRb 26 gs1
                         ogAct  = qm4Same q1d ogP0
-                    in split2 igNorm (\ igNa igNb ->
+                    in split2 fgNorm (\ fgNormForChad fgNormForMonoid ->
+                     split2 igNorm (\ igNa igNb ->
                        split2 ogAct (\ ogAa ogAb ->
                        split2 c (\ ca cb ->
-                       withPair (minLstmMonoidComposeAff 26 fgNorm (qmulAff 26 igNa cc0) 67108864 0) (\ aMon bMon ->
+                       withPair (minLstmMonoidComposeAff 26 fgNormForMonoid (qmulAff 26 igNa cc0) 67108864 0) (\ aMon bMon ->
                        let cNext = minLstmApplyMonoidAff 26 aMon bMon ca
                        in split5 cNext (\ cn0 cn1 cn2 cn3 cn4 ->
                           let zGeLU = qmulAff 26 ogAa cn0
@@ -1671,7 +1672,7 @@ stepCellFwd q1 sA sB iv0 lnEps k0 k1 wi wig wfg wog c x0 x1 =
                              let hNext = qm4GeLUSame q1e0 26 zg0
                              in withAffPair (coupledL2PairAff 26 iv0b hNext cn1) (\ normalized normalizerInv ->
                                   withPair normalized (\ hnL2 hDrop ->
-                                  MkCellAct nx0b nx1b ci1 f0e f0f cp1 cp2 cc1 igP1 igP2 fgP1 fgP2 ogP1 ogP2 gs2 igNb ogAb cb cn2 cn3 cn4 zg1 hnL2 hDrop normalizerInv)))))))))))))))))))))))))))))))
+                                  MkCellAct nx0b nx1b ci1 f0e f0f cp1 cp2 cc1 igP1 igP2 fgP1 fgP2 ogP1 ogP2 gs2 fgNormForChad igNb ogAb cb cn2 cn3 cn4 zg1 hnL2 hDrop normalizerInv)))))))))))))))))))))))))))))))
 
 pullMinLstmCellAff :
   Int -> Int -> Int -> Int -> Int -> Int -> Int ->
@@ -1679,7 +1680,7 @@ pullMinLstmCellAff :
   CellAct ->
   AffPair (AffPair Int Int) (AffPair (AffPair Int (AffPair Int Int)) (AffPair Int (AffPair Int Int)))
 pullMinLstmCellAff q1g1 q1o q1t q1i q1f sF dHiqn k0 k1 wi wig wfg wog act =
-  withCellAct act (\ nx0 nx1 ci1 f0e f0f cp1 cp2 cc1 igP1 igP2 fgP1 fgP2 ogP1 ogP2 gs2 igNb ogAb cb cn2 cn3 cn4 zg1 hnL2 hDrop invNorm ->
+  withCellAct act (\ nx0 nx1 ci1 f0e f0f cp1 cp2 cc1 igP1 igP2 fgP1 fgP2 ogP1 ogP2 gs2 fgNorm igNb ogAb cb cn2 cn3 cn4 zg1 hnL2 hDrop invNorm ->
   split2 hnL2 (\ hnBack hnOut ->
   withPair (pullCoupledL2PairAff 26 dHiqn 0 hnBack hDrop invNorm) (\ dHidden dCellNorm ->
   split2 q1o (\ q1o0 q1o1 ->
@@ -1820,7 +1821,7 @@ stepModelRaw
   split2 iv0 (\ iv0a iv0b ->
   split2 lnEps (\ leA leB ->
   withCellAct (stepCellFwd q1b sA sB iv0a leA k0a k1a wia wiga wfga woga c x0 x1)
-    (\ nx0b nx1b ci1 f0e f0f cp1 cp2 cc1 igP1 igP2 fgP1 fgP2 ogP1 ogP2 gs2 igNb ogAb cb cn2 cn3 cn4 zg1 hnL2 d0c d1c ->
+    (\ nx0b nx1b ci1 f0e f0f cp1 cp2 cc1 igP1 igP2 fgP1 fgP2 ogP1 ogP2 gs2 fgNorm igNb ogAb cb cn2 cn3 cn4 zg1 hnL2 d0c d1c ->
       split3 tau (\ tau0 tau1 tau2 ->
       let cosT = qcosPiAff q1f tau0 qIdx
       in split2 cosT (\ cosTa cosTb ->
@@ -1846,7 +1847,7 @@ stepModelRaw
                   in split8 dk (\ dkA dkB dkC dkD dkE dkF dkG dkH ->
                      let aWMean = libdivideS64ScaledAff (wSum + (0 * (sD + sE))) 26 (tc1 * 67108864)
                          dHiqn  = qmulAff 26 (vwb + awAct - aWMean) cosM1
-                         cellRe = MkCellAct nx0b nx1b ci1 f0e f0f cp1 cp2 cc1 igP1 igP2 fgP1 fgP2 ogP1 ogP2 gs2 igNb ogAb cb cn2 cn3 cn4 zg1 hl4 d0c d1c
+                         cellRe = MkCellAct nx0b nx1b ci1 f0e f0f cp1 cp2 cc1 igP1 igP2 fgP1 fgP2 ogP1 ogP2 gs2 fgNorm igNb ogAb cb cn2 cn3 cn4 zg1 hl4 d0c d1c
                      in withAffPair
                           (pullMinLstmCellAff q1g1 (q1o0 + q1o1) (q1t0 + q1t1) (q1i0 + q1i1) (q1f0 + q1f1) sF
                              dHiqn k0b k1b wib wigb wfgb wogb cellRe)
