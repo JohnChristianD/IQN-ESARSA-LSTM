@@ -100,3 +100,38 @@ connectedRolloutInvariantDC inv h x0 x1 eIn eOut r3 tau qIdx actIdx m0 initOk st
        (AffPair.affSnd (Exists.prf dcCert))
        n
 
+-- Constructive invariant induction for a counter-indexed CRN stream.
+-- The transition varies with n, so this proof uses the actual DDC witness
+-- for each successor rather than pretending the CRN step is stationary.
+@0 connectedRolloutCRNInvariantDC :
+  (inv : Nat -> Model -> Set) ->
+  (h : Hyper) ->
+  (key0 key1 episode noiseSite blockIndex : Int) ->
+  (anti : Bool) ->
+  (counterAt : Nat -> Int) ->
+  (x0 x1 r3 tau qIdx actIdx : Int) ->
+  (m0 : Model) ->
+  inv zero m0 ->
+  (∀ n m -> inv n m ->
+    inv (suc n)
+      (stepModelConnectedCRN canonicalLearnerSemantics h
+        key0 key1 episode (counterAt n) noiseSite blockIndex anti
+        x0 x1 r3 tau qIdx actIdx m)) ->
+  ∀ n -> inv n
+    (Exists.val
+      (connectedRolloutCRNDC h key0 key1 episode noiseSite blockIndex anti
+        counterAt x0 x1 r3 tau qIdx actIdx m0) n)
+connectedRolloutCRNInvariantDC inv h key0 key1 episode noiseSite blockIndex anti
+  counterAt x0 x1 r3 tau qIdx actIdx m0 initOk stepOk =
+  go zero
+  where
+    rollout = connectedRolloutCRNDC h key0 key1 episode noiseSite blockIndex anti
+      counterAt x0 x1 r3 tau qIdx actIdx m0
+    sequence = Exists.val rollout
+    stepWitness = AffPair.affSnd (Exists.prf rollout)
+
+    go : (n : Nat) -> inv n (sequence n)
+    go zero = initOk
+    go (suc n) with stepWitness n
+    ... | refl = stepOk n (sequence n) (go n)
+
