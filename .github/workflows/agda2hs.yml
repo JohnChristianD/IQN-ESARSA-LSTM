@@ -71,7 +71,7 @@ jobs:
               index($0, "{-# REWRITE") {
                 sub(/^.*\{-# REWRITE[[:space:]]+/, "")
                 sub(/[[:space:]]+#-}.*/, "")
-                gsub(/[[:space:]]+/, "\\n")
+                gsub(/[[:space:]]+/, "\n")
                 print
               }
             ' "$1" | sed '/^$/d' | sort -u
@@ -79,7 +79,7 @@ jobs:
 
           learner_expected="$(sed -n '/; rewriteRules =/,/; metatheorySymbols =/p' CanonicalLearnerMonolith.agda \
             | grep -oE 'quote [[:alnum:]_.]+' | awk '{print $2}' | sort -u)"
-          theorem_expected="$(printf '%s\\n' elZero elInt elArr elProd elVar elAll | sort -u)"
+          theorem_expected="$(printf '%s\n' elZero elInt elArr elProd elVar elAll | sort -u)"
 
           while IFS= read -r file; do
             case "$file" in
