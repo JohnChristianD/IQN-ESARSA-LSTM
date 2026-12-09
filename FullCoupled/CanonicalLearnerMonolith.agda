@@ -5,8 +5,8 @@
 --no-projection-like
 --no-fast-reduce
 --erased-quotients
+--sized-types
 --no-termination-check
---guardedness
 #-}
 
 module FullCoupled.CanonicalLearnerMonolith where
@@ -18,6 +18,7 @@ open import Agda.Builtin.String public using () renaming (String to ReflString)
 open import Agda.Builtin.Erased.Funext public
 open import Agda.Builtin.Float public
 open import Haskell.Prelude public
+open import Haskell.Prim.Thunk public using (Thunk; delay; force)
 -- Keep the unqualified, extraction-facing reflection surface explicit.
 -- The complete metaprogramming API is also available under ReflectionAPI.*,
 -- without polluting the runtime module's unqualified namespace.
@@ -52,6 +53,7 @@ import qualified Prelude as RawPrelude
 postulate
   hsShiftR  : Int -> Int -> Int
   hsShiftL  : Int -> Int -> Int
+  hsCountLeadingZeros : Int -> Int
   hsBangApp : ∀ {a b : Set} -> (a -> b) -> a -> b
   hsSeq     : ∀ {a b : Set} -> a -> b -> b
   dupInt    : Int -> (Int × Int)
@@ -67,6 +69,7 @@ postulate
 
 {-# COMPILE AGDA2HS hsShiftR  existing-class #-}
 {-# COMPILE AGDA2HS hsShiftL  existing-class #-}
+{-# COMPILE AGDA2HS hsCountLeadingZeros existing-class #-}
 {-# COMPILE AGDA2HS hsBangApp existing-class #-}
 {-# COMPILE AGDA2HS hsSeq     existing-class #-}
 {-# COMPILE AGDA2HS dupInt    existing-class #-}
@@ -81,6 +84,8 @@ hsShiftR :: Int -> Int -> Int
 hsShiftR = Bits.shiftR
 hsShiftL :: Int -> Int -> Int
 hsShiftL = Bits.shiftL
+hsCountLeadingZeros :: Int -> Int
+hsCountLeadingZeros = Bits.countLeadingZeros
 hsBangApp :: (a -> b) -> a -> b
 hsBangApp = (RawPrelude.$!)
 hsSeq :: a -> b -> b
@@ -121,7 +126,7 @@ withAffPair (MkAffPair x y) k = k x y
 {-# COMPILE AGDA2HS withAffPair #-}
 
 -- ============================================================================
--- PART II. DEMARCATED METATHEORY MODULE (SYNTHETIC COMPUTING SMN + DC + Weak Brouwer)
+-- PART II. DEMARCATED METATHEORY MODULE (SYNTHETIC COMPUTING SMN + DEPENDENT CHOICE)
 -- ============================================================================
 
 module Metatheory where
@@ -272,42 +277,6 @@ module Metatheory where
            RunsTo e (qPair idx x) v)
           (RunsTo e (qPair idx x) v ->
            RunsTo (qSmn e idx) x v)
-
-  acChoice : ∀ {A B : Set} {R : A -> B -> Set} ->
-             (∀ x -> Exists B (R x)) ->
-             Exists (A -> B) (\ f -> ∀ x -> R x (f x))
-  acChoice f = witness (\ x -> Exists.val (f x)) (\ x -> Exists.prf (f x))
-
-  ddcNat : ∀ {X : Nat -> Set} (r : ∀ n -> X n -> X (suc n) -> Set) (x0 : X zero) ->
-           (∀ n (x : X n) -> Exists (X (suc n)) (\ y -> r n x y)) ->
-           Exists (∀ n -> X n) (\ seqFn -> AffPair (seqFn zero ≡ x0) (∀ n -> r n (seqFn n) (seqFn (suc n))))
-  ddcNat {X} r x0 step = witness seqFn (MkAffPair refl prfStep)
-    where
-      seqFn : ∀ n -> X n
-      seqFn zero    = x0
-      seqFn (suc n) = Exists.val (step n (seqFn n))
-
-      prfStep : ∀ n -> r n (seqFn n) (seqFn (suc n))
-      prfStep n = Exists.prf (step n (seqFn n))
-
-  dcNat : ∀ {a : Set} (r : a -> a -> Set) (x0 : a) ->
-          (∀ x -> Exists a (\ y -> r x y)) ->
-          Exists (Nat -> a) (\ seqFn -> AffPair (seqFn zero ≡ x0) (∀ n -> r (seqFn n) (seqFn (suc n))))
-  dcNat {a} r x0 step = ddcNat {X = \ _ -> a} (\ _ -> r) x0 (\ _ -> step)
-
-  @0 inductiveInvariantDC :
-    ∀ {a : Set} (inv : a -> Set) (stepFn : a -> a) (x0 : a) ->
-    inv x0 ->
-    (∀ x -> inv x -> inv (stepFn x)) ->
-    (seqFn : Nat -> a) ->
-    seqFn zero ≡ x0 ->
-    (∀ n -> seqFn (suc n) ≡ stepFn (seqFn n)) ->
-    ∀ n -> inv (seqFn n)
-  inductiveInvariantDC inv _ x0 initOk _ seqFn eq0 _ zero =
-    bendRwt inv (eqSym eq0) initOk
-  inductiveInvariantDC inv stepFn x0 initOk stepOk seqFn eq0 eqStep (suc n) =
-    bendRwt inv (eqSym (eqStep n))
-      (stepOk (seqFn n) (inductiveInvariantDC inv stepFn x0 initOk stepOk seqFn eq0 eqStep n))
 
   bellmanSelectAff : Nat -> (Nat -> Int) -> Nat
   bellmanSelectAff zero    _ = zero
@@ -735,8 +704,6 @@ reluAff signInput magnitude = hsSelectInt (0 < signInput) magnitude 0
 qmulAff : Int -> Int -> Int -> Int
 qmulAff sh a b = hsShiftR (a * b) sh
 
-bdivAff : Int -> Int -> Int -> Int
-bdivAff num inv30 sh = hsShiftR (num * inv30) sh
 
 whbfPairAff : Int -> Int -> Int -> Int -> (Int × Int)
 whbfPairAff x0a x1a x0b x1b = (hsShiftR (x0a + x1a) 1 , hsShiftR (x0b - x1b) 1)
@@ -757,21 +724,10 @@ qm4GeLUAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int 
 qm4GeLUAff q1a q1b q1c q1d q1e sh x0 x1 x2 x3 x4 x5 x6 =
   qmulAff sh x0 (qm4Aff q1a q1b q1c q1d q1e x1 x2 x3 x4 x5 x6 0)
 
-bitLenStepAff : Int -> Int -> Int -> (Int × Int)
-bitLenStepAff sh x acc =
-  split2 sh (\ sh0 sh1 ->
-    split2 x (\ x0 x1 ->
-      split2 (hsSelectInt (0 < hsShiftR x0 sh0) sh1 0) (\ b0 b1 ->
-        (hsShiftR x1 b0 , acc + b1))))
-
+-- Positive-domain bit length via GHC's primitive integral CLZ instance.
+-- All callers normalize the argument to at least one.
 bitLenPos62Aff : Int -> Int
-bitLenPos62Aff d =
-  withPair (bitLenStepAff 32 d 1) (\ x0 a0 ->
-    withPair (bitLenStepAff 16 x0 a0) (\ x1 a1 ->
-      withPair (bitLenStepAff 8 x1 a1) (\ x2 a2 ->
-        withPair (bitLenStepAff 4 x2 a2) (\ x3 a3 ->
-          withPair (bitLenStepAff 2 x3 a3) (\ x4 a4 ->
-            withPair (bitLenStepAff 1 x4 a4) (\ _ a5 -> a5))))))
+bitLenPos62Aff d = 64 - hsCountLeadingZeros (hsMaxInt d 1)
 
 nrStep30Aff : Int -> Int -> Int
 nrStep30Aff m y =
@@ -1256,12 +1212,10 @@ stepQuantileAccAff q1 ts5Pct qIdx hL2 vEst aMean wAct r3 gamma3 vSoft (tau ∷ t
 {-# COMPILE AGDA2HS monusAff #-}
 {-# COMPILE AGDA2HS reluAff #-}
 {-# COMPILE AGDA2HS qmulAff #-}
-{-# COMPILE AGDA2HS bdivAff #-}
 {-# COMPILE AGDA2HS whbfPairAff #-}
 {-# COMPILE AGDA2HS qm4Aff #-}
 {-# COMPILE AGDA2HS qm4GeLUAff #-}
 {-# COMPILE AGDA2HS qm4GeLUDerivSame #-}
-{-# COMPILE AGDA2HS bitLenStepAff #-}
 {-# COMPILE AGDA2HS bitLenPos62Aff #-}
 {-# COMPILE AGDA2HS nrStep30Aff #-}
 {-# COMPILE AGDA2HS divClzNrAff #-}
@@ -1472,6 +1426,7 @@ learnerBendManifest = record
       ∷ quote dupBool
       ∷ quote hsShiftR
       ∷ quote hsShiftL
+      ∷ quote hsCountLeadingZeros
       ∷ quote hsBangApp
       ∷ quote hsSeq
       ∷ quote Number.fromNat
@@ -1544,12 +1499,10 @@ learnerBendManifest = record
       ∷ quote monusAff
       ∷ quote reluAff
       ∷ quote qmulAff
-      ∷ quote bdivAff
       ∷ quote whbfPairAff
       ∷ quote qm4Aff
       ∷ quote qm4GeLUAff
       ∷ quote qm4GeLUDerivSame
-      ∷ quote bitLenStepAff
       ∷ quote bitLenPos62Aff
       ∷ quote nrStep30Aff
       ∷ quote divClzNrAff
@@ -1614,6 +1567,7 @@ learnerBendManifest = record
   ; trustedAxioms =
       quote hsShiftR
       ∷ quote hsShiftL
+      ∷ quote hsCountLeadingZeros
       ∷ quote hsBangApp
       ∷ quote hsSeq
       ∷ quote hsSelectInt
@@ -1723,10 +1677,6 @@ learnerBendManifest = record
       ∷ quote RunsTo
       ∷ quote qStepSmn
       ∷ quote canonicalLearnerSemantics
-      ∷ quote acChoice
-      ∷ quote ddcNat
-      ∷ quote dcNat
-      ∷ quote inductiveInvariantDC
       ∷ []
   ; copyPolicy =
       (quote split2 , quote dupInt)
