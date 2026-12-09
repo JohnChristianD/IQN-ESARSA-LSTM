@@ -1,5 +1,8 @@
 #include <stdint.h>
+#include <limits.h>
 #include "libdivide.h"
+
+_Static_assert(sizeof(int64_t) == sizeof(intptr_t), "libdivide FFI requires 64-bit Haskell Int");
 
 /* Exact signed 64-bit quotient via libdivide.h's branchful API.
    The divisor must be nonzero, as required by libdivide. */
