@@ -5,7 +5,6 @@
 --no-projection-like
 --no-fast-reduce
 --erased-quotients
---sized-types
 --no-termination-check
 #-}
 
@@ -15,10 +14,11 @@ open import Agda.Primitive using (Level ; lzero ; lsuc ; _⊔_) public
 open import Agda.Builtin.Equality.Rewrite public
 open import Agda.Builtin.Sigma public using (Σ) renaming (_,_ to _Σ,_)
 open import Agda.Builtin.String public using () renaming (String to ReflString)
+-- --erased-quotients also enables erased function extensionality.
 open import Agda.Builtin.Erased.Funext public
+open import Agda.Builtin.Erased.Quotient public
 open import Agda.Builtin.Float public
 open import Haskell.Prelude public
-open import Haskell.Prim.Thunk public using (Thunk; delay; force)
 -- Keep the unqualified, extraction-facing reflection surface explicit.
 -- The complete metaprogramming API is also available under ReflectionAPI.*,
 -- without polluting the runtime module's unqualified namespace.
@@ -171,15 +171,32 @@ module Metatheory where
   lookupTy dZero    (cons h _)   = h
   lookupTy (dSuc n) (cons _ rst) = lookupTy n rst
 
-  postulate
-    El     : Depth -> Env -> Ty -> Set
-    elZero : ∀ e c -> El dZero e c ≡ Int
-    elInt  : ∀ d e -> El (dSuc d) e tInt ≡ Int
-    elArr  : ∀ d e a b -> El (dSuc d) e (tArr a b) ≡ (El d e a -> El d e b)
-    elProd : ∀ d e a b -> El (dSuc d) e (tProd a b) ≡ AffPair (El d e a) (El d e b)
-    elVar  : ∀ d e i -> El (dSuc d) e (tVar i) ≡ El d e (lookupTy i e)
-    elAll  : ∀ d e body -> El (dSuc d) e (tAll body) ≡ ((a : Ty) -> El d (cons a e) body)
-  {-# REWRITE elZero elInt elArr elProd elVar elAll #-}
+  El : Depth -> Env -> Ty -> Set
+  El dZero     e c           = Int
+  El (dSuc d)  e tInt        = Int
+  El (dSuc d)  e (tArr a b)  = El d e a -> El d e b
+  El (dSuc d)  e (tProd a b) = AffPair (El d e a) (El d e b)
+  El (dSuc d)  e (tVar i)    = El d e (lookupTy i e)
+  El (dSuc d)  e (tAll body) = (a : Ty) -> El d (cons a e) body
+
+  -- Definitional computation lemmas; no postulated rewrite equations.
+  @0 elZero : ∀ e c -> El dZero e c ≡ Int
+  elZero e c = refl
+
+  @0 elInt : ∀ d e -> El (dSuc d) e tInt ≡ Int
+  elInt d e = refl
+
+  @0 elArr : ∀ d e a b -> El (dSuc d) e (tArr a b) ≡ (El d e a -> El d e b)
+  elArr d e a b = refl
+
+  @0 elProd : ∀ d e a b -> El (dSuc d) e (tProd a b) ≡ AffPair (El d e a) (El d e b)
+  elProd d e a b = refl
+
+  @0 elVar : ∀ d e i -> El (dSuc d) e (tVar i) ≡ El d e (lookupTy i e)
+  elVar d e i = refl
+
+  @0 elAll : ∀ d e body -> El (dSuc d) e (tAll body) ≡ ((a : Ty) -> El d (cons a e) body)
+  elAll d e body = refl
 
   data Bot : Set where
 
@@ -206,17 +223,6 @@ module Metatheory where
 
   {-# BUILTIN REWRITE _↦_ #-}
 
-  postulate
-    resize        : {i j : Level} → Set i → Set j
-    resize-id     : {i j : Level} {X : Set i} → resize {i} {j} X ↦ X
-    resize-in     : {i j : Level} {X : Set i} → X → resize {i} {j} X
-    resize-in-id  : {i j : Level} {X : Set i} (x : X) → resize-in {i} {j} {X} x ↦ x
-    resize-out    : {i j : Level} {X : Set i} → resize {i} {j} X → X
-    resize-out-id : {i j : Level} {X : Set i} (r : resize {i} {j} X) → resize-out {i} {j} {X} r ↦ r
-
-  {-# REWRITE resize-id #-}
-  {-# REWRITE resize-in-id #-}
-  {-# REWRITE resize-out-id #-}
 
   postulate
     qStep : Nat -> Nat -> Nat -> StepRes
@@ -438,6 +444,257 @@ module Metatheory where
   optCert = var optIx
 
 open Metatheory public
+
+-- Constructive dependent choice over a sequence of possibly distinct fibres.
+-- Each successor selector is explicit Sigma-style witness data; recursion on
+-- Nat assembles the sequence without a dependent-choice postulate.
+ddcNat : ∀ {X : Nat -> Set} (r : ∀ n -> X n -> X (suc n) -> Set) (x0 : X zero) ->
+         (∀ n (x : X n) -> Exists (X (suc n)) (\ y -> r n x y)) ->
+         Exists (∀ n -> X n)
+           (\ seqFn -> AffPair (seqFn zero ≡ x0)
+             (∀ n -> r n (seqFn n) (seqFn (suc n))))
+ddcNat {X} r x0 step = witness seqFn (MkAffPair refl prfStep)
+  where
+    seqFn : ∀ n -> X n
+    seqFn zero    = x0
+    seqFn (suc n) = Exists.val (step n (seqFn n))
+
+    prfStep : ∀ n -> r n (seqFn n) (seqFn (suc n))
+    prfStep n = Exists.prf (step n (seqFn n))
+
+@0 inductiveInvariantDC :
+  ∀ {a : Set} (inv : a -> Set) (stepFn : a -> a) (x0 : a) ->
+  inv x0 ->
+  (∀ x -> inv x -> inv (stepFn x)) ->
+  (seqFn : Nat -> a) ->
+  seqFn zero ≡ x0 ->
+  (∀ n -> seqFn (suc n) ≡ stepFn (seqFn n)) ->
+  ∀ n -> inv (seqFn n)
+inductiveInvariantDC inv _ x0 initOk _ seqFn eq0 _ zero =
+  bendRwt inv (eqSym eq0) initOk
+inductiveInvariantDC inv stepFn x0 initOk stepOk seqFn eq0 eqStep (suc n) =
+  bendRwt inv (eqSym (eqStep n))
+    (stepOk (seqFn n)
+      (inductiveInvariantDC inv stepFn x0 initOk stepOk seqFn eq0 eqStep n))
+
+-- Lift a representative-level function once. qrec discharges every later
+-- representative-independence proof from this single respectfulness premise.
+@0 quotientConstantTransport :
+  ∀ {a b : Level} {A : Set a} {B : Set b} {x y : A} ->
+  (p : x ≡ y) -> (v : B) ->
+  Agda.Builtin.Erased.Quotient.subst (λ _ -> B) p v ≡ v
+quotientConstantTransport refl _ = refl
+
+@0 quotientEqTrans :
+  ∀ {b : Level} {B : Set b} {x y z : B} ->
+  x ≡ y -> y ≡ z -> x ≡ z
+quotientEqTrans refl yz = yz
+
+@0 quotientLift :
+  ∀ {a r b : Level} {A : Set a} {@0 R : A -> A -> Set r} {B : Set b} ->
+  (f : A -> B) ->
+  @0 Is-set B ->
+  @0 (∀ {x y} -> R x y -> f x ≡ f y) ->
+  A / R -> B
+quotientLift f setB respects =
+  qrec (λ _ -> _) f
+    (λ {x} {y} rel ->
+      quotientEqTrans (quotientConstantTransport (resp rel) (f x)) (respects rel))
+    (λ _ -> setB)
+
+@0 quotientLiftPoint :
+  ∀ {a r b : Level} {A : Set a} {@0 R : A -> A -> Set r} {B : Set b} ->
+  (f : A -> B) -> (@0 setB : Is-set B) ->
+  (@0 respects : ∀ {x y} -> R x y -> f x ≡ f y) ->
+  (x : A) -> quotientLift f setB respects [ x ] ≡ f x
+quotientLiftPoint f setB respects x = refl
+
+
+
+-- Equality symmetry remains an erased proof-level operation.
+@0 quotientEqSym :
+  ∀ {b : Level} {B : Set b} {x y : B} ->
+  x ≡ y -> y ≡ x
+quotientEqSym refl = refl
+
+-- Reflected representative rewriting.
+--
+-- The macro searches the local telescope for either:
+--   * a proof of the requested equality itself;
+--   * a representative relation proof r, yielding resp r; or
+--   * the reverse of resp r.
+--
+-- Every candidate is checked against the actual goal by Agda's kernel.
+-- Reflection only builds candidates; it does not trust syntactic matching
+-- or introduce a new equality principle.
+module ReflectedRewrite where
+
+  private
+    instance
+      iIsStringRefl : IsString ReflString
+      iIsStringRefl .IsString.Constraint _ = ⊤
+      iIsStringRefl .IsString.fromString s = s
+
+  open ReflectionAPI
+    renaming (Type to ReflType; abs to reflAbs; pi to reflPi)
+
+  infixl 1 _>>=R_
+  _>>=R_ :
+    ∀ {a b : Level} {A : Set a} {B : Set b} ->
+    TC A -> (A -> TC B) -> TC B
+  _>>=R_ = bindTC
+
+  -- Make the erased quotient relation explicit in the reflected spine.
+  -- This avoids asking Agda to infer an erased relation parameter from
+  -- quotient equality, where that information is intentionally irrelevant.
+  @0 quotientRespExplicit :
+    ∀ {a r : Level} {A : Set a} ->
+    (@0 R : A -> A -> Set r) -> (x y : A) ->
+    R x y -> [ x ] ≡ [ y ]
+  quotientRespExplicit {A = A} R x y relation =
+    resp {A = A} {R = R} {x = x} {y = y} relation
+
+  reverseArgs : List (Arg Term) -> List (Arg Term)
+  reverseArgs args = reverseAcc args []
+    where
+      reverseAcc :
+        List (Arg Term) -> List (Arg Term) -> List (Arg Term)
+      reverseAcc [] acc = acc
+      reverseAcc (arg info term ∷ rest) acc =
+        reverseAcc rest (arg info term ∷ acc)
+
+  isVisible : ArgInfo -> Bool
+  isVisible (arg-info visible _) = True
+  isVisible (arg-info hidden _) = False
+  isVisible (arg-info instance′ _) = False
+
+  applyExplicit : Name -> List Term -> ReflType -> Term
+  applyExplicit fn explicitArgs ty = def fn (collect ty explicitArgs [])
+    where
+      collect :
+        ReflType -> List Term -> List (Arg Term) -> List (Arg Term)
+      collect (reflPi (arg info _) (reflAbs _ codomain)) supplied revArgs
+        with isVisible info | supplied
+      ... | True  | [] =
+        collect codomain [] (arg info unknown ∷ revArgs)
+      ... | True  | term ∷ terms =
+        collect codomain terms (arg info term ∷ revArgs)
+      ... | False | _ =
+        collect codomain supplied (arg info unknown ∷ revArgs)
+      collect _ _ revArgs = reverseArgs revArgs
+
+  applyByName : Name -> List Term -> TC Term
+  applyByName fn args =
+    withReconstructed True (getType fn) >>=R λ ty ->
+      returnTC (applyExplicit fn args ty)
+
+  respTermFromType : Nat -> Term -> TC Term
+  respTermFromType index (var relationIndex (arg _ x ∷ arg _ y ∷ [])) =
+    applyByName (quote quotientRespExplicit)
+      (var relationIndex [] ∷ x ∷ y ∷ var index [] ∷ [])
+  respTermFromType index (def relationName (arg _ x ∷ arg _ y ∷ [])) =
+    applyByName (quote quotientRespExplicit)
+      (def relationName [] ∷ x ∷ y ∷ var index [] ∷ [])
+  respTermFromType index (con relationName (arg _ x ∷ arg _ y ∷ [])) =
+    applyByName (quote quotientRespExplicit)
+      (con relationName [] ∷ x ∷ y ∷ var index [] ∷ [])
+  respTermFromType _ _ =
+    typeError
+      (strErr "reflectedRewrite: witness type is not a binary relation application" ∷ [])
+
+  respTerm : Nat -> TC Term
+  respTerm index =
+    inferType (var index []) >>=R λ witnessType ->
+      respTermFromType index witnessType
+
+  solveWith : Term -> Term -> TC ⊤
+  solveWith candidate hole =
+    withReconstructed True
+      (inferType hole >>=R λ target ->
+       checkType candidate target >>=R λ checked ->
+       unify hole checked)
+
+
+  tryExact : Nat -> Term -> TC ⊤
+  tryExact index hole =
+    solveWith (var index []) hole
+
+  tryResp : Nat -> Term -> TC ⊤
+  tryResp index hole =
+    respTerm index >>=R λ candidate ->
+      solveWith candidate hole
+
+  trySymResp : Nat -> Term -> TC ⊤
+  trySymResp index hole =
+    respTerm index >>=R λ candidate ->
+      applyByName (quote quotientEqSym) (candidate ∷ []) >>=R λ reversed ->
+        solveWith reversed hole
+
+  tryCandidate : Nat -> Term -> TC ⊤
+  tryCandidate index hole =
+    catchTC
+      (tryExact index hole)
+      (catchTC
+        (tryResp index hole)
+        (trySymResp index hole))
+
+  reverseTelescope : Telescope -> Telescope
+  reverseTelescope telescope = reverseAcc telescope []
+    where
+      reverseAcc : Telescope -> Telescope -> Telescope
+      reverseAcc [] acc = acc
+      reverseAcc (entry ∷ rest) acc = reverseAcc rest (entry ∷ acc)
+
+  searchContext : Nat -> Telescope -> Term -> TC ⊤
+  searchContext _ [] _ =
+    typeError
+      (strErr "reflectedRewrite: no local equality or quotient relation witness matches this goal" ∷ [])
+  searchContext index (_ ∷ rest) hole =
+    catchTC
+      (tryCandidate index hole)
+      (searchContext (suc index) rest hole)
+
+  macro
+    reflectedRewrite : Term -> TC ⊤
+    reflectedRewrite hole =
+      workOnTypes
+        (withReconstructed True
+          (getContext >>=R λ context ->
+            searchContext zero (reverseTelescope context) hole))
+
+open ReflectedRewrite public
+
+-- Regression checks: forward and reverse representative witnesses both
+-- elaborate through the builtin quotient constructor's erased resp proof.
+@0 reflectedRewriteForwardCheck :
+  ∀ {a r : Level} {A : Set a} {@0 R : A -> A -> Set r} {x y : A} ->
+  R x y -> [ x ] ≡ [ y ]
+reflectedRewriteForwardCheck relation = reflectedRewrite
+
+@0 reflectedRewriteBackwardCheck :
+  ∀ {a r : Level} {A : Set a} {@0 R : A -> A -> Set r} {x y : A} ->
+  R y x -> [ x ] ≡ [ y ]
+reflectedRewriteBackwardCheck relation = reflectedRewrite
+
+
+-- Ordinary and countable dependent choice from explicit witness data.
+-- These are constructive programs, not global choice postulates.
+acChoice : ∀ {A B : Set} {R : A -> B -> Set} ->
+           (∀ x -> Exists B (R x)) ->
+           Exists (A -> B) (\ f -> ∀ x -> R x (f x))
+acChoice choices =
+  witness
+    (\ x -> Exists.val (choices x))
+    (\ x -> Exists.prf (choices x))
+
+dcNat : ∀ {a : Set} (r : a -> a -> Set) (x0 : a) ->
+        (∀ x -> Exists a (\ y -> r x y)) ->
+        Exists (Nat -> a)
+          (\ seqFn -> AffPair (seqFn zero ≡ x0)
+            (∀ n -> r (seqFn n) (seqFn (suc n))))
+dcNat {a} r x0 step =
+  ddcNat {X = \ _ -> a} (\ _ -> r) x0 (\ _ -> step)
+
 open CanonicalLearnerSemantics public
 
 canonicalLearnerSemantics : CanonicalLearnerSemantics
@@ -1658,16 +1915,7 @@ learnerBendManifest = record
       ∷ quote IsFalse
       ∷ []
   ; rewriteRules =
-      quote elZero
-      ∷ quote elInt
-      ∷ quote elArr
-      ∷ quote elProd
-      ∷ quote elVar
-      ∷ quote elAll
-      ∷ quote resize-id
-      ∷ quote resize-in-id
-      ∷ quote resize-out-id
-      ∷ quote qStepZero
+      quote qStepZero
       ∷ quote qStepSmnRule
       ∷ []
   ; metatheorySymbols =
@@ -1677,6 +1925,10 @@ learnerBendManifest = record
       ∷ quote RunsTo
       ∷ quote qStepSmn
       ∷ quote canonicalLearnerSemantics
+      ∷ quote acChoice
+      ∷ quote ddcNat
+      ∷ quote dcNat
+      ∷ quote inductiveInvariantDC
       ∷ []
   ; copyPolicy =
       (quote split2 , quote dupInt)
