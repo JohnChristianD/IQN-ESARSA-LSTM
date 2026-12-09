@@ -1765,7 +1765,9 @@ stepModelRaw
   split3 (hsShiftR q1a lrSh) (\ lrA lrB lr2raw ->
   split6 (hsShiftR lr2raw 1) (\ lr2a lr2b lr2c lr2d lr2e lr2f ->
   split2 gamma3 (\ gm0 gm1 ->
-  let glVal = 0 * (sG + horizon + gm0)
+  -- StreamingOptimizer trace decay: gamma * lambda, with lambda = 0.8.
+  -- Q26(0.8) = 53687091; keep this entirely in integer fixed-point.
+  let glVal = qmulAff 26 gm0 53687091
   in split8 glVal (\ gl0 gl1 gl2 gl3 gl4 gl5 gl6 gl7 ->
   split3 k0 (\ k0a k0b k0c ->
   split3 k1 (\ k1a k1b k1c ->
