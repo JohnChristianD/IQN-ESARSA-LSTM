@@ -4,6 +4,7 @@
 --no-eta-equality
 --no-projection-like
 --no-fast-reduce
+--erased-funext
 --erased-quotients
 #-}
 
@@ -13,10 +14,9 @@ open import Agda.Primitive using (Level ; lzero ; lsuc ; _⊔_) public
 open import Agda.Builtin.Equality.Rewrite public
 open import Agda.Builtin.Sigma public using (Σ) renaming (_,_ to _Σ,_)
 open import Agda.Builtin.String public using () renaming (String to ReflString)
--- --erased-quotients also enables erased function extensionality.
+-- These imports provide erased function extensionality and set quotients.
 open import Agda.Builtin.Erased.Funext public
 open import Agda.Builtin.Erased.Quotient public
-open import Agda.Builtin.Float public
 open import Haskell.Prelude public
 -- Keep the unqualified, extraction-facing reflection surface explicit.
 -- The complete metaprogramming API is also available under ReflectionAPI.*,
@@ -40,8 +40,153 @@ import Agda.Builtin.Reflection as Refl
 module ReflectionAPI where
   open import Agda.Builtin.Reflection public
 
+-- ============================================================================
+-- PART 0. CANTOR CONTINUITY: ERASED TYPE-TOPOLOGY COROLLARY INTERFACE
+--
+-- Target: TypeTopology.DecidabilityOfNonContinuity, Corollaries 4.5 and 4.6
+-- (pinned source: martinescardo/TypeTopology, commit
+-- 83a186e9297a49b650eb052951241ce819eb4604).
+--
+-- No TypeTopology import is added here. The imported results are represented
+-- by explicit, globally postulated, erased theorem constants. Thus this block
+-- records their exact interface; it does not claim a local proof of them.
+-- Reflection below applies the theorem constants and Agda checks each term.
+-- These propositions are not equality rewrite rules.
+-- ============================================================================
+
+CantorSequence : Set
+CantorSequence = Nat -> Bool
+
+CantorPrefixAgreement : Nat -> CantorSequence -> CantorSequence -> Set
+CantorPrefixAgreement zero α β = ⊤
+CantorPrefixAgreement (suc n) α β =
+  (α zero ≡ β zero) ×
+  CantorPrefixAgreement n (λ i -> α (suc i)) (λ i -> β (suc i))
+
+CantorUniformlyContinuous :
+  (CantorSequence -> Nat) -> Set
+CantorUniformlyContinuous f =
+  Σ Nat (λ n ->
+    (α β : CantorSequence) ->
+    CantorPrefixAgreement n α β ->
+    f α ≡ f β)
+
+-- Searchability is the TypeTopology Π-compactness predicate:
+-- every Boolean predicate has a point whose truth forces universal truth.
+CantorPiSearchable : Set
+CantorPiSearchable =
+  (p : CantorSequence -> Bool) ->
+  Σ CantorSequence
+    (λ α -> (p α ≡ True) -> (β : CantorSequence) -> p β ≡ True)
+
+data DNCFalsehood : Set where
+
+DNCNot : Set -> Set
+DNCNot P = P -> DNCFalsehood
+
+-- Function extensionality is Agda's global erased builtin (funext), enabled
+-- by --erased-funext. No project-local extensionality interface is introduced.
+
+-- Co-natural numbers as decreasing Boolean streams. Equality to the
+-- all-True stream is the equality used by TypeTopology's WLPO statement.
+record CantorNatInfinity : Set where
+  no-eta-equality
+  constructor MkCantorNatInfinity
+  field
+    coNatBits : Nat -> Bool
+    @0 coNatMonotone :
+      (n : Nat) -> coNatBits (suc n) ≡ True -> coNatBits n ≡ True
+
+open CantorNatInfinity public
+
+coNatInfinite : CantorNatInfinity
+coNatInfinite =
+  MkCantorNatInfinity (λ _ -> True) (λ _ _ -> refl)
+
+isCoNatInfinite : CantorNatInfinity -> Set
+isCoNatInfinite u = (n : Nat) -> coNatBits u n ≡ True
+
+CantorWLPO : Set
+CantorWLPO =
+  (u : CantorNatInfinity) ->
+  Either (u ≡ coNatInfinite) (DNCNot (u ≡ coNatInfinite))
+
+-- Markov's Principle for decidable predicates over Nat.
+MarkovPrinciple : Set₁
+MarkovPrinciple =
+  (P : Nat -> Set) ->
+  ((n : Nat) -> Either (P n) (DNCNot (P n))) ->
+  DNCNot (DNCNot (Σ Nat P)) ->
+  Σ Nat P
+
+postulate
+  -- The three assumptions are global and erased; no module parameters hide
+  -- the logical dependencies of the Cantor-space corollaries.
+  @0 cantorPiSearchable : CantorPiSearchable
+  @0 cantorNotWLPO : DNCNot CantorWLPO
+  @0 cantorMarkovPrinciple : MarkovPrinciple
+
+  -- Corollary 4.5: compactness + ¬WLPO yields only double-negated UC.
+  @0 ttCantorCorollary45 :
+    (@0 κ : CantorPiSearchable) ->
+    (@0 nwlpo : DNCNot CantorWLPO) ->
+    (f : CantorSequence -> Nat) ->
+    DNCNot (DNCNot (CantorUniformlyContinuous f))
+
+  -- Corollary 4.6: MP + ¬WLPO + compactness yields actual Σ-modulus UC.
+  @0 ttCantorCorollary46 :
+    (@0 mp : MarkovPrinciple) ->
+    (@0 nwlpo : DNCNot CantorWLPO) ->
+    (@0 κ : CantorPiSearchable) ->
+    (f : CantorSequence -> Nat) ->
+    CantorUniformlyContinuous f
+
+private
+  cantorVisibleRelevant : ArgInfo
+  cantorVisibleRelevant =
+    arg-info visible (modality relevant quantity-ω)
+
+  cantorVisibleErased : ArgInfo
+  cantorVisibleErased =
+    arg-info visible (modality relevant quantity-0)
+
+-- Reflected theorem application, not a global rewrite declaration.
+macro
+  reflectCantorDoubleNegatedUniformity : Term -> Term -> TC ⊤
+  reflectCantorDoubleNegatedUniformity f hole =
+    unify hole
+      (def (quote ttCantorCorollary45)
+        (arg cantorVisibleErased (def (quote cantorPiSearchable) []) ∷
+         arg cantorVisibleErased (def (quote cantorNotWLPO) []) ∷
+         arg cantorVisibleRelevant f ∷ []))
+
+  reflectCantorUniformityWithMP : Term -> Term -> TC ⊤
+  reflectCantorUniformityWithMP f hole =
+    unify hole
+      (def (quote ttCantorCorollary46)
+        (arg cantorVisibleErased (def (quote cantorMarkovPrinciple) []) ∷
+         arg cantorVisibleErased (def (quote cantorNotWLPO) []) ∷
+         arg cantorVisibleErased (def (quote cantorPiSearchable) []) ∷
+         arg cantorVisibleRelevant f ∷ []))
+
+-- Erased smoke checks: each reflection result is kernel-checked against the
+-- exact, respectively double-negated and strictly uniform, target type.
+@0 reflectedCantorCorollary45Smoke :
+  (f : CantorSequence -> Nat) ->
+  DNCNot (DNCNot (CantorUniformlyContinuous f))
+reflectedCantorCorollary45Smoke f =
+  reflectCantorDoubleNegatedUniformity f
+
+@0 reflectedCantorCorollary46Smoke :
+  (f : CantorSequence -> Nat) ->
+  CantorUniformlyContinuous f
+reflectedCantorCorollary46Smoke f =
+  reflectCantorUniformityWithMP f
+
 {-# FOREIGN AGDA2HS
 import qualified Data.Bits as Bits
+import qualified Data.Int as Ints
+import qualified Data.Word as Words
 import qualified Prelude as RawPrelude
 #-}
 
@@ -61,6 +206,8 @@ postulate
   hsSelectInt : Bool -> Int -> Int -> Int
   hsAbsInt : Int -> Int
   hsMaxInt : Int -> Int -> Int
+  libdivideS64BranchfreeGen : Int -> Int × Int
+  libdivideS64BranchfreeDo : Int -> Int × Int -> Int
 
   @0 dupIntSpec : ∀ x -> dupInt x ≡ (x , x)
   @0 dupNatSpec : ∀ n -> dupNat n ≡ (n , n)
@@ -77,6 +224,8 @@ postulate
 {-# COMPILE AGDA2HS hsSelectInt existing-class #-}
 {-# COMPILE AGDA2HS hsAbsInt existing-class #-}
 {-# COMPILE AGDA2HS hsMaxInt existing-class #-}
+{-# COMPILE AGDA2HS libdivideS64BranchfreeGen existing-class #-}
+{-# COMPILE AGDA2HS libdivideS64BranchfreeDo existing-class #-}
 
 {-# FOREIGN AGDA2HS
 hsShiftR :: Int -> Int -> Int
@@ -107,6 +256,69 @@ hsAbsInt x =
   in Bits.xor x mask - mask
 hsMaxInt :: Int -> Int -> Int
 hsMaxInt a b = hsSelectInt (a < b) b a
+
+-- Signed high-half product, using four 32-bit limbs. All intermediate
+-- operations have the same fixed-width wraparound semantics as libdivide.h.
+libdivideMullhiS64 :: Int -> Int -> Int
+libdivideMullhiS64 x y =
+  let mask = 0xFFFFFFFF :: Words.Word64
+      ux = RawPrelude.fromIntegral x :: Words.Word64
+      uy = RawPrelude.fromIntegral y :: Words.Word64
+      x0 = ux Bits..&. mask
+      y0 = uy Bits..&. mask
+      x1 = RawPrelude.fromIntegral
+        (Bits.shiftR (RawPrelude.fromIntegral x :: Ints.Int64) 32) :: Ints.Int64
+      y1 = RawPrelude.fromIntegral
+        (Bits.shiftR (RawPrelude.fromIntegral y :: Ints.Int64) 32) :: Ints.Int64
+      x0y0Hi = Bits.shiftR (x0 * y0) 32
+      t = x1 * RawPrelude.fromIntegral y0 +
+          RawPrelude.fromIntegral x0y0Hi
+      w1 = RawPrelude.fromIntegral x0 * y1 +
+           (t Bits..&. RawPrelude.fromIntegral mask)
+      hi = x1 * y1 + Bits.shiftR t 32 + Bits.shiftR w1 32
+  in RawPrelude.fromIntegral hi
+
+-- One-time divider setup. This is the signed 64-bit branchfree generator:
+-- power-of-two divisors use magic=0; all other divisors use the 65-bit
+-- reciprocal construction and set ADD_MARKER. No quotient-time division.
+libdivideS64BranchfreeGen :: Int -> (Int, Int)
+libdivideS64BranchfreeGen divisor
+  | divisor == 0 = RawPrelude.error "libdivide: divisor must be nonzero"
+  | absD Bits..&. (absD - 1) == 0 =
+      (0, floorLog Bits..|. negativeFlag)
+  | otherwise =
+      let exponent = floorLog + 63
+          dividend = Bits.shiftL (1 :: RawPrelude.Integer) exponent
+          (proposed, remainder) = RawPrelude.quotRem dividend absDInteger
+          doubled = proposed * 2 +
+            RawPrelude.fromIntegral (RawPrelude.fromEnum (remainder * 2 >= absDInteger))
+          magicWord = RawPrelude.fromInteger (doubled + 1) :: Words.Word64
+          magic = RawPrelude.fromIntegral magicWord :: Int
+          more = floorLog Bits..|. 0x40 Bits..|. negativeFlag
+      in (magic, more)
+  where
+    divisorInteger = RawPrelude.toInteger divisor
+    absDInteger = RawPrelude.abs divisorInteger
+    absD = RawPrelude.fromInteger absDInteger :: Words.Word64
+    floorLog = 63 - Bits.countLeadingZeros absD
+    negativeFlag = if divisor < 0 then 0x80 else 0
+
+-- Branchfree quotient step, ported from libdivide_s64_branchfree_do.
+-- The hot path contains only multiply-high, shifts, masks, and arithmetic.
+libdivideS64BranchfreeDo :: Int -> (Int, Int) -> Int
+libdivideS64BranchfreeDo numerator (magic, more) =
+  let n = RawPrelude.fromIntegral numerator :: Ints.Int64
+      shift = RawPrelude.fromIntegral (more Bits..&. 0x3F)
+      sign8 = RawPrelude.fromIntegral more :: Ints.Int8
+      sign = RawPrelude.fromIntegral (Bits.shiftR sign8 7) :: Ints.Int64
+      q = RawPrelude.fromIntegral (libdivideMullhiS64 numerator magic) + n
+      powerOfTwo = RawPrelude.fromIntegral (RawPrelude.fromEnum (magic == 0))
+      bias = Bits.shiftL (1 :: Ints.Int64) shift - powerOfTwo
+      qSign = Bits.shiftR q 63
+      corrected = q + (qSign Bits..&. bias)
+      shifted = Bits.shiftR corrected shift
+      result = (Bits.xor shifted sign) - sign
+  in RawPrelude.fromIntegral result
 #-}
 
 record AffPair (a b : Set) : Set where
@@ -994,35 +1206,33 @@ qm4GeLUAff q1a q1b q1c q1d q1e sh x0 x1 x2 x3 x4 x5 x6 =
 bitLenPos62Aff : Int -> Int
 bitLenPos62Aff d = 64 - hsCountLeadingZeros (hsMaxInt d 1)
 
-nrStep30Aff : Int -> Int -> Int
-nrStep30Aff m y =
-  split2 y (\ y0 y1 ->
-    let my = hsShiftR (m * y0) 30
-    in hsShiftR (y1 * (hsShiftL 2 30 - my)) 30)
+-- Typed Agda surface for the branchfree signed-64 libdivide path.
+-- The registered rewrite makes the generator/do expansion part of Agda's
+-- conversion relation; the extracted function is the same exact expression.
+-- Divisor setup may branch; the per-numerator do operation is branchfree.
+-- Division by zero and INT64_MIN / -1 remain outside the C contract.
+libdivideS64ScaledAff : Int -> Int -> Int -> Int
+libdivideS64ScaledAff numerator scale divisor =
+  libdivideS64BranchfreeDo
+    (hsShiftL numerator scale)
+    (libdivideS64BranchfreeGen divisor)
 
-divClzNrAff : Int -> Int -> Int -> Int
-divClzNrAff num s0 denom =
-  split2 (hsMaxInt denom 1) (\ d0 d1 ->
-    split4 (bitLenPos62Aff d0) (\ bl0 bl1 bl2 bl3 ->
-      let shL = hsMaxInt (30 - bl0) 0
-          shR = hsMaxInt (bl1 - 30) 0
-      in split2 d1 (\ d1a d1b ->
-           split5 (hsSelectInt (bl2 < 31) (hsShiftL d1a shL) (hsShiftR d1b shR)) (\ m0 m1 m2 m3 m4 ->
-             let y0 = hsShiftL 3 30 - hsShiftL m0 1
-                 y1 = nrStep30Aff m1 y0
-                 y2 = nrStep30Aff m2 y1
-                 y3 = nrStep30Aff m3 y2
-                 y4 = nrStep30Aff m4 y3
-             in split2 num (\ n0 n1 ->
-                  let absN = absAff n0
-                      sgn  = hsSelectInt (n1 < 0) (0 - 1) 1
-                      rsh  = 30 + bl3 - s0
-                  in split3 rsh (\ r0 r1 r2 ->
-                       split2 (absN * y4) (\ p0 p1 ->
-                         let rshL = hsMaxInt (0 - r0) 0
-                             rshR = hsMaxInt r1 0
-                             mag  = hsSelectInt (r2 < 0) (hsShiftL p0 rshL) (hsShiftR p1 rshR)
-                         in sgn * mag)))))))
+libdivideS64ScaledAffRule :
+  (numerator scale divisor : Int) ->
+  libdivideS64ScaledAff numerator scale divisor ≡
+  libdivideS64BranchfreeDo
+    (hsShiftL numerator scale)
+    (libdivideS64BranchfreeGen divisor)
+libdivideS64ScaledAffRule _ _ _ = refl
+
+{-# REWRITE libdivideS64ScaledAffRule #-}
+
+
+
+@0 reflectedLibdivideS64Smoke :
+  (numerator scale divisor : Int) -> Int
+reflectedLibdivideS64Smoke numerator scale divisor =
+  libdivideS64ScaledAff numerator scale divisor
 
 invSqrtStep30Aff : Int -> Int -> Int
 invSqrtStep30Aff m y =
@@ -1116,7 +1326,7 @@ qlogUnitAff q1 pQ26 lnEps =
                 split2 pu1 (\ pu1a pu1b ->
                   let m = hsSelectInt (k0 < 0) (hsShiftL pu1a (hsMaxInt (0 - k1) 0)) (hsShiftR pu1b (hsMaxInt k2 0))
                   in split2 m (\ ma mb ->
-                       let t = divClzNrAff (ma - 67108864) 26 (mb + 67108864)
+                       let t = libdivideS64ScaledAff (ma - 67108864) 26 (mb + 67108864)
                        in split4 t (\ t0 t1 t2 t3 ->
                             let tSq = qmulAff 26 t0 t1
                             in split2 tSq (\ t2a t2b ->
@@ -1159,7 +1369,7 @@ quantmoid4SoftStepAff cur actIdx q1 lnEps z munchSh (qw ∷ rest) =
           split2 lnEps (\ le0 le1 ->
             split2 z (\ z0 z1 ->
               split2 munchSh (\ ms0 ms1 ->
-                let piA = divClzNrAff w 26 z0
+                let piA = libdivideS64ScaledAff w 26 z0
                 in split2 piA (\ pi0 pi1 ->
                      let lpA = qlogUnitAff q1a pi0 le0
                      in split2 lpA (\ lp0 lp1 ->
@@ -1298,7 +1508,7 @@ streamStepParamAff s0 s1 s2 s3 gammaLam betaQ l2Decay lr eps (MkParam w e v) gra
                       let vNext = hsMaxInt (qmulAff s1b betaQ v) (absAff de0)
                       in split2 vNext (\ vDen vState ->
                            let denom = hsMaxInt (vDen + eps) 1
-                               normG = divClzNrAff de1 s0 denom
+                               normG = libdivideS64ScaledAff de1 s0 denom
                            in split2 lr (\ lrA lrB ->
                                 let decay = qmulAff s3b lrA (qmulAff s3a l2Decay wDecay)
                                     wNext = (wUpd - decay) + qmulAff s2b lrB normG
@@ -1322,7 +1532,7 @@ stepActionHeadsAff cur idx totCnt sm gl b d lr iv gAw dk (p ∷ ps) =
                   split2 iv (\ iv0 iv1 ->
                     split2 gAw (\ g0 g1 ->
                       split2 dk (\ dk0 dk1 ->
-                        let invA = divClzNrAff 67108864 26 (n0 * 67108864)
+                        let invA = libdivideS64ScaledAff 67108864 26 (n0 * 67108864)
                             isMe = eqIntAff c0 i0
                         in split2 g0 (\ g0a g0b ->
                              split2 invA (\ ia0 ia1 ->
@@ -1388,8 +1598,8 @@ stepCellFwd q1 sA sB iv0 lnEps k0 k1 wi wig wfg wog c x0 x1 =
                  split2 (hsMaxInt (qm4Same q1c fgP0) le1) (\ fgRa fgRb ->
                  let gateSum = fgRa + igRa + le2
                  in split3 gateSum (\ gs0 gs1 gs2 ->
-                    let fgNorm = divClzNrAff fgRb 26 gs0
-                        igNorm = divClzNrAff igRb 26 gs1
+                    let fgNorm = libdivideS64ScaledAff fgRb 26 gs0
+                        igNorm = libdivideS64ScaledAff igRb 26 gs1
                         ogAct  = qm4Same q1d ogP0
                     in split2 igNorm (\ igNa igNb ->
                        split2 ogAct (\ ogAa ogAb ->
@@ -1423,8 +1633,8 @@ pullMinLstmCellAff q1g1 q1o q1t q1i q1f sF dHiqn k0 k1 wi wig wfg wog act =
          dC  = qmulAff 26 dZ0 ogAb
      in split3 dC (\ dC0 dC1 dC2 ->
         let dCand = qmulAff 26 dC0 (qmulAff 26 igNb (pullTanh2Aff 26 q1t0 q1t1 67108864 cp1 cp2))
-            dIg   = pullQm4Aff 26 q1i0 q1i1 (divClzNrAff (qmulAff 26 dC1 (cc1 - cn4b)) 26 gs2a) igP1 igP2
-            dFg   = pullQm4Aff 26 q1f0 q1f1 (divClzNrAff (qmulAff 26 dC2 (cb  - cn4c)) 26 gs2b) fgP1 fgP2
+            dIg   = pullQm4Aff 26 q1i0 q1i1 (libdivideS64ScaledAff (qmulAff 26 dC1 (cc1 - cn4b)) 26 gs2a) igP1 igP2
+            dFg   = pullQm4Aff 26 q1f0 q1f1 (libdivideS64ScaledAff (qmulAff 26 dC2 (cb  - cn4c)) 26 gs2b) fgP1 fgP2
         in split3 dCand (\ dCa dCb dCc ->
            split2 dIg (\ dIg0 dIg1 ->
            split2 dFg (\ dFg0 dFg1 ->
@@ -1482,8 +1692,7 @@ stepQuantileAccAff q1 ts5Pct qIdx hL2 vEst aMean wAct r3 gamma3 vSoft (tau ∷ t
 {-# COMPILE AGDA2HS qm4GeLUAff #-}
 {-# COMPILE AGDA2HS qm4GeLUDerivSame #-}
 {-# COMPILE AGDA2HS bitLenPos62Aff #-}
-{-# COMPILE AGDA2HS nrStep30Aff #-}
-{-# COMPILE AGDA2HS divClzNrAff #-}
+{-# COMPILE AGDA2HS libdivideS64ScaledAff #-}
 {-# COMPILE AGDA2HS invSqrtStep30Aff #-}
 {-# COMPILE AGDA2HS invSqrtClzNrAff #-}
 {-# COMPILE AGDA2HS qm4Same #-}
@@ -1589,7 +1798,7 @@ stepModelRaw
             in split3 actIdx (\ actA actB actC ->
                withDuelingRes (duelingAdvSumAff 0 actA hIqn1 aws) (\ totCnt totSum wSum awAct rawAdvList aws1 ->
                split3 totCnt (\ tc0 tc1 tc2 ->
-               let aMean = divClzNrAff totSum 26 (tc0 * 67108864)
+               let aMean = libdivideS64ScaledAff totSum 26 (tc0 * 67108864)
                    qsAll = duelingCenterAff vEst aMean rawAdvList
                in split2 munchSh (\ ms0 ms1 ->
                   withAffPair (quantmoid4SoftEvalAff actB q1c tempSh leB ms0 qsAll) (\ qAct lpVSoft ->
@@ -1599,7 +1808,7 @@ stepModelRaw
                       td     = rMunch + qmulAff 26 gm1 vSoft - qAct
                       dk     = pullHuberPinAff sC ts5Pct td tau1 (67108864 - tau2)
                   in split8 dk (\ dkA dkB dkC dkD dkE dkF dkG dkH ->
-                     let aWMean = divClzNrAff (wSum + (0 * (sD + sE))) 26 (tc1 * 67108864)
+                     let aWMean = libdivideS64ScaledAff (wSum + (0 * (sD + sE))) 26 (tc1 * 67108864)
                          dHiqn  = qmulAff 26 (vwb + awAct - aWMean) cosM1
                          cellRe = MkCellAct nx0b nx1b ci1 f0e f0f cp1 cp2 cc1 igP1 igP2 fgP1 fgP2 ogP1 ogP2 gs2 igNb ogAb cb cn2 cn3 cn4 zg1 hIqn4 d0c d1c
                      in withAffPair
@@ -1769,8 +1978,9 @@ learnerBendManifest = record
       ∷ quote qm4GeLUAff
       ∷ quote qm4GeLUDerivSame
       ∷ quote bitLenPos62Aff
-      ∷ quote nrStep30Aff
-      ∷ quote divClzNrAff
+      ∷ quote libdivideS64BranchfreeGen
+      ∷ quote libdivideS64BranchfreeDo
+      ∷ quote libdivideS64ScaledAff
       ∷ quote invSqrtStep30Aff
       ∷ quote invSqrtClzNrAff
       ∷ quote qm4Same
@@ -1838,6 +2048,8 @@ learnerBendManifest = record
       ∷ quote hsSelectInt
       ∷ quote hsAbsInt
       ∷ quote hsMaxInt
+      ∷ quote libdivideS64BranchfreeGen
+      ∷ quote libdivideS64BranchfreeDo
       ∷ []
   ; trustedPrimitives =
       quote Number.fromNat
@@ -1856,6 +2068,7 @@ learnerBendManifest = record
       ∷ quote _×_
       ∷ quote Agda.Primitive.Level
       ∷ []
+
   ; runtimeDataTypes =
       quote Int
       ∷ quote Bool
@@ -1878,6 +2091,7 @@ learnerBendManifest = record
       ∷ quote CotFuel
       ∷ quote CotTapeResult
       ∷ []
+
   ; dataConstructors =
       quote True
       ∷ quote False
@@ -1908,7 +2122,11 @@ learnerBendManifest = record
       ∷ quote MkCotTapeResult
       ∷ []
   ; trustedInstances =
-      quote Haskell.Prelude.iNumInt
+      quote Haskell.Prelude.iNumberNat
+      ∷ quote Haskell.Prelude.iNumNat
+      ∷ quote Haskell.Prelude.iEqNat
+      ∷ quote Haskell.Prelude.iOrdNat
+      ∷ quote Haskell.Prelude.iNumInt
       ∷ quote Haskell.Prelude.iNumberInt
       ∷ quote Haskell.Prelude.iEqInt
       ∷ quote Haskell.Prelude.iOrdInt
@@ -1925,6 +2143,7 @@ learnerBendManifest = record
   ; rewriteRules =
       quote qStepZero
       ∷ quote qStepSmnRule
+      ∷ quote libdivideS64ScaledAffRule
       ∷ []
   ; metatheorySymbols =
       quote qStep

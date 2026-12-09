@@ -4,6 +4,7 @@
 --no-eta-equality
 --no-projection-like
 --no-fast-reduce
+--erased-funext
 --erased-quotients
 #-}
 
