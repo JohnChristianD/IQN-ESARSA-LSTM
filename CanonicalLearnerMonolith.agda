@@ -61,6 +61,7 @@ postulate
   hsSelectInt : Bool -> Int -> Int -> Int
   hsAbsInt : Int -> Int
   hsMaxInt : Int -> Int -> Int
+  hsLibdivideS64 : Int -> Int -> Int
 
   @0 dupIntSpec : ∀ x -> dupInt x ≡ (x , x)
   @0 dupNatSpec : ∀ n -> dupNat n ≡ (n , n)
@@ -77,6 +78,7 @@ postulate
 {-# COMPILE AGDA2HS hsSelectInt existing-class #-}
 {-# COMPILE AGDA2HS hsAbsInt existing-class #-}
 {-# COMPILE AGDA2HS hsMaxInt existing-class #-}
+{-# COMPILE AGDA2HS hsLibdivideS64 existing-class #-}
 
 {-# FOREIGN AGDA2HS
 hsShiftR :: Int -> Int -> Int
@@ -107,6 +109,8 @@ hsAbsInt x =
   in Bits.xor x mask - mask
 hsMaxInt :: Int -> Int -> Int
 hsMaxInt a b = hsSelectInt (a < b) b a
+foreign import ccall unsafe "iqn_libdivide_s64"
+  hsLibdivideS64 :: Int -> Int -> Int
 #-}
 
 record AffPair (a b : Set) : Set where
@@ -994,35 +998,10 @@ qm4GeLUAff q1a q1b q1c q1d q1e sh x0 x1 x2 x3 x4 x5 x6 =
 bitLenPos62Aff : Int -> Int
 bitLenPos62Aff d = 64 - hsCountLeadingZeros (hsMaxInt d 1)
 
-nrStep30Aff : Int -> Int -> Int
-nrStep30Aff m y =
-  split2 y (\ y0 y1 ->
-    let my = hsShiftR (m * y0) 30
-    in hsShiftR (y1 * (hsShiftL 2 30 - my)) 30)
-
-divClzNrAff : Int -> Int -> Int -> Int
-divClzNrAff num s0 denom =
-  split2 (hsMaxInt denom 1) (\ d0 d1 ->
-    split4 (bitLenPos62Aff d0) (\ bl0 bl1 bl2 bl3 ->
-      let shL = hsMaxInt (30 - bl0) 0
-          shR = hsMaxInt (bl1 - 30) 0
-      in split2 d1 (\ d1a d1b ->
-           split5 (hsSelectInt (bl2 < 31) (hsShiftL d1a shL) (hsShiftR d1b shR)) (\ m0 m1 m2 m3 m4 ->
-             let y0 = hsShiftL 3 30 - hsShiftL m0 1
-                 y1 = nrStep30Aff m1 y0
-                 y2 = nrStep30Aff m2 y1
-                 y3 = nrStep30Aff m3 y2
-                 y4 = nrStep30Aff m4 y3
-             in split2 num (\ n0 n1 ->
-                  let absN = absAff n0
-                      sgn  = hsSelectInt (n1 < 0) (0 - 1) 1
-                      rsh  = 30 + bl3 - s0
-                  in split3 rsh (\ r0 r1 r2 ->
-                       split2 (absN * y4) (\ p0 p1 ->
-                         let rshL = hsMaxInt (0 - r0) 0
-                             rshR = hsMaxInt r1 0
-                             mag  = hsSelectInt (r2 < 0) (hsShiftL p0 rshL) (hsShiftR p1 rshR)
-                         in sgn * mag)))))))
+-- Strict signed-64 quotient: exact libdivide.h truncation-toward-zero semantics.
+-- Caller supplies the Q-format-scaled numerator explicitly.
+divLibdivideS64Aff : Int -> Int -> Int
+divLibdivideS64Aff = hsLibdivideS64
 
 invSqrtStep30Aff : Int -> Int -> Int
 invSqrtStep30Aff m y =
@@ -1482,8 +1461,7 @@ stepQuantileAccAff q1 ts5Pct qIdx hL2 vEst aMean wAct r3 gamma3 vSoft (tau ∷ t
 {-# COMPILE AGDA2HS qm4GeLUAff #-}
 {-# COMPILE AGDA2HS qm4GeLUDerivSame #-}
 {-# COMPILE AGDA2HS bitLenPos62Aff #-}
-{-# COMPILE AGDA2HS nrStep30Aff #-}
-{-# COMPILE AGDA2HS divClzNrAff #-}
+{-# COMPILE AGDA2HS divLibdivideS64Aff #-}
 {-# COMPILE AGDA2HS invSqrtStep30Aff #-}
 {-# COMPILE AGDA2HS invSqrtClzNrAff #-}
 {-# COMPILE AGDA2HS qm4Same #-}
@@ -1589,7 +1567,7 @@ stepModelRaw
             in split3 actIdx (\ actA actB actC ->
                withDuelingRes (duelingAdvSumAff 0 actA hIqn1 aws) (\ totCnt totSum wSum awAct rawAdvList aws1 ->
                split3 totCnt (\ tc0 tc1 tc2 ->
-               let aMean = divClzNrAff totSum 26 (tc0 * 67108864)
+               let aMean = divLibdivideS64Aff (totSum * 67108864) (tc0 * 67108864)
                    qsAll = duelingCenterAff vEst aMean rawAdvList
                in split2 munchSh (\ ms0 ms1 ->
                   withAffPair (quantmoid4SoftEvalAff actB q1c tempSh leB ms0 qsAll) (\ qAct lpVSoft ->
@@ -1599,7 +1577,7 @@ stepModelRaw
                       td     = rMunch + qmulAff 26 gm1 vSoft - qAct
                       dk     = pullHuberPinAff sC ts5Pct td tau1 (67108864 - tau2)
                   in split8 dk (\ dkA dkB dkC dkD dkE dkF dkG dkH ->
-                     let aWMean = divClzNrAff (wSum + (0 * (sD + sE))) 26 (tc1 * 67108864)
+                     let aWMean = divLibdivideS64Aff ((wSum + (0 * (sD + sE))) * 67108864) (tc1 * 67108864)
                          dHiqn  = qmulAff 26 (vwb + awAct - aWMean) cosM1
                          cellRe = MkCellAct nx0b nx1b ci1 f0e f0f cp1 cp2 cc1 igP1 igP2 fgP1 fgP2 ogP1 ogP2 gs2 igNb ogAb cb cn2 cn3 cn4 zg1 hIqn4 d0c d1c
                      in withAffPair
