@@ -1296,24 +1296,19 @@ qcosPiAff q1 tauQ26 idxInt =
            in split3 cRaw (\ c0 c1 c2 ->
                 qmulAff 26 52009370 c0 + qmulAff 26 15099494 (qmulAff 26 c1 (absAff c2))))))
 
-philoxMixAff : Int -> Int -> Int -> Int
-philoxMixAff key ctr stepIdx =
-  let s0 = (ctr * 3528527187 + key * 2654435761 + stepIdx * 2246822519)
-  in split2 s0 (\ sa sb ->
-       let lo = sa - hsShiftL (hsShiftR sb 26) 26
-       in split2 lo (\ loCmp loValue ->
-            hsMaxInt 1048576 (hsSelectInt (loCmp < 66060288) loValue 66060288)))
 
-coupledL2PairAff : Int -> Int -> Int -> Int -> (Int × Int)
+coupledL2PairAff : Int -> Int -> Int -> Int -> AffPair (Int × Int) Int
 coupledL2PairAff sh eps x0 x1 =
   split2 sh (\ sh0 sh1 ->
     split2 sh0 (\ sh0a sh0b ->
       split3 x0 (\ x0a x0b x0c ->
         split3 x1 (\ x1a x1b x1c ->
           let n2 = qmulAff sh0a x0a x0b + qmulAff sh0b x1a x1b + eps
-          in split2 (invSqrtClzNrAff 26 n2) (\ inv0 inv1 ->
+          in split3 (invSqrtClzNrAff 26 n2) (\ inv0 inv1 inv2 ->
                split2 sh1 (\ sh1a sh1b ->
-                 (qmulAff sh1a x0c inv0 , qmulAff sh1b x1c inv1)))))))
+                 MkAffPair
+                   (qmulAff sh1a x0c inv0 , qmulAff sh1b x1c inv1)
+                   inv2))))))
 
 qlogUnitAff : Int -> Int -> Int -> Int
 qlogUnitAff q1 pQ26 lnEps =
@@ -1573,7 +1568,8 @@ stepCellFwd q1 sA sB iv0 lnEps k0 k1 wi wig wfg wog c x0 x1 =
   withPair (whbfPairAff x0a x1a x0b x1b) (\ wx0 wx1 ->
   split3 sA (\ sA0 sA1 sA2 ->
   split2 iv0 (\ iv0a iv0b ->
-  withPair (coupledL2PairAff sA0 iv0a wx0 wx1) (\ nx0 nx1 ->
+  withAffPair (coupledL2PairAff sA0 iv0a wx0 wx1) (\ normalized _ ->
+  withPair normalized (\ nx0 nx1 ->
   split2 nx0 (\ nx0a nx0b ->
   split2 nx1 (\ nx1a nx1b ->
   split2 k0 (\ k0a k0b ->
@@ -1610,9 +1606,9 @@ stepCellFwd q1 sA sB iv0 lnEps k0 k1 wi wig wfg wog c x0 x1 =
                           let zGeLU = qmulAff 26 ogAa cn0
                           in split2 zGeLU (\ zg0 zg1 ->
                              let hNext = qm4GeLUSame q1e0 26 zg0
-                             in split2 hNext (\ hn0 hn1 ->
-                                withPair (coupledL2PairAff 26 iv0b hn0 cn1) (\ hnL2 hDrop ->
-                                MkCellAct nx0b nx1b ci1 f0e f0f cp1 cp2 cc1 igP1 igP2 fgP1 fgP2 ogP1 ogP2 gs2 igNb ogAb cb cn2 cn3 cn4 zg1 (hnL2 + (hn1 * 0) + (hDrop * 0)) 0 0))))))))))))))))))))))))))))))
+                             in withAffPair (coupledL2PairAff 26 iv0b hNext cn1) (\ normalized normalizerInv ->
+                                  withPair normalized (\ hnL2 hDrop ->
+                                  MkCellAct nx0b nx1b ci1 f0e f0f cp1 cp2 cc1 igP1 igP2 fgP1 fgP2 ogP1 ogP2 gs2 igNb ogAb cb cn2 cn3 cn4 zg1 hnL2 hDrop normalizerInv))))))))))))))))))))))))))))))
 
 pullMinLstmCellAff :
   Int -> Int -> Int -> Int -> Int -> Int -> Int ->
@@ -1620,17 +1616,19 @@ pullMinLstmCellAff :
   CellAct ->
   AffPair (AffPair Int Int) (AffPair (AffPair Int (AffPair Int Int)) (AffPair Int (AffPair Int Int)))
 pullMinLstmCellAff q1g1 q1o q1t q1i q1f sF dHiqn k0 k1 wi wig wfg wog act =
-  withCellAct act (\ nx0 nx1 ci1 f0e f0f cp1 cp2 cc1 igP1 igP2 fgP1 fgP2 ogP1 ogP2 gs2 igNb ogAb cb cn2 cn3 cn4 zg1 hnL2 d0 d1 ->
-  split3 q1o (\ q1o0 q1o1 q1o2 ->
+  withCellAct act (\ nx0 nx1 ci1 f0e f0f cp1 cp2 cc1 igP1 igP2 fgP1 fgP2 ogP1 ogP2 gs2 igNb ogAb cb cn2 cn3 cn4 zg1 hnL2 hDrop invNorm ->
+  split2 hnL2 (\ hnBack hnOut ->
+  withPair (pullCoupledL2PairAff 26 dHiqn 0 hnBack hDrop invNorm) (\ dHidden dCellNorm ->
+  split2 q1o (\ q1o0 q1o1 ->
   split2 q1t (\ q1t0 q1t1 ->
   split2 q1i (\ q1i0 q1i1 ->
   split2 q1f (\ q1f0 q1f1 ->
-  let dZg = qmulAff 26 dHiqn (qm4GeLUDerivSame q1g1 26 zg1)
+  let dZg = qmulAff 26 dHidden (qm4GeLUDerivSame q1g1 26 zg1)
   in split2 dZg (\ dZ0 dZ1 ->
      split3 cn4 (\ cn4a cn4b cn4c ->
      split2 gs2 (\ gs2a gs2b ->
      let dOg = pullQm4Aff sF q1o0 q1o1 (qmulAff 26 dZ1 cn4a) ogP1 ogP2
-         dC  = qmulAff 26 dZ0 ogAb
+         dC  = qmulAff 26 dZ0 ogAb + dCellNorm
      in split3 dC (\ dC0 dC1 dC2 ->
         let dCand = qmulAff 26 dC0 (qmulAff 26 igNb (pullTanh2Aff 26 q1t0 q1t1 67108864 cp1 cp2))
             dIg   = pullQm4Aff 26 q1i0 q1i1 (libdivideS64ScaledAff (qmulAff 26 dC1 (cc1 - cn4b)) 26 gs2a) igP1 igP2
@@ -1643,7 +1641,7 @@ pullMinLstmCellAff q1g1 q1o q1t q1i q1f sF dHiqn k0 k1 wi wig wfg wog act =
            let gWi  = pullMulArg0Aff 26 dCa ci1
                gWig = pullMulArg0Aff 26 dIg0 f0e
                gWfg = pullMulArg0Aff 26 dFg0 f0f
-               gWog = pullMulArg0Aff 26 dOg0 (cn2 + (q1o2 * 0) + (d0 * 0) + (d1 * 0))
+               gWog = pullMulArg0Aff 26 dOg0 cn2
                dF0  = hsShiftR (qmulAff 26 dCb wi0) 1 + qmulAff 26 dIg1 wig + qmulAff 26 dFg1 wfg + qmulAff 26 dOg1 wog
                dF1  = 0 - hsShiftR (qmulAff 26 dCc wi1) 1
            in split2 dF0 (\ dF0a dF0b ->
@@ -1654,7 +1652,7 @@ pullMinLstmCellAff q1g1 q1o q1t q1i q1f sF dHiqn k0 k1 wi wig wfg wog act =
               split2 k1 (\ k1a k1b ->
               let gK0 = qmulAff 26 dF0a (qmulAff 26 k1a nx0a) + qmulAff 26 dF1a (qmulAff 26 k1b nx1a)
                   gK1 = qmulAff 26 dF0b (qmulAff 26 k0a nx0b) + qmulAff 26 dF1b (qmulAff 26 k0b nx1b)
-              in MkAffPair (MkAffPair cn3 hnL2) (MkAffPair (MkAffPair gK0 (MkAffPair gK1 gWi)) (MkAffPair gWig (MkAffPair gWfg gWog)))))))))))))))))))))))
+              in MkAffPair (MkAffPair cn3 hnOut) (MkAffPair (MkAffPair gK0 (MkAffPair gK1 gWi)) (MkAffPair gWig (MkAffPair gWfg gWog)))))))))))))))))))))))))))
 
 stepQuantileAccAff :
   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
@@ -1699,7 +1697,6 @@ stepQuantileAccAff q1 ts5Pct qIdx hL2 vEst aMean wAct r3 gamma3 vSoft (tau ∷ t
 {-# COMPILE AGDA2HS qtanhSame #-}
 {-# COMPILE AGDA2HS qm4GeLUSame #-}
 {-# COMPILE AGDA2HS qcosPiAff #-}
-{-# COMPILE AGDA2HS philoxMixAff #-}
 {-# COMPILE AGDA2HS coupledL2PairAff #-}
 {-# COMPILE AGDA2HS qlogUnitAff #-}
 {-# COMPILE AGDA2HS listMaxAff #-}
@@ -1719,7 +1716,7 @@ stepQuantileAccAff q1 ts5Pct qIdx hL2 vEst aMean wAct r3 gamma3 vSoft (tau ∷ t
 {-# COMPILE AGDA2HS pullHuberPinAff #-}
 {-# COMPILE AGDA2HS pullMinLstmCellAff #-}
 {-# COMPILE AGDA2HS munchBonusAff #-}
-{-# COMPILE AGDA2HS streamStepParamAff #-}
+{-# COMPILE AGDA2HS streamStepParamAff #-})
 {-# COMPILE AGDA2HS stepCellFwd #-}
 
 data Model : Set where
@@ -1892,6 +1889,7 @@ learnerBendManifest = record
       ∷ quote initModel
       ∷ quote splitNat2
       ∷ quote splitBool2
+      ∷ quote iterativeCotangents
       ∷ []
   ; runtimeWhitelist =
       quote stepModelConnected
@@ -1987,7 +1985,6 @@ learnerBendManifest = record
       ∷ quote qtanhSame
       ∷ quote qm4GeLUSame
       ∷ quote qcosPiAff
-      ∷ quote philoxMixAff
       ∷ quote coupledL2PairAff
       ∷ quote qlogUnitAff
       ∷ quote listMaxAff
