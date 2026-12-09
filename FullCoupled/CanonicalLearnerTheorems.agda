@@ -6,7 +6,6 @@
 --no-fast-reduce
 --erased-quotients
 --sized-types
---guardedness
 #-}
 
 module FullCoupled.CanonicalLearnerTheorems where
