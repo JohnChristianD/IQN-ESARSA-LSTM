@@ -4,6 +4,8 @@
 --no-eta-equality
 --no-projection-like
 --no-fast-reduce
+--erased-funext
+--erased-propext
 --erased-quotients
 #-}
 
@@ -15,6 +17,7 @@ open import Agda.Builtin.Sigma public using (Σ) renaming (_,_ to _Σ,_)
 open import Agda.Builtin.String public using () renaming (String to ReflString)
 -- --erased-quotients also enables erased function extensionality.
 open import Agda.Builtin.Erased.Funext public
+open import Agda.Builtin.Erased.Propext public
 open import Agda.Builtin.Erased.Quotient public
 open import Agda.Builtin.Float public
 open import Haskell.Prelude public
@@ -84,19 +87,8 @@ data DNCFalsehood : Set where
 DNCNot : Set -> Set
 DNCNot P = P -> DNCFalsehood
 
--- Function extensionality is an explicit, globally erased dependency of
--- the TypeTopology DNC module. Its source module is parameterized by
--- funext Set0 Set0.
-CantorFunExtensionality : Set₁
-CantorFunExtensionality =
-  {A : Set} {P : A -> Set} {f g : (x : A) -> P x} ->
-  ((x : A) -> f x ≡ g x) ->
-  f ≡ g
-
--- Reuse Agda.Builtin.Erased.Funext's globally postulated, erased axiom;
--- this alias adds no import and no runtime assumption.
-@0 cantorFunExtensionality : CantorFunExtensionality
-cantorFunExtensionality = funext
+-- Function extensionality is Agda's global erased builtin (funext), enabled
+-- by --erased-funext. No project-local extensionality interface is introduced.
 
 -- Co-natural numbers as decreasing Boolean streams. Equality to the
 -- all-True stream is the equality used by TypeTopology's WLPO statement.
@@ -139,7 +131,6 @@ postulate
 
   -- Corollary 4.5: compactness + ¬WLPO yields only double-negated UC.
   @0 ttCantorCorollary45 :
-    (@0 fe : CantorFunExtensionality) ->
     (@0 κ : CantorPiSearchable) ->
     (@0 nwlpo : DNCNot CantorWLPO) ->
     (f : CantorSequence -> Nat) ->
@@ -147,10 +138,9 @@ postulate
 
   -- Corollary 4.6: MP + ¬WLPO + compactness yields actual Σ-modulus UC.
   @0 ttCantorCorollary46 :
-    (@0 fe : CantorFunExtensionality) ->
     (@0 mp : MarkovPrinciple) ->
-    @0 (nwlpo : DNCNot CantorWLPO) ->
-    @0 (κ : CantorPiSearchable) ->
+    (@0 nwlpo : DNCNot CantorWLPO) ->
+    (@0 κ : CantorPiSearchable) ->
     (f : CantorSequence -> Nat) ->
     CantorUniformlyContinuous f
 
@@ -169,8 +159,7 @@ macro
   reflectCantorDoubleNegatedUniformity f hole =
     unify hole
       (def (quote ttCantorCorollary45)
-        (arg cantorVisibleErased (def (quote cantorFunExtensionality) []) ∷
-         arg cantorVisibleErased (def (quote cantorPiSearchable) []) ∷
+        (arg cantorVisibleErased (def (quote cantorPiSearchable) []) ∷
          arg cantorVisibleErased (def (quote cantorNotWLPO) []) ∷
          arg cantorVisibleRelevant f ∷ []))
 
@@ -178,8 +167,7 @@ macro
   reflectCantorUniformityWithMP f hole =
     unify hole
       (def (quote ttCantorCorollary46)
-        (arg cantorVisibleErased (def (quote cantorFunExtensionality) []) ∷
-         arg cantorVisibleErased (def (quote cantorMarkovPrinciple) []) ∷
+        (arg cantorVisibleErased (def (quote cantorMarkovPrinciple) []) ∷
          arg cantorVisibleErased (def (quote cantorNotWLPO) []) ∷
          arg cantorVisibleErased (def (quote cantorPiSearchable) []) ∷
          arg cantorVisibleRelevant f ∷ []))
@@ -219,6 +207,8 @@ postulate
   hsSelectInt : Bool -> Int -> Int -> Int
   hsAbsInt : Int -> Int
   hsMaxInt : Int -> Int -> Int
+  libdivideS64BranchfreeGen : Int -> Int × Int
+  libdivideS64BranchfreeDo : Int -> Int × Int -> Int
 
   @0 dupIntSpec : ∀ x -> dupInt x ≡ (x , x)
   @0 dupNatSpec : ∀ n -> dupNat n ≡ (n , n)
@@ -235,6 +225,8 @@ postulate
 {-# COMPILE AGDA2HS hsSelectInt existing-class #-}
 {-# COMPILE AGDA2HS hsAbsInt existing-class #-}
 {-# COMPILE AGDA2HS hsMaxInt existing-class #-}
+{-# COMPILE AGDA2HS libdivideS64BranchfreeGen existing-class #-}
+{-# COMPILE AGDA2HS libdivideS64BranchfreeDo existing-class #-}
 
 {-# FOREIGN AGDA2HS
 hsShiftR :: Int -> Int -> Int
@@ -265,6 +257,70 @@ hsAbsInt x =
   in Bits.xor x mask - mask
 hsMaxInt :: Int -> Int -> Int
 hsMaxInt a b = hsSelectInt (a < b) b a
+
+-- Signed high-half product, using four 32-bit limbs. All intermediate
+-- operations have the same fixed-width wraparound semantics as libdivide.h.
+libdivideMullhiS64 :: Int -> Int -> Int
+libdivideMullhiS64 x y =
+  let mask = 0xFFFFFFFF :: Words.Word64
+      ux = RawPrelude.fromIntegral x :: Words.Word64
+      uy = RawPrelude.fromIntegral y :: Words.Word64
+      x0 = ux Bits..&. mask
+      y0 = uy Bits..&. mask
+      x1 = RawPrelude.fromIntegral
+        (Bits.shiftR (RawPrelude.fromIntegral x :: Ints.Int64) 32) :: Ints.Int64
+      y1 = RawPrelude.fromIntegral
+        (Bits.shiftR (RawPrelude.fromIntegral y :: Ints.Int64) 32) :: Ints.Int64
+      x0y0Hi = Bits.shiftR (x0 * y0) 32
+      t = x1 * RawPrelude.fromIntegral y0 +
+          RawPrelude.fromIntegral x0y0Hi
+      w1 = RawPrelude.fromIntegral x0 * y1 +
+           (t Bits..&. RawPrelude.fromIntegral mask)
+      hi = x1 * y1 + Bits.shiftR t 32 + Bits.shiftR w1 32
+  in RawPrelude.fromIntegral hi
+
+-- One-time divider setup. This is the signed 64-bit branchfree generator:
+-- power-of-two divisors use magic=0; all other divisors use the 65-bit
+-- reciprocal construction and set ADD_MARKER. No quotient-time division.
+libdivideS64BranchfreeGen :: Int -> (Int, Int)
+libdivideS64BranchfreeGen divisor
+  | divisor == 0 = RawPrelude.error "libdivide: divisor must be nonzero"
+  | absD Bits..&. (absD - 1) == 0 =
+      (0, floorLog Bits..|. negativeFlag)
+  | otherwise =
+      let exponent = floorLog + 63
+          dividend = Bits.shiftL (1 :: RawPrelude.Integer) exponent
+          (proposed, remainder) = RawPrelude.quotRem dividend absDInteger
+          doubled = proposed * 2 +
+            RawPrelude.fromIntegral (RawPrelude.fromEnum (remainder * 2 >= absDInteger))
+          magicWord = RawPrelude.fromInteger (doubled + 1) :: Words.Word64
+          magic = RawPrelude.fromIntegral magicWord :: Int
+          more = floorLog Bits..|. 0x40 Bits..|. negativeFlag
+      in (magic, more)
+  where
+    divisorInteger = RawPrelude.toInteger divisor
+    absDInteger = RawPrelude.abs divisorInteger
+    absD = RawPrelude.fromInteger absDInteger :: Words.Word64
+    floorLog = 63 - Bits.countLeadingZeros absD
+    negativeFlag = if divisor < 0 then 0x80 else 0
+
+-- Branchfree quotient step, ported from libdivide_s64_branchfree_do.
+-- The hot path contains only multiply-high, shifts, masks, and arithmetic.
+libdivideS64BranchfreeDo :: Int -> (Int, Int) -> Int
+libdivideS64BranchfreeDo numerator (magic, more) =
+  let n = RawPrelude.fromIntegral numerator :: Ints.Int64
+      m = RawPrelude.fromIntegral magic :: Ints.Int64
+      shift = RawPrelude.fromIntegral (more Bits..&. 0x3F)
+      sign8 = RawPrelude.fromIntegral more :: Ints.Int8
+      sign = RawPrelude.fromIntegral (Bits.shiftR sign8 7) :: Ints.Int64
+      q = RawPrelude.fromIntegral (libdivideMullhiS64 numerator magic) + n
+      powerOfTwo = RawPrelude.fromIntegral (RawPrelude.fromEnum (magic == 0))
+      bias = Bits.shiftL (1 :: Ints.Int64) shift - powerOfTwo
+      qSign = Bits.shiftR q 63
+      corrected = q + (qSign Bits..&. bias)
+      shifted = Bits.shiftR corrected shift
+      result = (shifted Bits.xor sign) - sign
+  in RawPrelude.fromIntegral result
 #-}
 
 record AffPair (a b : Set) : Set where
@@ -1152,68 +1208,31 @@ qm4GeLUAff q1a q1b q1c q1d q1e sh x0 x1 x2 x3 x4 x5 x6 =
 bitLenPos62Aff : Int -> Int
 bitLenPos62Aff d = 64 - hsCountLeadingZeros (hsMaxInt d 1)
 
--- Pure, portable signed-64 quotient core. Int is the existing
--- Word64-backed signed representation; conversion to Integer recovers
--- its mathematical magnitude, including abs(minBound) = 2^63.
--- A 65-bit restoring scan computes the unsigned quotient without FFI.
-natHalf : Nat -> Nat
-natHalf zero = zero
-natHalf (suc zero) = zero
-natHalf (suc (suc n)) = suc (natHalf n)
+-- Branchfree libdivide replacement, expanded by Agda reflection at every
+-- call site. The resulting term is the exact setup/do pair used by libdivide.
+-- Division by zero and INT64_MIN / -1 remain outside the C contract.
+private
+  libdivideVisibleRelevant : ArgInfo
+  libdivideVisibleRelevant =
+    arg-info visible (modality relevant quantity-ω)
 
-natOdd : Nat -> Bool
-natOdd zero = False
-natOdd (suc zero) = True
-natOdd (suc (suc n)) = natOdd n
+macro
+  libdivideS64ScaledAff : Term -> Term -> Term -> Term -> TC ⊤
+  libdivideS64ScaledAff numerator scale divisor hole =
+    unify hole
+      (def (quote libdivideS64BranchfreeDo)
+        (arg libdivideVisibleRelevant
+          (def (quote hsShiftL)
+            (arg libdivideVisibleRelevant numerator ∷
+             arg libdivideVisibleRelevant scale ∷ [])) ∷
+         arg libdivideVisibleRelevant
+          (def (quote libdivideS64BranchfreeGen)
+            (arg libdivideVisibleRelevant divisor ∷ [])) ∷ []))
 
-natBit : Nat -> Nat -> Bool
-natBit n zero = natOdd n
-natBit n (suc k) = natBit (natHalf n) k
-
-natDivMod64 : Nat -> Nat -> Nat × Nat
-natDivMod64 n zero = (zero , zero)
-natDivMod64 n d@(suc _) = scan 65 n d zero zero
-  where
-    scan : Nat -> Nat -> Nat -> Nat -> Nat -> Nat × Nat
-    scan zero _ _ q r = (q , r)
-    scan (suc fuel) n d q r with natBit n fuel
-    ... | False =
-      let q₂ = q + q
-          r₂ = r + r
-      in if r₂ < d
-         then scan fuel n d q₂ r₂
-         else scan fuel n d (suc q₂) (r₂ - d)
-    ... | True =
-      let q₂ = q + q
-          r₂ = suc (r + r)
-      in if r₂ < d
-         then scan fuel n d q₂ r₂
-         else scan fuel n d (suc q₂) (r₂ - d)
-
-natSignedMagnitude : Integer -> Nat × Bool
-natSignedMagnitude (pos n) = (n , False)
-natSignedMagnitude (negsuc n) = (suc n , True)
-
-signXor : Bool -> Bool -> Bool
-signXor False b = b
-signXor True False = True
-signXor True True = False
-
-signedInteger : Nat -> Bool -> Integer
-signedInteger zero _ = pos zero
-signedInteger (suc n) False = pos (suc n)
-signedInteger (suc n) True = negsuc n
-
--- libdivide_s64_do's defined domain is nonzero divisors and excludes
--- INT64_MIN / -1 overflow. On that domain this returns truncation toward
--- zero. Zero-divisor and signed-overflow cases are outside libdivide's
--- specified contract. Q-format scaling remains the Int64 shift at entry.
-libdivideS64ScaledAff : Int -> Int -> Int -> Int
-libdivideS64ScaledAff num s0 denom
-  with natSignedMagnitude (intToInteger (hsShiftL num s0))
-     | natSignedMagnitude (intToInteger denom)
-... | (n , nNeg) | (d , dNeg) with natDivMod64 n d
-... | (q , _) = integerToInt (signedInteger q (signXor nNeg dNeg))
+@0 reflectedLibdivideS64Smoke :
+  (numerator scale divisor : Int) -> Int
+reflectedLibdivideS64Smoke numerator scale divisor =
+  libdivideS64ScaledAff numerator scale divisor
 
 invSqrtStep30Aff : Int -> Int -> Int
 invSqrtStep30Aff m y =
@@ -1672,15 +1691,7 @@ stepQuantileAccAff q1 ts5Pct qIdx hL2 vEst aMean wAct r3 gamma3 vSoft (tau ∷ t
 {-# COMPILE AGDA2HS qm4Aff #-}
 {-# COMPILE AGDA2HS qm4GeLUAff #-}
 {-# COMPILE AGDA2HS qm4GeLUDerivSame #-}
-{-# COMPILE AGDA2HS natHalf #-}
-{-# COMPILE AGDA2HS natOdd #-}
-{-# COMPILE AGDA2HS natBit #-}
-{-# COMPILE AGDA2HS natDivMod64 #-}
-{-# COMPILE AGDA2HS natSignedMagnitude #-}
-{-# COMPILE AGDA2HS signXor #-}
-{-# COMPILE AGDA2HS signedInteger #-}
 {-# COMPILE AGDA2HS bitLenPos62Aff #-}
-{-# COMPILE AGDA2HS libdivideS64ScaledAff #-}
 {-# COMPILE AGDA2HS invSqrtStep30Aff #-}
 {-# COMPILE AGDA2HS invSqrtClzNrAff #-}
 {-# COMPILE AGDA2HS qm4Same #-}
@@ -1895,8 +1906,6 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.Num._+_
       ∷ quote Haskell.Prelude.Num._-_
       ∷ quote Haskell.Prelude.Num._*_
-      ∷ quote intToInteger
-      ∷ quote integerToInt
       ∷ quote Haskell.Prelude.Eq._==_
       ∷ quote Haskell.Prelude.Ord._<_
       ∷ quote Haskell.Prelude.Ord._<=_
@@ -1967,15 +1976,9 @@ learnerBendManifest = record
       ∷ quote qm4Aff
       ∷ quote qm4GeLUAff
       ∷ quote qm4GeLUDerivSame
-      ∷ quote natHalf
-      ∷ quote natOdd
-      ∷ quote natBit
-      ∷ quote natDivMod64
-      ∷ quote natSignedMagnitude
-      ∷ quote signXor
-      ∷ quote signedInteger
       ∷ quote bitLenPos62Aff
-      ∷ quote libdivideS64ScaledAff
+      ∷ quote libdivideS64BranchfreeGen
+      ∷ quote libdivideS64BranchfreeDo
       ∷ quote invSqrtStep30Aff
       ∷ quote invSqrtClzNrAff
       ∷ quote qm4Same
@@ -2043,6 +2046,8 @@ learnerBendManifest = record
       ∷ quote hsSelectInt
       ∷ quote hsAbsInt
       ∷ quote hsMaxInt
+      ∷ quote libdivideS64BranchfreeGen
+      ∷ quote libdivideS64BranchfreeDo
       ∷ []
   ; trustedPrimitives =
       quote Number.fromNat
