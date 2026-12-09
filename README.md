@@ -130,12 +130,12 @@ s\bigl(s w_3 - (w_3-w_2)c_3(s, T-b) - (w_2-w_1)c_2(s, T-b) - (w_1-w_0)c_1(s, T-b
 
 The learner exposes `philox4Q26` and `stepModelConnectedCRN`. The raw generator is Hackage `Random123-0.2.0`'s `System.Random.Random123.Philox.philox4`, which is Philox4x32-10. Its Haskell implementation is isolated behind one typed Agda primitive; Q26 centering, antithetic sign selection, learner application, and the CRN rollout theorem are Agda definitions.
 
-The key is two 32-bit words. The four counter words are supplied as `episode`, `stepIndex`, `noiseSite`, and `blockIndex`. The first two generated words become signed centered Q26 uniforms. The learner currently consumes their product as multiplicative noise. Reuse the same key and four counter coordinates across agents/policies for common random numbers. Use `anti = False` and `anti = True` with the same coordinates for an antithetic pair; this flips the sign of the second product factor. The remaining two Philox words are returned by `philox4Q26` for additional noise sites.
+The key is two 32-bit words. The four counter words are supplied as `episode`, `stepIndex`, `noiseSite`, and `blockIndex`. The Agda API accepts these as signed `Int` values and the foreign boundary converts them to `Word32`, so each coordinate and key word is reduced modulo 2^32. The first two generated words become signed centered Q26 uniforms. The learner currently consumes their product as multiplicative noise. Reuse the same key and four counter coordinates across agents/policies for common random numbers. Use `anti = False` and `anti = True` with the same coordinates for an antithetic pair; this flips the sign of the second product factor. The remaining two Philox words are returned by `philox4Q26` for additional noise sites.
 
 ### Haskell, Nix, and Stack
 
 - Hackage package: [Random123-0.2.0](https://hackage.haskell.org/package/Random123), including [System.Random.Random123.Philox](https://hackage.haskell.org/package/Random123-0.2.0/docs/System-Random-Random123-Philox.html).
-- Upstream Haskell source: [fjarri/haskell-random123](https://github.com/fjarri/haskell-random123), [Philox.hs](https://github.com/fjarri/haskell-random123/blob/master/System/Random/Random123/Philox.hs).
+- Upstream Haskell source: [fjarri/haskell-random123](https://github.com/fjarri/haskell-random123), [Philox.hs](https://github.com/fjarri/haskell-random123/blob/develop/System/Random/Random123/Philox.hs).
 - Nix adds `haskellPackages.Random123` to the GHC environment, pinned by this flake's nixpkgs input. The Agda2HS CI build validates the selected package set.
 - This repository uses Nix rather than Stack. For a Stack consumer whose snapshot does not provide the package, add:
 
@@ -152,6 +152,12 @@ Stack's [`extra-deps` documentation](https://docs.haskellstack.org/en/stable/con
 - [Reactant.jl](https://github.com/EnzymeAD/Reactant.jl): its [Random123 extension](https://github.com/EnzymeAD/Reactant.jl/blob/main/ext/ReactantRandom123Ext.jl) recognizes Julia Random123 `Philox4x` and selects the `PHILOX` backend algorithm.
 - [Grenade on Hackage](https://hackage.haskell.org/package/grenade): a dependently typed Haskell neural-network library with recurrent networks and reverse automatic differentiation. It is a comparison/reference, not a dependency of this Agda2HS learner.
 - [Efficient CHAD](https://arxiv.org/abs/2307.05738) by Tom Smeding and Matthijs Vákár, with its [Agda formalisation](https://github.com/tomsmeding/efficient-chad-agda), is the reference for the iterative reverse-mode accumulation used by the recurrent step.
+
+### Streaming DRL optimizer and normalization
+
+The 2024 paper's official implementation uses ObGD/AdaptiveObGD: an eligibility trace with a global L1-based step-size bound. Its Stream-X networks use LayerNorm on layer pre-activations. The 2026 reference implementation is a separate revision and adds `StreamingOptimizer`, whose per-coordinate max-envelope update is the family implemented here. These are different optimizer algorithms; this learner is currently aligned with the 2026 optimizer, not 2024 ObGD.
+
+The paper does not prescribe coupled or decoupled L2 weight decay, and it does not use BatchRenorm. The learner keeps its recurrent pairwise L2 normalization and its existing decoupled L2 parameter shrink as project-level choices; it adds neither LayerNorm nor BatchRenorm to the recurrent cell. This intentionally diverges from the paper's LayerNorm-based feed-forward recipe to preserve the chosen recurrent normalization design.
 
 ### Recurrent differentiation boundary
 
