@@ -1000,7 +1000,7 @@ bitLenPos62Aff d = 64 - hsCountLeadingZeros (hsMaxInt d 1)
 -- Haskell.Prelude already exposes Integral.quot for Int; no new FFI is used.
 libdivideS64ScaledAff : Int -> Int -> Int -> Int
 libdivideS64ScaledAff num s0 denom =
-  Haskell.Prelude.Integral.quot (hsShiftL num s0) denom
+  quot (hsShiftL num s0) denom
 
 invSqrtStep30Aff : Int -> Int -> Int
 invSqrtStep30Aff m y =
@@ -1675,8 +1675,8 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.Num._+_
       ∷ quote Haskell.Prelude.Num._-_
       ∷ quote Haskell.Prelude.Num._*_
-      ∷ quote Haskell.Prelude.Integral.quot
-      ∷ quote Haskell.Prelude.iIntegralInt
+      ∷ quote quot
+      ∷ quote iIntegralInt
       ∷ quote Haskell.Prelude.Eq._==_
       ∷ quote Haskell.Prelude.Ord._<_
       ∷ quote Haskell.Prelude.Ord._<=_
@@ -1822,7 +1822,7 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.Num._+_
       ∷ quote Haskell.Prelude.Num._-_
       ∷ quote Haskell.Prelude.Num._*_
-      ∷ quote Haskell.Prelude.Integral.quot
+      ∷ quote quot
       ∷ quote Haskell.Prelude.Eq._==_
       ∷ quote Haskell.Prelude.Ord._<_
       ∷ quote Haskell.Prelude.Ord._<=_
@@ -1891,7 +1891,7 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.iNumberInt
       ∷ quote Haskell.Prelude.iEqInt
       ∷ quote Haskell.Prelude.iOrdInt
-      ∷ quote Haskell.Prelude.iIntegralInt
+      ∷ quote iIntegralInt
       ∷ []
   ; trustedUniverses =
       quote Agda.Primitive.lzero
