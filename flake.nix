@@ -35,7 +35,7 @@
           name = "ghc";
           runtimeInputs = [ ghc ];
           text = ''
-            exec ${ghc}/bin/ghc -O0 -fasm "$@"
+            exec ${ghc}/bin/ghc -O0 -fasm -XForeignFunctionInterface "$@"
           '';
         };
 
@@ -151,7 +151,7 @@
           command = agda2hsCommand system;
         in {
           agda-ci = pkgs.mkShell {
-            packages = [ command ghc pkgs.agda ];
+            packages = [ command ghc pkgs.agda pkgs.stdenv.cc ];
           };
           default = pkgs.mkShell {
             packages = [ command ghc ];
