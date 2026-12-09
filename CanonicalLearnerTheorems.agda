@@ -7,10 +7,10 @@
 --erased-quotients
 #-}
 
-module FullCoupled.CanonicalLearnerTheorems where
+module CanonicalLearnerTheorems where
 
 
-open import FullCoupled.CanonicalLearnerMonolith public
+open import CanonicalLearnerMonolith public
 
 -- Neural-network-specific behavior theorems only. General dependent choice,
 -- quotient lifting, and reflected rewriting live in the base module.
