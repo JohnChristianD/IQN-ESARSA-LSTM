@@ -2116,7 +2116,9 @@ learnerBendManifest = record
       ∷ quote MkCotTapeResult
       ∷ []
   ; trustedInstances =
-      quote Haskell.Prelude.iNumNat
+      quote Haskell.Prelude.iNumberNat
+      ∷ quote Haskell.Prelude.iNumNat
+      ∷ quote Haskell.Prelude.iEqNat
       ∷ quote Haskell.Prelude.iOrdNat
       ∷ quote Haskell.Prelude.iNumInt
       ∷ quote Haskell.Prelude.iNumberInt
