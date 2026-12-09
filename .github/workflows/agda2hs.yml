@@ -43,6 +43,13 @@ jobs:
       - name: Prepare compiler outputs
         run: mkdir -p build/agda2hs build/ghc
 
+      - name: Test libdivide signed-64 quotient semantics
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -Icbits \
+            cbits/libdivide_s64.c cbits/test_libdivide_s64.c \
+            -o build/libdivide-s64-test
+          build/libdivide-s64-test
+
       - name: Enforce README-only documentation
         run: nix flake check -L
 
