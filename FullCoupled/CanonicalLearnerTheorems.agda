@@ -7,13 +7,13 @@
 --erased-quotients
 #-}
 
-module CanonicalLearnerTheorems where
+module FullCoupled.CanonicalLearnerTheorems where
 
 -- --erased-quotients implies erased function extensionality in Agda 2.9.
 -- --erased-propext provides propositional extensionality; --prop is unnecessary.
 -- --erased-quotients supplies erased funext; no --prop, Cubical mode, or Glue.
 
-open import CanonicalLearnerMonolith public
+open import FullCoupled.CanonicalLearnerMonolith public
 open import Agda.Builtin.Erased.Quotient public
 
 -- TypeTopology-style extensionality is explicit and erased. Quotients remain
@@ -245,8 +245,10 @@ stepTrajectoryDC :
     (\ seqFn -> AffPair (seqFn zero ≡ m0)
       (∀ n -> seqFn (suc n) ≡ stepFn (seqFn n)))
 stepTrajectoryDC stepFn m0 =
-  dcNat (\ cur nxt -> nxt ≡ stepFn cur) m0
-    (\ cur -> witness (stepFn cur) refl)
+  ddcNat
+    (\ _ cur nxt -> nxt ≡ stepFn cur)
+    m0
+    (\ _ cur -> witness (stepFn cur) refl)
 
 
 connectedRolloutDC :
