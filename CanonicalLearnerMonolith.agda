@@ -1927,17 +1927,56 @@ stepModelConnected :
 stepModelConnected _ h x0 x1 eIn eOut r3 tau qIdx actIdx m =
   stepModelRaw h m x0 x1 eIn eOut r3 tau qIdx actIdx
 
+centeredWordQ26 : Int -> Int
+centeredWordQ26 word = hsShiftR (word - 2147483648) 5
+
+philox4Q26 :
+  Int -> Int -> Int -> Int -> Int -> Int ->
+  Int × (Int × (Int × Int))
+philox4Q26 key0 key1 counter0 counter1 counter2 counter3 =
+  withPair (philox4x32_10 key0 key1 counter0 counter1 counter2 counter3)
+    (\ r0 rest0 ->
+      withPair rest0 (\ r1 rest1 ->
+        withPair rest1 (\ r2 r3 ->
+          ( centeredWordQ26 r0
+          , (centeredWordQ26 r1, (centeredWordQ26 r2, centeredWordQ26 r3))
+          ))))
+
+stepModelConnectedCRN :
+  (@0 semantics : CanonicalLearnerSemantics) ->
+  Hyper ->
+  Int -> Int -> Int -> Int -> Int -> Int -> Bool ->
+  Int -> Int -> Int -> Int -> Int -> Int ->
+  Model -> Model
+stepModelConnectedCRN _ h key0 key1 episode stepIndex noiseSite blockIndex anti
+  x0 x1 r3 tau qIdx actIdx m =
+  withPair (philox4Q26 key0 key1 episode stepIndex noiseSite blockIndex)
+    (\ eIn noiseRest ->
+      withPair noiseRest (\ eOut _ ->
+        let pairedNoise = hsSelectInt anti (0 - eOut) eOut
+        in stepModelRaw h m x0 x1 eIn pairedNoise r3 tau qIdx actIdx))
+
+{-# COMPILE AGDA2HS centeredWordQ26 #-}
+{-# COMPILE AGDA2HS philox4Q26 #-}
+{-# COMPILE AGDA2HS stepModelConnectedCRN #-}
+
 learnerBendManifest : BendManifest
 learnerBendManifest = record
   { runtimeRoots =
       quote stepModelConnected
+      ∷ quote stepModelConnectedCRN
       ∷ quote initModel
+      ∷ quote philox4Q26
       ∷ quote splitNat2
       ∷ quote splitBool2
       ∷ quote iterativeCotangents
       ∷ []
   ; runtimeWhitelist =
       quote stepModelConnected
+      ∷ quote stepModelConnectedCRN
+      ∷ quote philox4Q26
+      ∷ quote centeredWordQ26
+      ∷ quote philox4x32_10
       ∷ quote dupInt
       ∷ quote dupNat
       ∷ quote dupBool
@@ -2058,10 +2097,12 @@ learnerBendManifest = record
       ∷ quote CotVar
       ∷ quote CotAdd
       ∷ quote CotMul
+      ∷ quote CotQmul
       ∷ quote CotTape
       ∷ quote TapeVar
       ∷ quote TapeAdd
       ∷ quote TapeMul
+      ∷ quote TapeQmul
       ∷ quote CotFuel
       ∷ quote CotFuelZero
       ∷ quote CotFuelSuc
@@ -2074,6 +2115,8 @@ learnerBendManifest = record
       ∷ quote cotangentAccumulate
       ∷ quote cotangentWorklist
       ∷ quote iterativeCotangents
+      ∷ quote cotangentFour
+      ∷ quote minLstmStepCotangents
       ∷ quote cotangentPair
       ∷ quote pullMulArg0Aff
       ∷ quote initActionHeads
@@ -2092,6 +2135,7 @@ learnerBendManifest = record
       ∷ quote hsMaxInt
       ∷ quote libdivideS64BranchfreeGen
       ∷ quote libdivideS64BranchfreeDo
+      ∷ quote philox4x32_10
       ∷ []
   ; trustedPrimitives =
       quote Number.fromNat
@@ -2156,9 +2200,11 @@ learnerBendManifest = record
       ∷ quote CotVar
       ∷ quote CotAdd
       ∷ quote CotMul
+      ∷ quote CotQmul
       ∷ quote TapeVar
       ∷ quote TapeAdd
       ∷ quote TapeMul
+      ∷ quote TapeQmul
       ∷ quote CotFuelZero
       ∷ quote CotFuelSuc
       ∷ quote MkCotTapeResult
