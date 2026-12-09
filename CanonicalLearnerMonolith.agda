@@ -276,10 +276,6 @@ philox4x32_10 key0 key1 counter0 counter1 counter2 counter3 =
        )
      )
 
--- Signed fixed-point uniform word in [-1, 1), Q26.
-centeredWordQ26 :: Int -> Int
-centeredWordQ26 word = hsShiftR (word - 2147483648) 5
-
 -- Signed high-half product, using four 32-bit limbs. All intermediate
 -- operations have the same fixed-width wraparound semantics as libdivide.h.
 libdivideMullhiS64 :: Int -> Int -> Int
@@ -981,6 +977,7 @@ data CotExpr : Set where
   CotVar : CotIndex -> Int -> CotExpr
   CotAdd : CotExpr -> CotExpr -> CotExpr
   CotMul : CotExpr -> CotExpr -> CotExpr
+  CotQmul : Int -> CotExpr -> CotExpr -> CotExpr
 
 {-# COMPILE AGDA2HS CotExpr #-}
 
@@ -988,6 +985,7 @@ data CotTape : Set where
   TapeVar : CotIndex -> CotTape
   TapeAdd : CotTape -> CotTape -> CotTape
   TapeMul : CotTape -> CotTape -> Int -> Int -> CotTape
+  TapeQmul : Int -> CotTape -> CotTape -> Int -> Int -> CotTape
 
 {-# COMPILE AGDA2HS CotTape #-}
 
@@ -1035,6 +1033,15 @@ cotTape (CotMul l r) =
             (TapeMul left right leftValueForTape rightValueForTape)
             (CotFuelSuc (cotFuelAdd leftSize rightSize))
             (leftValueForProduct * rightValueForProduct)))))
+cotTape (CotQmul sh l r) =
+  withCotTapeResult (cotTape l) (\ left leftSize leftValue ->
+    withCotTapeResult (cotTape r) (\ right rightSize rightValue ->
+      split2 leftValue (\ leftValueForTape leftValueForProduct ->
+        split2 rightValue (\ rightValueForTape rightValueForProduct ->
+          MkCotTapeResult
+            (TapeQmul sh left right leftValueForTape rightValueForTape)
+            (CotFuelSuc (cotFuelAdd leftSize rightSize))
+            (qmulAff sh leftValueForProduct rightValueForProduct)))))
 
 {-# COMPILE AGDA2HS cotTape #-}
 
@@ -1064,6 +1071,10 @@ cotangentWorklist (CotFuelSuc fuel) acc ((TapeMul l r leftValue rightValue , dy)
   split2 dy (\ dy0 dy1 ->
     cotangentWorklist fuel acc
       ((l , dy0 * rightValue) ∷ (r , dy1 * leftValue) ∷ work))
+cotangentWorklist (CotFuelSuc fuel) acc ((TapeQmul sh l r leftValue rightValue , dy) ∷ work) =
+  split2 dy (\ dy0 dy1 ->
+    cotangentWorklist fuel acc
+      ((l , qmulAff sh dy0 rightValue) ∷ (r , qmulAff sh dy1 leftValue) ∷ work))
 
 {-# COMPILE AGDA2HS cotangentWorklist #-}
 
@@ -1073,6 +1084,36 @@ iterativeCotangents expression zeroShape seed =
     cotangentWorklist size (cotZeros zeroShape) ((tape , seed) ∷ []))
 
 {-# COMPILE AGDA2HS iterativeCotangents #-}
+
+cotangentFour : List Int -> Int × (Int × (Int × Int))
+cotangentFour (a ∷ b ∷ c ∷ d ∷ _) = (a , (b , (c , d)))
+cotangentFour _ = (0 , (0 , (0 , 0)))
+
+{-# COMPILE AGDA2HS cotangentFour #-}
+
+-- One minLSTM transition is c' = f*c + i*g. Iterative cotangents
+-- differentiates its two Q26 products and accumulates the shared output seed.
+-- The previous-state cotangent is intentionally discarded at the online
+-- streaming boundary; parameter gradients remain fully local to this step.
+minLstmStepCotangents :
+  Int -> Int -> Int -> Int -> Int -> Int ->
+  AffPair (Int × Int) Int
+minLstmStepCotangents sh forget previous input candidate dy =
+  withPair
+    (cotangentFour
+      (iterativeCotangents
+        (CotAdd
+          (CotQmul sh (CotVar CotIndexZero forget)
+                    (CotVar (CotIndexSuc CotIndexZero) previous))
+          (CotQmul sh (CotVar (CotIndexSuc (CotIndexSuc CotIndexZero)) input)
+                    (CotVar (CotIndexSuc (CotIndexSuc (CotIndexSuc CotIndexZero))) candidate)))
+        (0 ∷ 0 ∷ 0 ∷ 0 ∷ []) dy))
+    (\ dForget rest0 ->
+      withPair rest0 (\ _ rest1 ->
+        withPair rest1 (\ dInput dCandidate ->
+          MkAffPair (dForget , dInput) dCandidate)))
+
+{-# COMPILE AGDA2HS minLstmStepCotangents #-}
 
 cotangentPair : List Int -> Int × Int
 cotangentPair [] = (0 , 0)
