@@ -5,11 +5,10 @@
 --no-eta-equality
 --no-projection-like
 --no-fast-reduce
---erased-propext
 --erased-quotients
 #-}
 
-module FullCoupled.CanonicalLearnerTheorems where
+module CanonicalLearnerTheorems where
 
 -- --erased-quotients implies erased function extensionality in Agda 2.9.
 -- --erased-propext provides propositional extensionality; --prop is unnecessary.
