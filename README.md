@@ -167,7 +167,7 @@ The recurrent transition follows the 2024 minLSTM construction:
 `f' = f / (f + i)`, `i' = 1 - f'`, and
 `h' = f' * h + i' * g`.
 
-Gates depend on the current input only. The candidate is linear; the cell has no output gate, candidate tanh, hidden tanh, or activation normalization. The implementation uses Q26 integer arithmetic and the existing quantmoid4 sigmoid approximation, so the recurrence structure and gate-mass constraint follow minLSTM while the gate activation is a fixed-point approximation to logistic sigmoid. The executable sequence monoid is the free monoid of step lists under append; its associativity is exact even though Q26 multiplication truncation means a compact coefficient-pair composition need not be associative bit-for-bit.
+Gates and candidate depend on the current input only. The candidate activation is the minLSTM piecewise function: `g(x) = x + 0.5` for nonnegative `x`, and `sigmoid(x)` for negative `x`. The cell has no output gate, candidate tanh, hidden tanh, or recurrent-state normalization. The implementation uses Q26 integer arithmetic and the existing quantmoid4 sigmoid approximation; the gate pair is normalized with `inputGate = 1 - forgetGate` so gate mass is exactly one in Q26. The executable sequence monoid is the free monoid of step lists under append; its associativity is exact even though Q26 multiplication truncation means a compact coefficient-pair composition need not be associative bit-for-bit.
 
 ### HaskTorch reference
 
