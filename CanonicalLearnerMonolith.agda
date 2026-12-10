@@ -1225,6 +1225,13 @@ minLstmStepCotangents sh forget previous input candidate dy =
 
 {-# COMPILE AGDA2HS minLstmStepCotangents #-}
 
+withMinLstmCotangents :
+  Int × (Int × Int) -> (Int -> Int -> Int -> a) -> a
+withMinLstmCotangents (dForget , (dPrevious , dInput)) k =
+  k dForget dPrevious dInput
+
+{-# COMPILE AGDA2HS withMinLstmCotangents #-}
+
 data MinLstmStep : Set where
   MkMinLstmStep : Int -> Int -> Int -> MinLstmStep
 
@@ -1686,8 +1693,7 @@ pullMinLstmCellAff q1 dState k0 k1 wi wig wfg act =
     withAffPair
       (minLstmStepCotangents 26 forgetForChad previous inputForChad candidate dState)
       (\ gateCotangents candidateCotangent ->
-       withPair gateCotangents (\ dForget rest0 ->
-       withPair rest0 (\ dPrevious dInput ->
+       withMinLstmCotangents gateCotangents (\ dForget dPrevious dInput ->
        let dGateDiff = dInput - dForget
        in split2 dGateDiff (\ dInputDiff dForgetDiff ->
           let dInputNumer = qmulAff 26 dInputDiff forgetForRaw
@@ -1722,7 +1728,7 @@ pullMinLstmCellAff q1 dState k0 k1 wi wig wfg act =
                                    gK1 = qmulAff 26 dF0b (qmulAff 26 k0a x0b)
                                         + qmulAff 26 dF1b (qmulAff 26 k0b x1b)
                                in MkAffPair dPrevious
-                                    (MkAffPair (gK0 , gK1) (MkAffPair gWi (gWig , gWfg)))))))))))))))))))))))
+                                    (MkAffPair (gK0 , gK1) (MkAffPair gWi (gWig , gWfg))))))))))))))))))))))
 {-# COMPILE AGDA2HS pullMinLstmCellAff #-}
 {-# COMPILE AGDA2HS munchBonusAff #-}
 {-# COMPILE AGDA2HS streamStepParamAff #-}
@@ -2008,6 +2014,7 @@ learnerBendManifest = record
       ∷ quote withDuelingRes
       ∷ quote withAffPair
       ∷ quote withCellAct
+      ∷ quote withMinLstmCotangents
       ∷ quote DuelingRes
       ∷ quote CellAct
       ∷ quote hsSelectInt
