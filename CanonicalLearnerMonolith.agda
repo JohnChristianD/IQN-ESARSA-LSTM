@@ -6,11 +6,12 @@
 --no-fast-reduce
 --erased-funext
 --erased-quotients
+--prop
 #-}
 
 module CanonicalLearnerMonolith where
 
-open import Agda.Primitive using (Level ; lzero ; lsuc ; _⊔_) public
+open import Agda.Primitive using (Level ; lzero ; lsuc ; _⊔_ ; Prop) public
 open import Agda.Builtin.Equality.Rewrite public
 open import Agda.Builtin.Sigma public using (Σ) renaming (_,_ to _Σ,_)
 open import Agda.Builtin.String public using () renaming (String to ReflString)
@@ -599,6 +600,398 @@ module Metatheory where
   optCert = var optIx
 
 open Metatheory public
+
+-- Pédrot's CT∃ is proposition-valued, not computational Sigma data.
+-- --prop gives definitional proof irrelevance; elimination from Squash into
+-- computational Set data is intentionally unavailable.
+data Squash (A : Set) : Prop where
+  squash : A -> Squash A
+
+KleeneTrace : Nat -> Nat -> Nat -> Nat -> Set
+KleeneTrace program input fuel output =
+  qStep program input fuel ≡ halt output
+
+-- CTΣ exposes a program index and each computation bound.
+CTSigma : (Nat -> Nat) -> Set
+CTSigma f =
+  Σ Nat
+    (λ program ->
+      (n : Nat) ->
+      Σ Nat (λ fuel -> KleeneTrace program n fuel (f n)))
+
+-- CT∃ hides both witnesses. This is a Prop, not an alias for CTSigma.
+CTExists : (Nat -> Nat) -> Prop
+CTExists f =
+  Squash
+    (Σ Nat
+      (λ program ->
+        (n : Nat) ->
+        Squash
+          (Σ Nat
+            (λ fuel -> KleeneTrace program n fuel (f n)))))
+
+ctSigmaToCTExists : (f : Nat -> Nat) -> CTSigma f -> CTExists f
+ctSigmaToCTExists f (program Σ, runs) =
+  squash (program Σ, λ n -> squash (runs n))
+
+-- The MLTT term grammar mirrors Pédrot's one-universe fragment, including
+-- the three quotation primitives. Binders use de Bruijn indices.
+data MLTTSort : Set where
+  mlSet : MLTTSort
+
+data MLTTTerm : Set where
+  mlRel       : Nat -> MLTTTerm
+  mlSort      : MLTTSort -> MLTTTerm
+  mlProd      : MLTTTerm -> MLTTTerm -> MLTTTerm
+  mlLambda    : MLTTTerm -> MLTTTerm -> MLTTTerm
+  mlApp       : MLTTTerm -> MLTTTerm -> MLTTTerm
+  mlNatTy     : MLTTTerm
+  mlZero      : MLTTTerm
+  mlSucc      : MLTTTerm -> MLTTTerm
+  mlNatElim   : MLTTTerm -> MLTTTerm -> MLTTTerm -> MLTTTerm -> MLTTTerm
+  mlEmptyTy   : MLTTTerm
+  mlEmptyElim : MLTTTerm -> MLTTTerm -> MLTTTerm
+  mlSigma     : MLTTTerm -> MLTTTerm -> MLTTTerm
+  mlPair      : MLTTTerm -> MLTTTerm -> MLTTTerm -> MLTTTerm -> MLTTTerm
+  mlFst       : MLTTTerm -> MLTTTerm
+  mlSnd       : MLTTTerm -> MLTTTerm
+  mlId        : MLTTTerm -> MLTTTerm -> MLTTTerm -> MLTTTerm
+  mlRefl      : MLTTTerm -> MLTTTerm -> MLTTTerm
+  mlIdElim    : MLTTTerm -> MLTTTerm -> MLTTTerm -> MLTTTerm -> MLTTTerm -> MLTTTerm -> MLTTTerm
+  mlQuote     : MLTTTerm -> MLTTTerm
+  mlStep      : MLTTTerm -> MLTTTerm -> MLTTTerm
+  mlReflect   : MLTTTerm -> MLTTTerm -> MLTTTerm
+
+mlUpRen : (Nat -> Nat) -> Nat -> Nat
+mlUpRen rho zero = zero
+mlUpRen rho (suc n) = suc (rho n)
+
+mutual
+  mlRename : (Nat -> Nat) -> MLTTTerm -> MLTTTerm
+  mlRename rho (mlRel n) = mlRel (rho n)
+  mlRename rho (mlSort s) = mlSort s
+  mlRename rho (mlProd a b) =
+    mlProd (mlRename rho a) (mlRename (mlUpRen rho) b)
+  mlRename rho (mlLambda a t) =
+    mlLambda (mlRename rho a) (mlRename (mlUpRen rho) t)
+  mlRename rho (mlApp f x) = mlApp (mlRename rho f) (mlRename rho x)
+  mlRename rho mlNatTy = mlNatTy
+  mlRename rho mlZero = mlZero
+  mlRename rho (mlSucc n) = mlSucc (mlRename rho n)
+  mlRename rho (mlNatElim p z s n) =
+    mlNatElim (mlRename (mlUpRen rho) p)
+      (mlRename rho z) (mlRename rho s) (mlRename rho n)
+  mlRename rho mlEmptyTy = mlEmptyTy
+  mlRename rho (mlEmptyElim p e) =
+    mlEmptyElim (mlRename (mlUpRen rho) p) (mlRename rho e)
+  mlRename rho (mlSigma a b) =
+    mlSigma (mlRename rho a) (mlRename (mlUpRen rho) b)
+  mlRename rho (mlPair a b x y) =
+    mlPair (mlRename rho a) (mlRename (mlUpRen rho) b)
+      (mlRename rho x) (mlRename rho y)
+  mlRename rho (mlFst p) = mlFst (mlRename rho p)
+  mlRename rho (mlSnd p) = mlSnd (mlRename rho p)
+  mlRename rho (mlId a x y) =
+    mlId (mlRename rho a) (mlRename rho x) (mlRename rho y)
+  mlRename rho (mlRefl a x) = mlRefl (mlRename rho a) (mlRename rho x)
+  mlRename rho (mlIdElim a x p hr y e) =
+    mlIdElim (mlRename rho a) (mlRename rho x)
+      (mlRename (mlUpRen (mlUpRen rho)) p)
+      (mlRename rho hr) (mlRename rho y) (mlRename rho e)
+  mlRename rho (mlQuote t) = mlQuote (mlRename rho t)
+  mlRename rho (mlStep t u) = mlStep (mlRename rho t) (mlRename rho u)
+  mlRename rho (mlReflect t u) = mlReflect (mlRename rho t) (mlRename rho u)
+
+mlShift : MLTTTerm -> MLTTTerm
+mlShift = mlRename suc
+
+-- Pédrot's closedness convention ignores lambda annotations and pair types.
+mlClosedn : Nat -> MLTTTerm -> Bool
+mlClosedn depth (mlRel index) = natLeBool (suc index) depth
+mlClosedn depth (mlSort _) = True
+mlClosedn depth (mlProd a b) =
+  mlClosedn depth a && mlClosedn (suc depth) b
+mlClosedn depth (mlLambda _ body) = mlClosedn (suc depth) body
+mlClosedn depth (mlApp f x) = mlClosedn depth f && mlClosedn depth x
+mlClosedn depth mlNatTy = True
+mlClosedn depth mlZero = True
+mlClosedn depth (mlSucc n) = mlClosedn depth n
+mlClosedn depth (mlNatElim p z s n) =
+  mlClosedn (suc depth) p && mlClosedn depth z &&
+  mlClosedn depth s && mlClosedn depth n
+mlClosedn depth mlEmptyTy = True
+mlClosedn depth (mlEmptyElim p e) =
+  mlClosedn (suc depth) p && mlClosedn depth e
+mlClosedn depth (mlSigma a b) =
+  mlClosedn depth a && mlClosedn (suc depth) b
+mlClosedn depth (mlPair _ _ x y) =
+  mlClosedn depth x && mlClosedn depth y
+mlClosedn depth (mlFst p) = mlClosedn depth p
+mlClosedn depth (mlSnd p) = mlClosedn depth p
+mlClosedn depth (mlId a x y) =
+  mlClosedn depth a && mlClosedn depth x && mlClosedn depth y
+mlClosedn depth (mlRefl a x) = mlClosedn depth a && mlClosedn depth x
+mlClosedn depth (mlIdElim a x p hr y e) =
+  mlClosedn depth a && mlClosedn depth x &&
+  mlClosedn (suc (suc depth)) p &&
+  mlClosedn depth hr && mlClosedn depth y && mlClosedn depth e
+mlClosedn depth (mlQuote t) = mlClosedn depth t
+mlClosedn depth (mlStep t u) = mlClosedn depth t && mlClosedn depth u
+mlClosedn depth (mlReflect t u) = mlClosedn depth t && mlClosedn depth u
+
+-- Deep normal/neutral test, structurally matching Pédrot's dnf/dne grammar.
+mlIsNf : Bool -> MLTTTerm -> Bool
+mlIsNf neutral (mlRel _) = True
+mlIsNf neutral (mlSort _) = not neutral
+mlIsNf neutral (mlProd a b) =
+  not neutral && mlIsNf False a && mlIsNf False b
+mlIsNf neutral (mlLambda _ body) = not neutral && mlIsNf False body
+mlIsNf neutral (mlApp f x) = mlIsNf True f && mlIsNf False x
+mlIsNf neutral mlNatTy = not neutral
+mlIsNf neutral mlZero = not neutral
+mlIsNf neutral (mlSucc n) = not neutral && mlIsNf False n
+mlIsNf neutral (mlNatElim p z s n) =
+  not neutral && mlIsNf False p && mlIsNf False z &&
+  mlIsNf False s && mlIsNf True n
+mlIsNf neutral mlEmptyTy = not neutral
+mlIsNf neutral (mlEmptyElim p e) =
+  not neutral && mlIsNf False p && mlIsNf True e
+mlIsNf neutral (mlSigma a b) =
+  not neutral && mlIsNf False a && mlIsNf False b
+mlIsNf neutral (mlPair _ _ x y) =
+  not neutral && mlIsNf False x && mlIsNf False y
+mlIsNf neutral (mlFst p) = mlIsNf True p
+mlIsNf neutral (mlSnd p) = mlIsNf True p
+mlIsNf neutral (mlId a x y) =
+  not neutral && mlIsNf False a && mlIsNf False x && mlIsNf False y
+mlIsNf neutral (mlRefl a x) =
+  not neutral && mlIsNf False a && mlIsNf False x
+mlIsNf neutral (mlIdElim a x p hr y e) =
+  not neutral && mlIsNf False a && mlIsNf False x &&
+  mlIsNf False p && mlIsNf False hr && mlIsNf False y && mlIsNf True e
+mlIsNf neutral (mlQuote t) =
+  mlIsNf False t && not (mlClosedn zero t)
+mlIsNf neutral (mlStep t u) =
+  mlIsNf False t && mlIsNf False u &&
+  (not (mlClosedn zero t) || not (mlClosedn zero u))
+mlIsNf neutral (mlReflect t u) =
+  mlIsNf False t && mlIsNf False u &&
+  (not (mlClosedn zero t) || not (mlClosedn zero u))
+
+mlPairCode : Nat -> Nat -> Nat
+mlPairCode a b =
+  let diagonal = a + b
+  in diagonal * suc diagonal + b + b
+
+mlCode1 : Nat -> Nat -> Nat
+mlCode1 tag a = mlPairCode tag a
+
+mlCode2 : Nat -> Nat -> Nat -> Nat
+mlCode2 tag a b = mlPairCode tag (mlPairCode a b)
+
+mlCode3 : Nat -> Nat -> Nat -> Nat -> Nat
+mlCode3 tag a b c = mlPairCode tag (mlPairCode a (mlPairCode b c))
+
+mlCode4 : Nat -> Nat -> Nat -> Nat -> Nat -> Nat
+mlCode4 tag a b c d =
+  mlPairCode tag (mlPairCode a (mlPairCode b (mlPairCode c d)))
+
+mlCode6 : Nat -> Nat -> Nat -> Nat -> Nat -> Nat -> Nat -> Nat
+mlCode6 tag a b c d e f =
+  mlPairCode tag
+    (mlPairCode a (mlPairCode b (mlPairCode c
+      (mlPairCode d (mlPairCode e f)))))
+
+mlEncode : MLTTTerm -> Nat
+mlEncode (mlRel n) = mlCode1 0 n
+mlEncode (mlSort mlSet) = mlCode1 1 0
+mlEncode (mlProd a b) = mlCode2 2 (mlEncode a) (mlEncode b)
+mlEncode (mlLambda a t) = mlCode2 3 (mlEncode a) (mlEncode t)
+mlEncode (mlApp f x) = mlCode2 4 (mlEncode f) (mlEncode x)
+mlEncode mlNatTy = mlCode1 5 0
+mlEncode mlZero = mlCode1 6 0
+mlEncode (mlSucc n) = mlCode1 7 (mlEncode n)
+mlEncode (mlNatElim p z s n) =
+  mlCode4 8 (mlEncode p) (mlEncode z) (mlEncode s) (mlEncode n)
+mlEncode mlEmptyTy = mlCode1 9 0
+mlEncode (mlEmptyElim p e) = mlCode2 10 (mlEncode p) (mlEncode e)
+mlEncode (mlSigma a b) = mlCode2 11 (mlEncode a) (mlEncode b)
+mlEncode (mlPair a b x y) =
+  mlCode4 12 (mlEncode a) (mlEncode b) (mlEncode x) (mlEncode y)
+mlEncode (mlFst p) = mlCode1 13 (mlEncode p)
+mlEncode (mlSnd p) = mlCode1 14 (mlEncode p)
+mlEncode (mlId a x y) =
+  mlCode3 15 (mlEncode a) (mlEncode x) (mlEncode y)
+mlEncode (mlRefl a x) = mlCode2 16 (mlEncode a) (mlEncode x)
+mlEncode (mlIdElim a x p hr y e) =
+  mlCode6 17 (mlEncode a) (mlEncode x) (mlEncode p)
+    (mlEncode hr) (mlEncode y) (mlEncode e)
+mlEncode (mlQuote t) = mlCode1 18 (mlEncode t)
+mlEncode (mlStep t u) = mlCode2 19 (mlEncode t) (mlEncode u)
+mlEncode (mlReflect t u) = mlCode2 20 (mlEncode t) (mlEncode u)
+
+mlNumeral : Nat -> MLTTTerm
+mlNumeral zero = mlZero
+mlNumeral (suc n) = mlSucc (mlNumeral n)
+
+data MLTTNatView : Set where
+  mlNotNumeral : MLTTNatView
+  mlNumeralValue : Nat -> MLTTNatView
+
+mlViewNat : MLTTTerm -> MLTTNatView
+mlViewNat mlZero = mlNumeralValue zero
+mlViewNat (mlSucc n) with mlViewNat n
+... | mlNumeralValue k = mlNumeralValue (suc k)
+... | mlNotNumeral = mlNotNumeral
+mlViewNat _ = mlNotNumeral
+
+mlQuoteKernel : MLTTTerm -> MLTTTerm
+mlQuoteKernel t with mlClosedn zero t | mlIsNf False t
+... | True | True = mlNumeral (mlEncode t)
+... | _ | _ = mlQuote t
+
+mlQuoteClosedDnfRule :
+  (t : MLTTTerm) ->
+  mlClosedn zero t ≡ True ->
+  mlIsNf False t ≡ True ->
+  mlQuoteKernel t ≡ mlNumeral (mlEncode t)
+mlQuoteClosedDnfRule t closed normal rewrite closed | normal = refl
+
+mlQuoteOpenStuck :
+  mlQuoteKernel (mlRel zero) ≡ mlQuote (mlRel zero)
+mlQuoteOpenStuck = refl
+
+mlQuoteRedexStuck :
+  mlQuoteKernel (mlApp (mlLambda mlNatTy (mlRel zero)) mlZero) ≡
+  mlQuote (mlApp (mlLambda mlNatTy (mlRel zero)) mlZero)
+mlQuoteRedexStuck = refl
+
+record MLTTKleeneRun (program input : Nat) : Set where
+  no-eta-equality
+  constructor mkMLTTKleeneRun
+  field
+    mlRunFuel : Nat
+    mlRunOutput : Nat
+    mlRunEvidence : KleeneTrace program input mlRunFuel mlRunOutput
+
+data MLTTOption (A : Set) : Set where
+  mlNone : MLTTOption A
+  mlSome : A -> MLTTOption A
+
+-- Search fuel in increasing order. The returned trace therefore has least
+-- fuel among all terminating runs visible within the supplied bound.
+mlFindKleeneRun :
+  (program input bound : Nat) -> MLTTOption (MLTTKleeneRun program input)
+mlFindKleeneRun program input zero = mlNone
+mlFindKleeneRun program input (suc bound)
+  with mlFindKleeneRun program input bound
+... | mlSome run = mlSome run
+... | mlNone with qStep program input bound
+...   | pending = mlNone
+...   | halt output = mlSome (mkMLTTKleeneRun bound output refl)
+
+mlNoRunBeforeFirstStep :
+  (program input : Nat) ->
+  mlFindKleeneRun program input (suc zero) ≡ mlNone
+mlNoRunBeforeFirstStep program input = refl
+
+mlPartialNatType : MLTTTerm
+mlPartialNatType = mlProd mlNatTy (mlShift mlNatTy)
+
+mlTAnd : MLTTTerm -> MLTTTerm -> MLTTTerm
+mlTAnd a b = mlSigma a (mlShift b)
+
+mlIsValue : MLTTTerm -> MLTTTerm -> MLTTTerm
+mlIsValue partial value = mlId mlNatTy partial (mlSucc value)
+
+mlIsNil : MLTTTerm -> MLTTTerm
+mlIsNil partial = mlId mlNatTy partial mlZero
+
+mlShiftPartial : MLTTTerm -> MLTTTerm
+mlShiftPartial partial =
+  mlLambda mlNatTy
+    (mlApp (mlShift partial) (mlSucc (mlRel zero)))
+
+-- Object-language T(p,n,k,v), represented in the dependent MLTT syntax.
+mlKleeneEvalType : MLTTTerm -> MLTTTerm -> MLTTTerm -> MLTTTerm
+mlKleeneEvalType partial fuel value =
+  mlApp
+    (mlNatElim
+      (mlProd mlPartialNatType (mlShift mlSortSet))
+      (mlLambda mlPartialNatType
+        (mlIsValue (mlApp (mlRel zero) mlZero) (mlShift value)))
+      (mlLambda mlNatTy
+        (mlLambda (mlProd mlPartialNatType (mlShift mlSortSet))
+          (mlLambda mlPartialNatType
+            (mlTAnd
+              (mlIsNil (mlApp (mlRel zero) mlZero))
+              (mlApp (mlRel (suc zero))
+                (mlShiftPartial (mlRel zero))))))
+      fuel)
+    partial
+
+mlQEvalType : Nat -> Nat -> MLTTTerm
+mlQEvalType zero value =
+  mlId mlNatTy (mlSucc (mlNumeral value)) (mlSucc (mlNumeral value))
+mlQEvalType (suc fuel) value =
+  mlTAnd (mlId mlNatTy mlZero mlZero) (mlQEvalType fuel value)
+
+-- Canonical MLTT proof term for qStep's nil^k · succ(value) trace.
+mlQEvalTerm : Nat -> Nat -> MLTTTerm
+mlQEvalTerm zero value =
+  mlRefl mlNatTy (mlSucc (mlNumeral value))
+mlQEvalTerm (suc fuel) value =
+  mlPair (mlId mlNatTy mlZero mlZero) (mlQEvalType fuel value)
+    (mlRefl mlNatTy mlZero) (mlQEvalTerm fuel value)
+
+mlStepReady : MLTTTerm -> MLTTTerm -> Bool
+mlStepReady program input =
+  mlClosedn zero program && mlIsNf False program &&
+  mlClosedn zero input && mlIsNf False input
+
+-- The step primitive reduces to the first visible halting fuel, or remains
+-- neutral when inputs are open/non-normal or the bounded search finds none.
+mlStepKernel : MLTTTerm -> MLTTTerm -> Nat -> MLTTTerm
+mlStepKernel program input bound with mlStepReady program input | mlViewNat input
+... | True | mlNumeralValue n with
+  mlFindKleeneRun (mlEncode program) n bound
+... | mlSome run = mlNumeral (mlRunFuel run)
+... | mlNone = mlStep program input
+... | _ | _ = mlStep program input
+
+-- reflect returns the canonical MLTT trace term for the same first halting
+-- run that step reports. Its object-language type is mlQEvalType.
+mlReflectKernel : MLTTTerm -> MLTTTerm -> Nat -> MLTTTerm
+mlReflectKernel program input bound
+  with mlStepReady program input | mlViewNat input
+... | True | mlNumeralValue n
+  with mlFindKleeneRun (mlEncode program) n bound
+... | mlSome run = mlQEvalTerm (mlRunFuel run) (mlRunOutput run)
+... | mlNone = mlReflect program input
+... | _ | _ = mlReflect program input
+
+record MLTTProgramRealizes (program : MLTTTerm) (f : Nat -> Nat) : Set where
+  no-eta-equality
+  field
+    mlProgramClosed : mlClosedn zero program ≡ True
+    mlProgramDnf : mlIsNf False program ≡ True
+    mlProgramRuns :
+      (n : Nat) ->
+      Σ Nat (λ fuel -> KleeneTrace (mlEncode program) n fuel (f n))
+
+mlttProgramCTSigma :
+  (program : MLTTTerm) (f : Nat -> Nat) ->
+  MLTTProgramRealizes program f -> CTSigma f
+mlttProgramCTSigma program f realizes =
+  mlEncode program Σ, mlProgramRuns realizes
+
+mlttProgramCTExists :
+  (program : MLTTTerm) (f : Nat -> Nat) ->
+  MLTTProgramRealizes program f -> CTExists f
+mlttProgramCTExists program f realizes =
+  ctSigmaToCTExists f (mlttProgramCTSigma program f realizes)
+
+open import QuoteMLTT public
 
 -- Constructive dependent choice over a sequence of possibly distinct fibres.
 -- Each successor selector is explicit Sigma-style witness data; recursion on
