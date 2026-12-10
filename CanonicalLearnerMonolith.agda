@@ -3499,9 +3499,9 @@ learnerBendManifest = record
       ∷ quote mlQuoteErasesPairAnnotations
       ∷ quote MLTTKleeneRun
       ∷ quote mkMLTTKleeneRun
-      ∷ quote mlRunFuel
-      ∷ quote mlRunOutput
-      ∷ quote mlRunEvidence
+      ∷ quote MLTTKleeneRun.mlRunFuel
+      ∷ quote MLTTKleeneRun.mlRunOutput
+      ∷ quote MLTTKleeneRun.mlRunEvidence
       ∷ quote MLTTOption
       ∷ quote mlNone
       ∷ quote mlSome
