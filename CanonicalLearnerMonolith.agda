@@ -1789,7 +1789,7 @@ actionMeanValues seed index (weight ∷ weights) =
 actionSigmaValues : Int -> Int -> List Int
 actionSigmaValues stdInit actionCount =
   let biasSigma = qmulAff 26 stdInit (invSqrtQ26 actionCount)
-  in stdInit ∷ biasSigma ∷ actionSigmaValuesTail stdInit biasSigma actionCount
+  in actionSigmaValuesTail stdInit biasSigma actionCount
 
 actionSigmaValuesTail : Int -> Int -> Int -> List Int
 actionSigmaValuesTail _ _ count | count <= 0 = []
@@ -1815,8 +1815,7 @@ networkSigmaValues stdInit actionCount =
   let encoderSigma = qmulAff 26 stdInit (invSqrtQ26 2)
   in encoderSigma ∷ encoderSigma ∷ stdInit ∷
      stdInit ∷ stdInit ∷ stdInit ∷ stdInit ∷ stdInit ∷ stdInit ∷
-     actionSigmaValuesTail stdInit
-       (qmulAff 26 stdInit (invSqrtQ26 actionCount)) actionCount
+     actionSigmaValues stdInit actionCount
 
 initModel : Hyper -> Int -> List Int -> Model
 initModel h seed actionWeights =
