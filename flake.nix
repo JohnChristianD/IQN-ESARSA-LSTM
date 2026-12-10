@@ -24,7 +24,7 @@
         let pkgs = pkgsFor system;
         in (pkgs.haskellPackages.ghcWithPackages.override {
           useLLVM = false;
-        }) (ps: [ ps.ieee754 ps.vector ps.Random123 ]);
+        }) (ps: [ ps.ieee754 ps.vector ]);
 
       # All interactive and CI invocations use the same native GHC flags.
       ghcCommandFor = system:
