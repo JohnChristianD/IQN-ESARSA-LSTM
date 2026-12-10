@@ -13,9 +13,131 @@ module CanonicalLearnerTheorems where
 
 open import CanonicalLearnerMonolith public
 
--- Neural-network-specific behavior theorems only. General dependent choice,
--- quotient lifting, and reflected rewriting live in the base module.
--- Brouwer continuity remains domain-specific input, never a global learner axiom.
+-- Neural-network-specific theorems live in this file. The base theorem
+-- monolith remains independent of learner behavior.
+
+-- The fixed-point implementation retains an exact monoid by representing a
+-- sequence as a list of one-step maps. Composition is append. Applying the
+-- composed list executes each fixed-point step in chronological order.
+minLstmStepsAssoc :
+  (xs ys zs : List MinLstmStep) ->
+  appendMinLstmSteps (appendMinLstmSteps xs ys) zs
+    ≡ appendMinLstmSteps xs (appendMinLstmSteps ys zs)
+minLstmStepsAssoc [] ys zs = refl
+minLstmStepsAssoc (x ∷ xs) ys zs
+  rewrite minLstmStepsAssoc xs ys zs = refl
+
+minLstmStepsLeftIdentity :
+  (xs : List MinLstmStep) ->
+  appendMinLstmSteps [] xs ≡ xs
+minLstmStepsLeftIdentity xs = refl
+
+minLstmStepsRightIdentity :
+  (xs : List MinLstmStep) ->
+  appendMinLstmSteps xs [] ≡ xs
+minLstmStepsRightIdentity [] = refl
+minLstmStepsRightIdentity (x ∷ xs)
+  rewrite minLstmStepsRightIdentity xs = refl
+
+minLstmApplyAppend :
+  (xs ys : List MinLstmStep) ->
+  (state : Int) ->
+  applyMinLstmSteps (appendMinLstmSteps xs ys) state
+    ≡ applyMinLstmSteps ys (applyMinLstmSteps xs state)
+minLstmApplyAppend [] ys state = refl
+minLstmApplyAppend (x ∷ xs) ys state
+  rewrite minLstmApplyAppend xs ys (applyMinLstmStep x state) = refl
+
+-- Exact minLSTM coefficient algebra. The parameter S supplies a semiring,
+-- so affine composition has its usual associative law without classical
+-- axioms or function extensionality. GatePartition encodes f + i = 1.
+record Semiring : Set₁ where
+  field
+    Carrier : Set
+    zero# one# : Carrier
+    _⊕_ _⊗_ : Carrier -> Carrier -> Carrier
+    plusAssoc : ∀ x y z -> (x ⊕ y) ⊕ z ≡ x ⊕ (y ⊕ z)
+    plusZeroLeft : ∀ x -> zero# ⊕ x ≡ x
+    plusZeroRight : ∀ x -> x ⊕ zero# ≡ x
+    timesAssoc : ∀ x y z -> (x ⊗ y) ⊗ z ≡ x ⊗ (y ⊗ z)
+    timesOneLeft : ∀ x -> one# ⊗ x ≡ x
+    timesOneRight : ∀ x -> x ⊗ one# ≡ x
+    timesZeroLeft : ∀ x -> zero# ⊗ x ≡ zero#
+    timesZeroRight : ∀ x -> x ⊗ zero# ≡ zero#
+    distribLeft : ∀ x y z -> x ⊗ (y ⊕ z) ≡ (x ⊗ y) ⊕ (x ⊗ z)
+
+congLocal : ∀ {A B : Set} (f : A -> B) {x y} -> x ≡ y -> f x ≡ f y
+congLocal f refl = refl
+
+cong₂Local :
+  ∀ {A B C : Set} (f : A -> B -> C) {x x′ y y′} ->
+  x ≡ x′ -> y ≡ y′ -> f x y ≡ f x′ y′
+cong₂Local f refl refl = refl
+
+symLocal : ∀ {A : Set} {x y : A} -> x ≡ y -> y ≡ x
+symLocal refl = refl
+
+transLocal : ∀ {A : Set} {x y z : A} -> x ≡ y -> y ≡ z -> x ≡ z
+transLocal refl yz = yz
+
+module MinLstmAffineAlgebra (S : Semiring) where
+  open Semiring S public
+
+  record GatePartition : Set where
+    constructor mkGatePartition
+    field
+      forgetGate inputGate : Carrier
+      gateMass : forgetGate ⊕ inputGate ≡ one#
+  open GatePartition public
+
+  record AffineMap : Set where
+    constructor mkAffineMap
+    field
+      affineScale affineOffset : Carrier
+  open AffineMap public
+
+  identityAffine : AffineMap
+  identityAffine = mkAffineMap one# zero#
+
+  _∘ₐ_ : AffineMap -> AffineMap -> AffineMap
+  mkAffineMap a₂ b₂ ∘ₐ mkAffineMap a₁ b₁ =
+    mkAffineMap (a₂ ⊗ a₁) ((a₂ ⊗ b₁) ⊕ b₂)
+
+  minLstmAffineStep : GatePartition -> Carrier -> AffineMap
+  minLstmAffineStep gate candidate =
+    mkAffineMap (forgetGate gate) (inputGate gate ⊗ candidate)
+
+  affineComposeAssoc :
+    (x y z : AffineMap) ->
+    (x ∘ₐ y) ∘ₐ z ≡ x ∘ₐ (y ∘ₐ z)
+  affineComposeAssoc (mkAffineMap a₃ b₃)
+                    (mkAffineMap a₂ b₂)
+                    (mkAffineMap a₁ b₁) =
+    cong₂Local mkAffineMap
+      (timesAssoc a₃ a₂ a₁)
+      (transLocal
+        (congLocal (λ v -> v ⊕ b₃)
+          (distribLeft a₃ (a₂ ⊗ b₁) b₂))
+        (transLocal
+          (congLocal (λ v -> (v ⊕ (a₃ ⊗ b₂)) ⊕ b₃)
+            (symLocal (timesAssoc a₃ a₂ b₁)))
+          (symLocal (plusAssoc ((a₃ ⊗ a₂) ⊗ b₁) (a₃ ⊗ b₂) b₃))))
+
+  affineComposeIdentityLeft :
+    (x : AffineMap) -> identityAffine ∘ₐ x ≡ x
+  affineComposeIdentityLeft (mkAffineMap a b) =
+    cong₂Local mkAffineMap
+      (timesOneLeft a)
+      (transLocal (congLocal (λ v -> v ⊕ zero#) (timesOneLeft b))
+                  (plusZeroRight b))
+
+  affineComposeIdentityRight :
+    (x : AffineMap) -> x ∘ₐ identityAffine ≡ x
+  affineComposeIdentityRight (mkAffineMap a b) =
+    cong₂Local mkAffineMap
+      (timesOneRight a)
+      (transLocal (congLocal (λ v -> v ⊕ b) (timesZeroRight a))
+                  (plusZeroLeft b))
 
 -- One compile-time certificate validates runtime closure, registered
 -- rewrites, SMN/DDC semantics, and affine use for every declared root.
