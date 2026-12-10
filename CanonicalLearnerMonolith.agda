@@ -5,6 +5,7 @@
 --no-projection-like
 --no-fast-reduce
 --erased-funext
+--erased-quotients
 #-}
 
 module CanonicalLearnerMonolith where
@@ -15,6 +16,7 @@ open import Agda.Builtin.Sigma public using (Σ) renaming (_,_ to _Σ,_)
 open import Agda.Builtin.String public using () renaming (String to ReflString)
 -- These imports provide erased function extensionality and set quotients.
 open import Agda.Builtin.Erased.Funext public
+open import Agda.Builtin.Erased.Quotient public
 open import Haskell.Prelude public
 -- Keep the runtime-relevant reflection surface explicit and collision-free.
 -- The local audit opens the complete API only inside its compile-time module.
@@ -667,7 +669,7 @@ inductiveInvariantDC inv stepFn x0 initOk stepOk seqFn eq0 eqStep (suc n) =
 @0 quotientConstantTransport :
   ∀ {a b : Level} {A : Set a} {B : Set b} {x y : A} ->
   (p : x ≡ y) -> (v : B) ->
-  Agda.Builtin.Erased.Quotient.subst (λ _ -> B) p v ≡ v
+  subst (λ _ -> B) p v ≡ v
 quotientConstantTransport refl _ = refl
 
 @0 quotientEqTrans :
