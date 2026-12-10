@@ -2735,6 +2735,11 @@ learnerBendManifest = record
       ∷ quote MinGruFrame
       ∷ quote MinGruStep
       ∷ quote SparseAction
+      ∷ quote SparseMask
+      ∷ quote SparseMaskResult
+      ∷ quote SparseNetworkMask
+      ∷ quote SparseNetworkMaskResult
+      ∷ quote SparseInitResult
       ∷ quote CotIndex
       ∷ quote CotExpr
       ∷ quote CotTape
@@ -2759,6 +2764,18 @@ learnerBendManifest = record
       ∷ quote MkMinGruFrame
       ∷ quote MkMinGruStep
       ∷ quote MkSparseAction
+      ∷ quote sparseMaskNil
+      ∷ quote sparseMaskDrop
+      ∷ quote sparseMaskKeep
+      ∷ quote sparseMaskReady
+      ∷ quote sparseMaskUnavailable
+      ∷ quote mkSparseNetworkMask
+      ∷ quote sparseNetworkMaskReady
+      ∷ quote sparseNetworkMaskUnavailable
+      ∷ quote sparseInitReady
+      ∷ quote sparseInitNonIntegralBudget
+      ∷ quote sparseInitTooFewRetained
+      ∷ quote sparseInitMaskUnavailable
       ∷ quote CotIndexZero
       ∷ quote CotIndexSuc
       ∷ quote CotConst
