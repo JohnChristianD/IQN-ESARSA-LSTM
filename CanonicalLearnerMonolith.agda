@@ -1150,11 +1150,14 @@ philox4Q26 :
   Int × (Int × (Int × Int))
 centerPhilox4Q26 : Int × (Int × (Int × Int)) -> Int × (Int × (Int × Int))
 centerPhilox4Q26 words =
-  withPair words (\ r0 rest0 ->
-    withPair rest0 (\ r1 rest1 ->
-      withPair rest1 (\ r2 r3 ->
-        (centeredWordQ26 r0,
-          (centeredWordQ26 r1, (centeredWordQ26 r2, centeredWordQ26 r3))))))
+  let r0 = fst words
+      rest0 = snd words
+      r1 = fst rest0
+      rest1 = snd rest0
+      r2 = fst rest1
+      r3 = snd rest1
+  in (centeredWordQ26 r0,
+       (centeredWordQ26 r1, (centeredWordQ26 r2, centeredWordQ26 r3)))
 
 philox4Q26 key0 key1 episode stepIndex site block =
   centerPhilox4Q26
@@ -1164,20 +1167,18 @@ philox4Q26 key0 key1 episode stepIndex site block =
 {-# COMPILE AGDA2HS philox4Q26 #-}
 
 philoxFirstQ26 : Int × (Int × (Int × Int)) -> Int
-philoxFirstQ26 words = withPair words (\ first _ -> first)
+philoxFirstQ26 words = fst words
 
 philoxSecondQ26 : Int × (Int × (Int × Int)) -> Int
-philoxSecondQ26 words =
-  withPair words (\ _ rest -> withPair rest (\ second _ -> second))
+philoxSecondQ26 words = fst (snd words)
 
 {-# COMPILE AGDA2HS philoxFirstQ26 #-}
 {-# COMPILE AGDA2HS philoxSecondQ26 #-}
 
 philoxSum4Q26 : Int × (Int × (Int × Int)) -> Int
 philoxSum4Q26 words =
-  withPair words (\ a rest0 ->
-    withPair rest0 (\ b rest1 ->
-      withPair rest1 (\ c d -> a + b + c + d)))
+  fst words + fst (snd words) + fst (snd (snd words)) +
+  snd (snd (snd words))
 
 normal12Q26 : Int -> Int -> Int -> Int -> Int -> Int -> Int
 normal12Q26 key0 key1 episode stepIndex site block =
