@@ -1241,32 +1241,46 @@ optimizerNoiseListQ26 key0 key1 episode stepIndex site anti count =
 
 {-# COMPILE AGDA2HS optimizerNoiseListQ26 #-}
 
--- Cephes erf rational approximation on [-1,1], then logistic via
--- sigmoid(x)=1/2+erf(x/(2*sqrt(2)))/2. Coefficients are Q26 rationals.
+-- Cephes-style reduced-range exponential polynomial, evaluated in Q26.
+-- The input is nonpositive and clamped to [-8,0]. Range reduction writes
+-- exp(x) = 2^n * exp(z), with z near zero; the polynomial is Cephes expf's
+-- degree-seven approximation on the reduced interval.
 polyEvalQ26 : List Int -> Int -> Int
 polyEvalQ26 [] _ = 0
 polyEvalQ26 (c ∷ cs) x = c + qmulAff 26 x (polyEvalQ26 cs x)
 
+expNegCephesAff : Int -> Int -> Int
+expNegCephesAff qOne magnitude =
+  let clipped = minIntAff (8 * qOne) (hsMaxInt 0 magnitude)
+      negative = 0 - clipped
+      exponent = hsShiftR
+        (qmulAff 26 negative 96817625 + hsShiftR qOne 1) 26
+      reduced = negative - exponent * 46516320
+      z2 = qmulAff 26 reduced reduced
+      polynomial =
+        polyEvalQ26
+          (13315 ∷ 93207 ∷ 559241 ∷ 2796203 ∷ 11184811 ∷ 33554432 ∷ []) reduced
+      expReduced = qOne + reduced + qmulAff 26 z2 polynomial
+      scale =
+        if exponent < 0
+          then qdivAff 26 qOne (hsShiftL qOne (0 - exponent))
+          else qOne
+  in qmulAff 26 expReduced scale
+
 sigmoidCephesAff : Int -> Int -> Int
 sigmoidCephesAff qOne x =
-  let limit = 189812531
-      clipped = minIntAff limit (hsMaxInt (0 - limit) x)
-      z = qmulAff 26 clipped 23726566
-      z2 = qmulAff 26 z z
-      numerator =
-        polyEvalQ26
-          (11595 ∷ 108676 ∷ 2694390 ∷ 8454142 ∷ qOne ∷ []) z2
-      denominator =
-        polyEvalQ26
-          (qOne ∷ 40514 ∷ 629363 ∷ 5546089 ∷ 27316849 ∷ 59473682 ∷ []) z2
-      erf = qmulAff 26 z (qdivAff 26 numerator denominator)
-  in hsShiftR (qOne + erf) 1
+  let exponential = expNegCephesAff qOne (absAff x)
+      denominator = qOne + exponential
+  in if x < 0
+       then qdivAff 26 exponential denominator
+       else qdivAff 26 qOne denominator
 
 pufferCandidateAff : Int -> Int -> Int
 pufferCandidateAff qOne x =
   if x < 0 then sigmoidCephesAff qOne x else x + hsShiftR qOne 1
 
 {-# COMPILE AGDA2HS polyEvalQ26 #-}
+{-# COMPILE AGDA2HS expNegCephesAff #-}
 {-# COMPILE AGDA2HS sigmoidCephesAff #-}
 {-# COMPILE AGDA2HS pufferCandidateAff #-}
 
