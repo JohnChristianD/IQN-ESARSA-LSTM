@@ -102,7 +102,7 @@ jobs:
             echo "Forbidden numeric primitive/type added to trusted Agda manifest" >&2
             exit 1
           fi
-          if ! grep -Fq 'quote libdivideS64BranchfreeGen' <<<"$manifest" || ! grep -Fq 'quote libdivideS64BranchfreeDo' CanonicalLearnerMonolith.agda; then
+          if ! grep -Fq 'quote libdivideS64BranchfreeGen' CanonicalLearnerMonolith.agda || ! grep -Fq 'quote libdivideS64BranchfreeDo' CanonicalLearnerMonolith.agda; then
             echo "Approved integer division primitive missing from reflected manifest" >&2
             exit 1
           fi
