@@ -1829,6 +1829,12 @@ scaleSparseProbs _ [] = []
 scaleSparseProbs total (p ∷ ps) =
   qdivAff 26 p total ∷ scaleSparseProbs total ps
 
+addSparseResidual : Int -> List Int -> List Int
+addSparseResidual _ [] = []
+addSparseResidual residual (p ∷ ps) =
+  if p > 0 then (p + residual) ∷ ps
+  else p ∷ addSparseResidual residual ps
+
 normalizeSparseProbs : List Int -> List Int
 normalizeSparseProbs [] = []
 normalizeSparseProbs raw =
@@ -1838,12 +1844,6 @@ normalizeSparseProbs raw =
        let scaled = scaleSparseProbs total raw
            residual = 67108864 - listSumInt scaled
        in addSparseResidual residual scaled
-
-addSparseResidual : Int -> List Int -> List Int
-addSparseResidual _ [] = []
-addSparseResidual residual (p ∷ ps) =
-  if p > 0 then (p + residual) ∷ ps
-  else p ∷ addSparseResidual residual ps
 
 sparsemaxProbsAff : Int -> List Int -> List Int
 sparsemaxProbsAff _ [] = []
