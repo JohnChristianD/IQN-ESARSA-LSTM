@@ -1287,7 +1287,7 @@ expNegCephesAff qOne magnitude =
       negative = 0 - clipped
       exponent = hsShiftR
         (qmulAff 26 negative 96817625 + hsShiftR qOne 1) 26
-      reduced = negative - exponent * 46516320
+      reduced = negative - exponent * 46530560 + exponent * 14240
       z2 = qmulAff 26 reduced reduced
       polynomial =
         polyEvalQ26
@@ -1329,7 +1329,7 @@ qlogUnitAff qOne pQ26 lnEps =
         hsShiftL
           (t + qmulAff 26 t3 22369621 + qmulAff 26 t5 13421773)
           1
-  in k * 46516244 + logMantissa
+  in k * 46516320 + logMantissa
 
 clippedKellyScoreAff : Int -> Int -> Int -> Int -> Int
 clippedKellyScoreAff qOne delta kappa =
