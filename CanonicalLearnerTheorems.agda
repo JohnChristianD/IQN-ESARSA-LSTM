@@ -91,6 +91,7 @@ module MinLstmAffineAlgebra (S : Semiring) where
   open GatePartition public
 
   record AffineMap : Set where
+    no-eta-equality; pattern
     constructor mkAffineMap
     field
       affineScale affineOffset : Carrier
