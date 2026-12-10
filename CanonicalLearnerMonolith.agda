@@ -1869,10 +1869,9 @@ pullMinLstmCellAff q1 dState k0 k1 wi wig wfg act =
 
 data Model : Set where
   MkModel :
-    ParamState -> ParamState -> ParamState -> ParamState ->
-    ParamState -> ParamState -> ParamState -> List ParamState ->
-    Int -> Int ->
-    Model
+    ParamState -> ParamState -> ParamState ->
+    ParamState -> ParamState -> ParamState ->
+    List ParamState -> Int -> Model
 
 {-# COMPILE AGDA2HS Model #-}
 
@@ -1884,11 +1883,11 @@ initActionHeads (w ∷ ws) = MkParam w 0 0 ∷ initActionHeads ws
 
 initModel : Hyper -> Int -> List Int -> Model
 initModel _ s0 actWeights =
-  split7 s0 (\ a b c d e f g ->
+  split6 s0 (\ a b c d e f ->
     MkModel
-      (MkParam a 0 0) (MkParam b 0 0) (MkParam c 0 0) (MkParam d 0 0)
-      (MkParam e 0 0) (MkParam f 0 0) (MkParam g 0 0) (initActionHeads actWeights)
-      0 0)
+      (MkParam a 0 0) (MkParam b 0 0) (MkParam c 0 0)
+      (MkParam d 0 0) (MkParam e 0 0) (MkParam f 0 0)
+      (initActionHeads actWeights) 0)
 
 stepModelRaw :
   Hyper -> Model ->
@@ -1896,92 +1895,77 @@ stepModelRaw :
   Model
 stepModelRaw
   h
-  (MkModel k0P k1P wiP wigP wfgP wogP vwP aws c _)
+  (MkModel k0P k1P wiP wigP wfgP vwP aws c)
   x0 x1 eIn eOut r3 tau qIdx actIdx =
   withHyper h (\ q1 sh _ _ horizon lrSh betaQ l2Keep epsQ lnEps ts5Pct gamma3 munchSh tempSh noisySh ->
-  withParam k0P  (\ k0  ke0  kv0  ->
-  withParam k1P  (\ k1  ke1  kv1  ->
-  withParam wiP  (\ wi  wei  wiv  ->
+  withParam k0P (\ k0 ke0 kv0 ->
+  withParam k1P (\ k1 ke1 kv1 ->
+  withParam wiP (\ wi wei wiv ->
   withParam wigP (\ wig weig wigv ->
   withParam wfgP (\ wfg wefg wfgv ->
-  withParam wogP (\ wog weog wogv ->
-  withParam vwP  (\ vw  ve   vwv  ->
-  split6 sh (\ sA sB sC sF sG sMag ->
-  split8 sMag (\ sm0 sm1 sm2 sm3 sm4 sm5 sm6 sm7 ->
-  split7 q1 (\ q1a q1b q1c q1f q1g q1h q1t ->
-  split2 q1t (\ q1t0 q1t1 ->
-  split6 q1g (\ q1g1 q1i0 q1i1 q1f0 q1f1 q1o ->
-  split2 q1o (\ q1o0 q1o1 ->
-  split8 betaQ (\ b0 b1 b2 b3 b4 b5 b6 b7 ->
-  split8 (q1h - l2Keep) (\ d0 d1 d2 d3 d4 d5 d6 d7 ->
-  split8 epsQ (\ iv0 iv1 iv2 iv3 iv4 iv5 iv6 iv7 ->
+  withParam vwP (\ vw ve vwv ->
+  split4 sh (\ sA sB sC sMag ->
+  split7 sMag (\ sm0 sm1 sm2 sm3 sm4 sm5 sm6 ->
+  split6 q1 (\ q1a q1b q1c q1f q1h _ ->
+  split2 q1b (\ qCellForward qCellPull ->
+  split7 betaQ (\ b0 b1 b2 b3 b4 b5 b6 ->
+  split7 (q1h - l2Keep) (\ d0 d1 d2 d3 d4 d5 d6 ->
+  split7 epsQ (\ iv0 iv1 iv2 iv3 iv4 iv5 iv6 ->
   split3 (hsShiftR q1a lrSh) (\ lrA lrB lr2raw ->
-  split6 (hsShiftR lr2raw 1) (\ lr2a lr2b lr2c lr2d lr2e lr2f ->
+  split5 (hsShiftR lr2raw 1) (\ lr2a lr2b lr2c lr2d lr2e ->
   split2 gamma3 (\ gm0 gm1 ->
-  -- StreamingOptimizer trace decay: gamma * lambda, with lambda = 0.8.
-  -- Q26(0.8) = 53687091; keep this entirely in integer fixed-point.
-  let glVal = qmulAff 26 gm0 53687091
-  in split8 glVal (\ gl0 gl1 gl2 gl3 gl4 gl5 gl6 gl7 ->
-  split3 k0 (\ k0a k0b k0c ->
-  split3 k1 (\ k1a k1b k1c ->
-  split3 wi (\ wia wib wic ->
-  split3 wig (\ wiga wigb wigc ->
-  split3 wfg (\ wfga wfgb wfgc ->
-  split3 wog (\ woga wogb wogc ->
-  split2 iv0 (\ iv0a iv0b ->
-  split2 lnEps (\ leA leB ->
-  withCellAct (stepCellFwd q1b sA sB iv0a leA k0a k1a wia wiga wfga woga c x0 x1)
-    (\ nx0b nx1b ci1 f0e f0f cp1 cp2 cc1 igP1 igP2 fgP1 fgP2 ogP1 ogP2 gs2 fgNorm igNb ogAb cb cn2 cn3 cn4 zg1 hnL2 d0c d1c ->
-      split3 tau (\ tau0 tau1 tau2 ->
-      let cosT = qcosPiAff q1f tau0 qIdx
-      in split2 cosT (\ cosTa cosTb ->
-         let cosM = 67108864 + reluAff cosTa cosTb
-         in split2 cosM (\ cosM0 cosM1 ->
-            split4 hnL2 (\ hl0 hl1 hl3 hl4 ->
-            split4 (qmulAff 26 hl0 cosM0) (\ hIqn0 hIqn1 hIqn2 hIqn3 ->
-            split3 vw (\ vwa vwb vwc ->
-            let noisyTerm = hsShiftR (qmulAff 26 hl1 (qmulAff 26 eIn eOut)) noisySh
-                vEst = qmulAff 26 vwa hIqn0 + noisyTerm
-            in split3 actIdx (\ actA actB actC ->
-               withDuelingRes (duelingAdvSumAff 0 actA hIqn1 aws) (\ totCnt totSum wSum awAct rawAdvList aws1 ->
-               split3 totCnt (\ tc0 tc1 tc2 ->
-               let aMean = libdivideS64ScaledAff totSum 26 (tc0 * 67108864)
-                   qsAll = duelingCenterAff vEst aMean rawAdvList
-               in split2 munchSh (\ ms0 ms1 ->
-                  withAffPair (quantmoid4SoftEvalAff actB q1c tempSh leB ms0 qsAll) (\ qAct lpVSoft ->
-                  withAffPair lpVSoft (\ lpAct vSoft ->
-                  let munchBonus = munchBonusAff lpAct ms1
-                      rMunch = r3 + munchBonus
-                      td     = rMunch + qmulAff 26 gm1 vSoft - qAct
-                      dk     = pullHuberPinAff sC ts5Pct td tau1 (67108864 - tau2)
-                  in split8 dk (\ dkA dkB dkC dkD dkE dkF dkG dkH ->
-                     let aWMean = libdivideS64ScaledAff wSum 26 (tc1 * 67108864)
-                         dHiqn  = qmulAff 26 (vwb + awAct - aWMean) cosM1
-                         cellRe = MkCellAct nx0b nx1b ci1 f0e f0f cp1 cp2 cc1 igP1 igP2 fgP1 fgP2 ogP1 ogP2 gs2 fgNorm igNb ogAb cb cn2 cn3 cn4 zg1 hl4 d0c d1c
-                     in withAffPair
-                          (pullMinLstmCellAff q1g1 (q1o0 + q1o1) (q1t0 + q1t1) (q1i0 + q1i1) (q1f0 + q1f1) sF
-                             dHiqn k0b k1b wib wigb wfgb wogb cellRe)
-                          (\ stOut gTuple ->
-                             withAffPair stOut (\ cnOut hnDrop ->
-                             withAffPair gTuple (\ gLeft gRight ->
-                             withAffPair gLeft (\ gK0 gK1Wi ->
-                             withAffPair gK1Wi (\ gK1 gWi ->
-                             withAffPair gRight (\ gWig gWfgWog ->
-                             withAffPair gWfgWog (\ gWfg gWog ->
-                             let gVw  = hIqn2
-                                 gAw  = hIqn3
-                                 k0N  = streamStepParamAff sm0 26 26 26 gl0 b0 d0 lr2a iv0b (MkParam k0c ke0 kv0) gK0 dkA optCert
-                                 k1N  = streamStepParamAff sm1 26 26 26 gl1 b1 d1 lr2b iv1  (MkParam k1c ke1 kv1) gK1 dkB optCert
-                                 wiN  = streamStepParamAff sm2 26 26 26 gl2 b2 d2 lr2c iv2  (MkParam wic wei wiv) gWi dkC optCert
-                                 wigN = streamStepParamAff sm3 26 26 26 gl3 b3 d3 lr2d iv3  (MkParam wigc weig wigv) gWig dkD optCert
-                                 wfgN = streamStepParamAff sm4 26 26 26 gl4 b4 d4 lr2e iv4  (MkParam wfgc wefg wfgv) gWfg dkE optCert
-                                 wogN = streamStepParamAff sm5 26 26 26 gl5 b5 d5 lr2f iv5  (MkParam wogc weog wogv) gWog dkF optCert
-                                 vwN  = streamStepParamAff sm6 26 26 26 gl6 b6 d6 lrA  iv6  (MkParam vwc ve vwv) gVw dkG optCert
-                                 awsN = stepActionHeadsAff 0 actC tc2 sm7 gl7 b7 d7 lrB iv7 gAw dkH aws1
-                             in hsSeq hnDrop
-                                  (MkModel k0N k1N wiN wigN wfgN wogN vwN awsN cnOut hl3)))))))))))))))))))))))))))))))))))))))))))))))))))
+    let glVal = qmulAff 26 gm0 53687091
+    in split7 glVal (\ gl0 gl1 gl2 gl3 gl4 gl5 gl6 ->
+    split3 k0 (\ k0a k0b k0c ->
+    split3 k1 (\ k1a k1b k1c ->
+    split3 wi (\ wia wib wic ->
+    split3 wig (\ wiga wigb wigc ->
+    split3 wfg (\ wfga wfgb wfgc ->
+    split3 vw (\ vwa vwb vwc ->
+    split2 lnEps (\ _ leB ->
+    withAffPair
+      (stepCellFwd qCellForward sA sB k0a k1a wia wiga wfga c x0 x1)
+      (\ cellAct nextState ->
+        split5 nextState (\ hIqn0 hIqn1 hIqn2 hIqn3 nextForModel ->
+          let noisyTerm = hsShiftR (qmulAff 26 hIqn1 (qmulAff 26 eIn eOut)) noisySh
+              vEst = qmulAff 26 vwa hIqn0 + noisyTerm
+          in split3 actIdx (\ actA actB actC ->
+             withDuelingRes (duelingAdvSumAff 0 actA hIqn2 aws)
+               (\ totCnt totSum wSum awAct rawAdvList aws1 ->
+                 split3 totCnt (\ tc0 tc1 tc2 ->
+                   let aMean = libdivideS64ScaledAff totSum 26 (tc0 * 67108864)
+                       qsAll = duelingCenterAff vEst aMean rawAdvList
+                   in split2 munchSh (\ ms0 ms1 ->
+                     withAffPair (quantmoid4SoftEvalAff actB q1c tempSh leB ms0 qsAll)
+                       (\ qAct lpVSoft ->
+                         withAffPair lpVSoft (\ lpAct vSoft ->
+                           let munchBonus = munchBonusAff lpAct ms1
+                               rMunch = r3 + munchBonus
+                               td = rMunch + qmulAff 26 gm1 vSoft - qAct
+                               dk = pullHuberPinAff sC ts5Pct td tau1 (67108864 - tau2)
+                           in split7 dk (\ dkA dkB dkC dkD dkE dkF dkG ->
+                             let aWMean = libdivideS64ScaledAff wSum 26 (tc1 * 67108864)
+                                 dState = qmulAff 26 (vwb + awAct - aWMean) cosM1
+                             in withAffPair
+                                  (pullMinLstmCellAff qCellPull dState k0b k1b wib wigb wfgb cellAct)
+                                  (\ dPrevious gradientTuple ->
+                                    withAffPair gradientTuple (\ gKPair gRest ->
+                                      withPair gKPair (\ gK0 gK1 ->
+                                        withAffPair gRest (\ gWi gGatePair ->
+                                          withPair gGatePair (\ gWig gWfg ->
+                                            let gVw = hIqn3
+                                                gAw = awAct
+                                                k0N = streamStepParamAff sm0 26 26 26 gl0 b0 d0 lr2a iv0 (MkParam k0c ke0 kv0) gK0 dkA optCert
+                                                k1N = streamStepParamAff sm1 26 26 26 gl1 b1 d1 lr2b iv1 (MkParam k1c ke1 kv1) gK1 dkB optCert
+                                                wiN = streamStepParamAff sm2 26 26 26 gl2 b2 d2 lr2c iv2 (MkParam wic wei wiv) gWi dkC optCert
+                                                wigN = streamStepParamAff sm3 26 26 26 gl3 b3 d3 lr2d iv3 (MkParam wigc weig wigv) gWig dkD optCert
+                                                wfgN = streamStepParamAff sm4 26 26 26 gl4 b4 d4 lr2e iv4 (MkParam wfgc wefg wfgv) gWfg dkE optCert
+                                                vwN = streamStepParamAff sm5 26 26 26 gl5 b5 d5 lrA iv5 (MkParam vwc ve wvv) gVw dkF optCert
+                                                awsN = stepActionHeadsAff 0 actC tc2 sm6 gl6 b6 d6 lrB iv6 gAw dkG aws1
+                                            in hsSeq dPrevious
+                                                 (MkModel k0N k1N wiN wigN wfgN vwN awsN nextForModel)
+                                          )))))))))))))))))))))))))))))))))))))))))))))))
 
-{-# COMPILE AGDA2HS initModel #-}
 {-# COMPILE AGDA2HS stepModelRaw #-}
 
 -- One compile-time manifest owns runtime closure, affine boundaries,
