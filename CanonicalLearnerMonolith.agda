@@ -61,6 +61,8 @@ natLeBool zero _ = True
 natLeBool (suc _) zero = False
 natLeBool (suc m) (suc n) = natLeBool m n
 
+{-# COMPILE AGDA2HS natLeBool #-}
+
 finiteNatMonotone :
   (bound index : Nat) ->
   natLeBool (suc index) bound ≡ True ->
@@ -2111,6 +2113,8 @@ listLengthNat : ∀ {a : Set} -> List a -> Nat
 listLengthNat [] = zero
 listLengthNat (_ ∷ xs) = suc (listLengthNat xs)
 
+{-# COMPILE AGDA2HS listLengthNat #-}
+
 data SparseInitResult : Set where
   sparseInitReady : Model -> SparseInitResult
   sparseInitNonIntegralBudget : Int -> Int -> SparseInitResult
@@ -2479,8 +2483,10 @@ learnerBendManifest = record
       ∷ quote paramPairCount
       ∷ quote scaleSparseScores
       ∷ quote initialParamStates
+      ∷ quote natLeBool
       ∷ quote natEq
       ∷ quote natToInt
+      ∷ quote listLengthNat
       ∷ quote divMod20
       ∷ quote SparseMask
       ∷ quote SparseMaskResult
