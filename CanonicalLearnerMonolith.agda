@@ -611,17 +611,11 @@ KleeneTrace : Nat -> Nat -> Nat -> Nat -> Set
 KleeneTrace program input fuel output =
   qStep program input fuel ≡ halt output
 
--- CTΣ exposes a program index and each computation bound.
-CTSigma : (Nat -> Nat) -> Set
-CTSigma f =
-  Σ Nat
-    (λ program ->
-      (n : Nat) ->
-      Σ Nat (λ fuel -> KleeneTrace program n fuel (f n)))
-
--- CT∃ hides both witnesses. This is a Prop, not an alias for CTSigma.
-CTExists : (Nat -> Nat) -> Prop
-CTExists f =
+-- CT is proposition-valued: both the program witness and each
+-- per-input fuel witness live beneath truncation. No computational Sigma
+-- witness is exposed by the CT interface.
+CT : (Nat -> Nat) -> Prop
+CT f =
   Squash
     (Σ Nat
       (λ program ->
@@ -629,10 +623,6 @@ CTExists f =
         Squash
           (Σ Nat
             (λ fuel -> KleeneTrace program n fuel (f n)))))
-
-ctSigmaToCTExists : (f : Nat -> Nat) -> CTSigma f -> CTExists f
-ctSigmaToCTExists f (program Σ, runs) =
-  squash (program Σ, λ n -> squash (runs n))
 
 -- The MLTT term grammar mirrors Pédrot's one-universe fragment, including
 -- the three quotation primitives. Binders use de Bruijn indices.
@@ -1028,17 +1018,13 @@ record MLTTProgramRealizes (program : MLTTTerm) (f : Nat -> Nat) : Set where
       (n : Nat) ->
       Σ Nat (λ fuel -> KleeneTrace (mlEncode (mlErase program)) n fuel (f n))
 
-mlttProgramCTSigma :
+mlttProgramCT :
   (program : MLTTTerm) (f : Nat -> Nat) ->
-  MLTTProgramRealizes program f -> CTSigma f
-mlttProgramCTSigma program f realizes =
-  mlEncode (mlErase program) Σ, mlProgramRuns realizes
-
-mlttProgramCTExists :
-  (program : MLTTTerm) (f : Nat -> Nat) ->
-  MLTTProgramRealizes program f -> CTExists f
-mlttProgramCTExists program f realizes =
-  ctSigmaToCTExists f (mlttProgramCTSigma program f realizes)
+  MLTTProgramRealizes program f -> CT f
+mlttProgramCT program f realizes =
+  squash
+    (mlEncode (mlErase program) Σ,
+      λ n -> squash (mlProgramRuns realizes n))
 
 -- Constructive dependent choice over a sequence of possibly distinct fibres.
 -- Each successor selector is explicit Sigma-style witness data; recursion on
@@ -1739,97 +1725,6 @@ appendMinGruSteps (x ∷ xs) ys = x ∷ appendMinGruSteps xs ys
 
 
 
-normal12Q26 : Int -> Int -> Int -> Int -> Int -> Int -> Int
-normal12Q26 key0 key1 episode stepIndex site block =
-  let a = philoxSum4Q26 (philox4Q26 key0 key1 episode stepIndex site (block * 3))
-      b = philoxSum4Q26 (philox4Q26 key0 key1 episode stepIndex site (block * 3 + 1))
-      c = philoxSum4Q26 (philox4Q26 key0 key1 episode stepIndex site (block * 3 + 2))
-  in hsShiftR (a + b + c) 1
-
-{-# COMPILE AGDA2HS normal12Q26 #-}
-
-sqrtUnitPwlQ26 : Int -> Int
-sqrtUnitPwlQ26 input =
-  let x = minIntAff 67108864 (hsMaxInt 0 input)
-  in if x < 16777216 then x * 2
-     else if x < 33554432
-       then 33554432 + qmulAff 26 55670000 (x - 16777216)
-     else if x < 50331648
-       then 47453133 + qmulAff 26 42655365 (x - 33554432)
-     else 58117981 + qmulAff 26 35964210 (x - 50331648)
-
-signedSqrtNormalQ26 : Int -> Int
-signedSqrtNormalQ26 x =
-  let unit = qmulAff 26 (absAff x) 11184811
-      root = qmulAff 26 164382475 (sqrtUnitPwlQ26 unit)
-  in hsSelectInt (x < 0) (0 - root) root
-
-{-# COMPILE AGDA2HS sqrtUnitPwlQ26 #-}
-{-# COMPILE AGDA2HS signedSqrtNormalQ26 #-}
-
-factorizedNoisePairQ26 :
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
-factorizedNoisePairQ26 key0 key1 episode stepIndex site inputBlock outputBlock =
-  qmulAff 26
-    (signedSqrtNormalQ26 (normal12Q26 key0 key1 episode stepIndex site inputBlock))
-    (signedSqrtNormalQ26 (normal12Q26 key0 key1 episode stepIndex site outputBlock))
-
-factorizedBiasNoiseQ26 :
-  Int -> Int -> Int -> Int -> Int -> Int -> Bool -> Int
-factorizedBiasNoiseQ26 key0 key1 episode stepIndex site outputBlock anti =
-  let outputNoise =
-        signedSqrtNormalQ26
-          (normal12Q26 key0 key1 episode stepIndex site outputBlock)
-  in hsSelectInt anti (0 - outputNoise) outputNoise
-
-actionNoiseListQ26 :
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-  Bool -> List Int
-actionNoiseListQ26 key0 key1 episode stepIndex site index count inputNoise anti =
-  if count <= 0 then []
-  else
-    let outputNoise =
-          signedSqrtNormalQ26
-            (normal12Q26 key0 key1 episode stepIndex site (index + 1))
-        rawWeight = qmulAff 26 inputNoise outputNoise
-        weightNoise = hsSelectInt anti (0 - rawWeight) rawWeight
-        biasNoise = hsSelectInt anti (0 - outputNoise) outputNoise
-    in weightNoise ∷ biasNoise ∷
-       actionNoiseListQ26 key0 key1 episode stepIndex site
-         (index + 1) (count - 1) inputNoise anti
-
-modelNoiseVectorQ26 :
-  Int -> Int -> Int -> Int -> Int -> Int -> Bool -> List Int
-modelNoiseVectorQ26 key0 key1 episode stepIndex site actionCount anti =
-  let encOut = signedSqrtNormalQ26
-        (normal12Q26 key0 key1 episode stepIndex (site + 1) 2)
-      enc0In = signedSqrtNormalQ26
-        (normal12Q26 key0 key1 episode stepIndex (site + 1) 0)
-      enc1In = signedSqrtNormalQ26
-        (normal12Q26 key0 key1 episode stepIndex (site + 1) 1)
-      encBias = hsSelectInt anti (0 - encOut) encOut
-      candidateW = factorizedNoisePairQ26 key0 key1 episode stepIndex (site + 2) 0 1
-      candidateB = factorizedBiasNoiseQ26 key0 key1 episode stepIndex (site + 2) 1 anti
-      gateW = factorizedNoisePairQ26 key0 key1 episode stepIndex (site + 3) 0 1
-      gateB = factorizedBiasNoiseQ26 key0 key1 episode stepIndex (site + 3) 1 anti
-      highwayW = factorizedNoisePairQ26 key0 key1 episode stepIndex (site + 4) 0 1
-      highwayB = factorizedBiasNoiseQ26 key0 key1 episode stepIndex (site + 4) 1 anti
-      encW0Raw = qmulAff 26 enc0In encOut
-      encW1Raw = qmulAff 26 enc1In encOut
-      encW0 = hsSelectInt anti (0 - encW0Raw) encW0Raw
-      encW1 = hsSelectInt anti (0 - encW1Raw) encW1Raw
-      actionInput = signedSqrtNormalQ26
-        (normal12Q26 key0 key1 episode stepIndex (site + 5) 0)
-      actions = actionNoiseListQ26 key0 key1 episode stepIndex (site + 5)
-                  0 actionCount actionInput anti
-  in encW0 ∷ encW1 ∷ encBias ∷
-     candidateW ∷ candidateB ∷ gateW ∷ gateB ∷
-     highwayW ∷ highwayB ∷ actions
-
-{-# COMPILE AGDA2HS factorizedNoisePairQ26 #-}
-{-# COMPILE AGDA2HS actionNoiseListQ26 #-}
-{-# COMPILE AGDA2HS modelNoiseVectorQ26 #-}
-
 optimizerNoiseListQ26 :
   Int -> Int -> Int -> Int -> Int -> Bool -> Int -> List Int
 optimizerNoiseListQ26 key0 key1 episode stepIndex site anti count =
@@ -1846,35 +1741,30 @@ optimizerNoiseListQ26 key0 key1 episode stepIndex site anti count =
 
 {-# COMPILE AGDA2HS optimizerNoiseListQ26 #-}
 
--- Cephes-style reduced-range exponential polynomial, evaluated in Q26.
--- The input is nonpositive and clamped to [-8,0]. Range reduction writes
--- exp(x) = 2^n * exp(z), with z near zero; the polynomial is Cephes expf's
--- degree-seven approximation on the reduced interval.
+-- Range-reduced Q26 exponential using ln(2) and a degree-10
+-- Taylor denominator on [0, ln(2)). For x = k*ln(2) + r,
+-- exp(-x) = 2^(-k) / exp(r). No floating host primitive is involved.
 polyEvalQ26 : List Int -> Int -> Int
 polyEvalQ26 [] _ = 0
 polyEvalQ26 (c ∷ cs) x = c + qmulAff 26 x (polyEvalQ26 cs x)
 
-expNegCephesAff : Int -> Int -> Int
-expNegCephesAff qOne magnitude =
-  let clipped = minIntAff (8 * qOne) (hsMaxInt 0 magnitude)
-      negative = 0 - clipped
-      exponent = hsShiftR
-        (qmulAff 26 negative 96817625 + hsShiftR qOne 1) 26
-      reduced = negative - exponent * 46530560 + exponent * 14240
-      z2 = qmulAff 26 reduced reduced
-      polynomial =
+expNegAff : Int -> Int -> Int
+expNegAff qOne magnitude =
+  let lnTwoQ26 = 46516320
+      clipped = minIntAff (8 * qOne) (hsMaxInt 0 magnitude)
+      exponent = intDivAff clipped lnTwoQ26
+      reduced = clipped - exponent * lnTwoQ26
+      expDenominator =
         polyEvalQ26
-          (33554433 ∷ 11184810 ∷ 2796144 ∷ 559248 ∷ 93832 ∷ 13338 ∷ []) reduced
-      expReduced = qOne + reduced + qmulAff 26 z2 polynomial
-      scale =
-        if exponent < 0
-          then qdivAff 26 qOne (hsShiftL qOne (0 - exponent))
-          else qOne
-  in qmulAff 26 expReduced scale
+          (qOne ∷ qOne ∷ 33554432 ∷ 11184811 ∷
+           2796203 ∷ 559241 ∷ 93207 ∷ 13315 ∷
+           1664 ∷ 185 ∷ 18 ∷ []) reduced
+      expNegativeReduced = qdivAff 26 qOne expDenominator
+  in hsShiftR expNegativeReduced exponent
 
-sigmoidCephesAff : Int -> Int -> Int
-sigmoidCephesAff qOne x =
-  let exponential = expNegCephesAff qOne (absAff x)
+sigmoidAff : Int -> Int -> Int
+sigmoidAff qOne x =
+  let exponential = expNegAff qOne (absAff x)
       denominator = qOne + exponential
   in if x < 0
        then qdivAff 26 exponential denominator
@@ -1882,16 +1772,16 @@ sigmoidCephesAff qOne x =
 
 sigmoidSlopeAff : Int -> Int -> Int
 sigmoidSlopeAff qOne x =
-  let probability = sigmoidCephesAff qOne x
+  let probability = sigmoidAff qOne x
   in qmulAff 26 probability (qOne - probability)
 
 pufferCandidateAff : Int -> Int -> Int
 pufferCandidateAff qOne x =
-  if x < 0 then sigmoidCephesAff qOne x else x + hsShiftR qOne 1
+  if x < 0 then sigmoidAff qOne x else x + hsShiftR qOne 1
 
 {-# COMPILE AGDA2HS polyEvalQ26 #-}
-{-# COMPILE AGDA2HS expNegCephesAff #-}
-{-# COMPILE AGDA2HS sigmoidCephesAff #-}
+{-# COMPILE AGDA2HS expNegAff #-}
+{-# COMPILE AGDA2HS sigmoidAff #-}
 {-# COMPILE AGDA2HS sigmoidSlopeAff #-}
 {-# COMPILE AGDA2HS pufferCandidateAff #-}
 
@@ -1946,6 +1836,140 @@ sparsemaxQLogDualZeroAtOne = refl
 {-# COMPILE AGDA2HS qlogUnitAff #-}
 {-# COMPILE AGDA2HS clippedKellyScoreAff #-}
 {-# COMPILE AGDA2HS clippedKellyLossAff #-}
+
+-- Marsaglia polar sampling in Q26. Each accepted pair supplies two
+-- independent standard-normal values without trigonometric evaluation.
+-- A 64-attempt bound makes the extracted function total; the zero-pair
+-- fallback is reachable only after an extraordinarily unlikely rejection run.
+sqrtQ26Aff : Int -> Int
+sqrtQ26Aff radicand =
+  -- sqrt(radicand * 2^26) = 2^8 * sqrt(radicand * 2^10).
+  -- This scaling keeps the intermediate within signed 64-bit range for the
+  -- radius-clamped polar factor.
+  hsShiftL (integerSqrtAff (hsShiftL (hsMaxInt 0 radicand) 10)) 8
+
+normalPolarAttemptQ26 :
+  Nat -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int × Int
+normalPolarAttemptQ26 zero _ _ _ _ _ _ _ _ = (0 , 0)
+normalPolarAttemptQ26 (suc fuel) qOne key0 key1 episode stepIndex site
+  baseBlock attempt =
+  let random = philox4Q26 key0 key1 episode stepIndex site (baseBlock + attempt)
+      u = philoxFirstQ26 random
+      v = philoxSecondQ26 random
+      radius = qmulAff 26 u u + qmulAff 26 v v
+  in if radius <= 0 || radius >= qOne
+       then normalPolarAttemptQ26 fuel qOne key0 key1 episode stepIndex site
+              baseBlock (attempt + 1)
+       else
+         let safeRadius = hsMaxInt 67 radius
+             logRadius = qlogUnitAff qOne safeRadius 67
+             factorSquared = qdivAff 26 (0 - 2 * logRadius) safeRadius
+             factor = sqrtQ26Aff factorSquared
+         in (qmulAff 26 u factor , qmulAff 26 v factor)
+
+normalMarsagliaPolarPairQ26 :
+  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int × Int
+normalMarsagliaPolarPairQ26 qOne key0 key1 episode stepIndex site pairIndex =
+  normalPolarAttemptQ26 64 qOne key0 key1 episode stepIndex site
+    (pairIndex * 64) 0
+
+normalMarsagliaPolarQ26 :
+  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
+normalMarsagliaPolarQ26 qOne key0 key1 episode stepIndex site sampleIndex =
+  let pairIndex = intDivAff sampleIndex 2
+      useSecond = sampleIndex - pairIndex * 2 == 1
+  in withPair
+       (normalMarsagliaPolarPairQ26 qOne key0 key1 episode stepIndex site pairIndex)
+       (λ first second -> hsSelectInt useSecond second first)
+
+{-# COMPILE AGDA2HS sqrtQ26Aff #-}
+{-# COMPILE AGDA2HS normalPolarAttemptQ26 #-}
+{-# COMPILE AGDA2HS normalMarsagliaPolarPairQ26 #-}
+{-# COMPILE AGDA2HS normalMarsagliaPolarQ26 #-}
+
+sqrtUnitPwlQ26 : Int -> Int
+sqrtUnitPwlQ26 input =
+  let x = minIntAff 67108864 (hsMaxInt 0 input)
+  in if x < 16777216 then x * 2
+     else if x < 33554432
+       then 33554432 + qmulAff 26 55670000 (x - 16777216)
+     else if x < 50331648
+       then 47453133 + qmulAff 26 42655365 (x - 33554432)
+     else 58117981 + qmulAff 26 35964210 (x - 50331648)
+
+signedSqrtNormalQ26 : Int -> Int
+signedSqrtNormalQ26 x =
+  let unit = qmulAff 26 (absAff x) 11184811
+      root = qmulAff 26 164382475 (sqrtUnitPwlQ26 unit)
+  in hsSelectInt (x < 0) (0 - root) root
+
+{-# COMPILE AGDA2HS sqrtUnitPwlQ26 #-}
+{-# COMPILE AGDA2HS signedSqrtNormalQ26 #-}
+
+factorizedNoisePairQ26 :
+  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
+factorizedNoisePairQ26 key0 key1 episode stepIndex site inputBlock outputBlock =
+  qmulAff 26
+    (signedSqrtNormalQ26 (normalMarsagliaPolarQ26 67108864 key0 key1 episode stepIndex site inputBlock))
+    (signedSqrtNormalQ26 (normalMarsagliaPolarQ26 67108864 key0 key1 episode stepIndex site outputBlock))
+
+factorizedBiasNoiseQ26 :
+  Int -> Int -> Int -> Int -> Int -> Int -> Bool -> Int
+factorizedBiasNoiseQ26 key0 key1 episode stepIndex site outputBlock anti =
+  let outputNoise =
+        signedSqrtNormalQ26
+          (normalMarsagliaPolarQ26 67108864 key0 key1 episode stepIndex site outputBlock)
+  in hsSelectInt anti (0 - outputNoise) outputNoise
+
+actionNoiseListQ26 :
+  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+  Bool -> List Int
+actionNoiseListQ26 key0 key1 episode stepIndex site index count inputNoise anti =
+  if count <= 0 then []
+  else
+    let outputNoise =
+          signedSqrtNormalQ26
+            (normalMarsagliaPolarQ26 67108864 key0 key1 episode stepIndex site (index + 1))
+        rawWeight = qmulAff 26 inputNoise outputNoise
+        weightNoise = hsSelectInt anti (0 - rawWeight) rawWeight
+        biasNoise = hsSelectInt anti (0 - outputNoise) outputNoise
+    in weightNoise ∷ biasNoise ∷
+       actionNoiseListQ26 key0 key1 episode stepIndex site
+         (index + 1) (count - 1) inputNoise anti
+
+modelNoiseVectorQ26 :
+  Int -> Int -> Int -> Int -> Int -> Int -> Bool -> List Int
+modelNoiseVectorQ26 key0 key1 episode stepIndex site actionCount anti =
+  let encOut = signedSqrtNormalQ26
+        (normalMarsagliaPolarQ26 67108864 key0 key1 episode stepIndex (site + 1) 2)
+      enc0In = signedSqrtNormalQ26
+        (normalMarsagliaPolarQ26 67108864 key0 key1 episode stepIndex (site + 1) 0)
+      enc1In = signedSqrtNormalQ26
+        (normalMarsagliaPolarQ26 67108864 key0 key1 episode stepIndex (site + 1) 1)
+      encBias = hsSelectInt anti (0 - encOut) encOut
+      candidateW = factorizedNoisePairQ26 key0 key1 episode stepIndex (site + 2) 0 1
+      candidateB = factorizedBiasNoiseQ26 key0 key1 episode stepIndex (site + 2) 1 anti
+      gateW = factorizedNoisePairQ26 key0 key1 episode stepIndex (site + 3) 0 1
+      gateB = factorizedBiasNoiseQ26 key0 key1 episode stepIndex (site + 3) 1 anti
+      highwayW = factorizedNoisePairQ26 key0 key1 episode stepIndex (site + 4) 0 1
+      highwayB = factorizedBiasNoiseQ26 key0 key1 episode stepIndex (site + 4) 1 anti
+      encW0Raw = qmulAff 26 enc0In encOut
+      encW1Raw = qmulAff 26 enc1In encOut
+      encW0 = hsSelectInt anti (0 - encW0Raw) encW0Raw
+      encW1 = hsSelectInt anti (0 - encW1Raw) encW1Raw
+      actionInput = signedSqrtNormalQ26
+        (normalMarsagliaPolarQ26 67108864 key0 key1 episode stepIndex (site + 5) 0)
+      actions = actionNoiseListQ26 key0 key1 episode stepIndex (site + 5)
+                  0 actionCount actionInput anti
+  in encW0 ∷ encW1 ∷ encBias ∷
+     candidateW ∷ candidateB ∷ gateW ∷ gateB ∷
+     highwayW ∷ highwayB ∷ actions
+
+{-# COMPILE AGDA2HS factorizedNoisePairQ26 #-}
+{-# COMPILE AGDA2HS actionNoiseListQ26 #-}
+{-# COMPILE AGDA2HS modelNoiseVectorQ26 #-}
+
+
 
 data CotIndex : Set where
   CotIndexZero : CotIndex
@@ -2018,7 +2042,7 @@ cotTape (CotQmul sh left right) =
         (CotFuelSuc (cotFuelAdd lf rf)) (qmulAff sh lv rv)))
 cotTape (CotSigmoid qOne expr) =
   withCotTapeResult (cotTape expr) (\ tape fuel value ->
-    let probability = sigmoidCephesAff qOne value
+    let probability = sigmoidAff qOne value
         slope = qmulAff 26 probability (qOne - probability)
     in MkCotTapeResult (TapeSigmoid tape slope)
          (CotFuelSuc fuel) probability)
@@ -2991,7 +3015,10 @@ learnerBendManifest = record
       ∷ quote philoxFirstQ26
       ∷ quote philoxSecondQ26
       ∷ quote philoxSum4Q26
-      ∷ quote normal12Q26
+      ∷ quote normalMarsagliaPolarQ26
+      ∷ quote normalMarsagliaPolarPairQ26
+      ∷ quote normalPolarAttemptQ26
+      ∷ quote sqrtQ26Aff
       ∷ quote sqrtUnitPwlQ26
       ∷ quote signedSqrtNormalQ26
       ∷ quote factorizedNoisePairQ26
@@ -3005,7 +3032,7 @@ learnerBendManifest = record
       ∷ quote sqrtNewton
       ∷ quote integerSqrtAff
       ∷ quote invSqrtQ26
-      ∷ quote expNegCephesAff
+      ∷ quote expNegAff
       ∷ quote absAff
       ∷ quote signAff
       ∷ quote minIntAff
@@ -3015,7 +3042,7 @@ learnerBendManifest = record
       ∷ quote listZerosInt
       ∷ quote listSumInt
       ∷ quote listAtInt
-      ∷ quote sigmoidCephesAff
+      ∷ quote sigmoidAff
       ∷ quote sigmoidSlopeAff
       ∷ quote pufferCandidateAff
       ∷ quote polyEvalQ26
@@ -3253,8 +3280,8 @@ learnerBendManifest = record
       ∷ quote MkCotTapeResult
       ∷ quote qmulAff
       ∷ quote qdivAff
-      ∷ quote sigmoidCephesAff
-      ∷ quote expNegCephesAff
+      ∷ quote sigmoidAff
+      ∷ quote expNegAff
       ∷ quote pufferCandidateAff
       ∷ quote polyEvalQ26
       ∷ quote listAtInt
@@ -3421,9 +3448,9 @@ learnerBendManifest = record
       ∷ quote Squash
       ∷ quote squash
       ∷ quote KleeneTrace
-      ∷ quote CTSigma
-      ∷ quote CTExists
-      ∷ quote ctSigmaToCTExists
+      ∷ quote CT
+      ∷ quote CT
+      ∷ quote ctSigmaToCT
       ∷ quote MLTTSort
       ∷ quote mlSet
       ∷ quote MLTTTerm
@@ -3499,8 +3526,8 @@ learnerBendManifest = record
       ∷ quote mlProgramClosed
       ∷ quote mlProgramDnf
       ∷ quote mlProgramRuns
-      ∷ quote mlttProgramCTSigma
-      ∷ quote mlttProgramCTExists
+      ∷ quote mlttProgramCT
+      ∷ quote mlttProgramCT
       ∷ []
   ; copyPolicy =
       (quote split2 , quote dupInt)
