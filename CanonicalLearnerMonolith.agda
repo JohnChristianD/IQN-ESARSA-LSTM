@@ -1829,15 +1829,6 @@ initModel h seed actionWeights =
 
 {-# COMPILE AGDA2HS initModel #-}
 
-effectiveWeightsQ26 : List ParamState -> List Int -> List Int
-effectiveWeightsQ26 [] _ = []
-effectiveWeightsQ26 (_ ∷ _) [] = []
-effectiveWeightsQ26 (mu ∷ sigma ∷ rest) (noise ∷ noises) =
-  withParam mu (\ mean _ _ ->
-    withParam sigma (\ std _ _ ->
-      (mean + qmulAff 26 std noise) ∷ effectiveWeightsQ26 rest noises))
-effectiveWeightsQ26 _ _ = []
-
 sumTraceDot : List ParamState -> List Int -> Int
 sumTraceDot [] _ = 0
 sumTraceDot (_ ∷ _) [] = 0
@@ -2073,16 +2064,23 @@ learnerBendManifest = record
       ∷ quote withMinGruFrame
       ∷ quote philox4Q26
       ∷ quote centeredWordQ26
+      ∷ quote philoxFirstQ26
+      ∷ quote philoxSecondQ26
       ∷ quote philoxSum4Q26
       ∷ quote normal12Q26
       ∷ quote sqrtUnitPwlQ26
       ∷ quote signedSqrtNormalQ26
       ∷ quote factorizedNoisePairQ26
+      ∷ quote factorizedBiasNoiseQ26
       ∷ quote actionNoiseListQ26
       ∷ quote modelNoiseVectorQ26
       ∷ quote optimizerNoiseListQ26
       ∷ quote qmulAff
       ∷ quote qdivAff
+      ∷ quote intDivAff
+      ∷ quote sqrtNewton
+      ∷ quote integerSqrtAff
+      ∷ quote invSqrtQ26
       ∷ quote expNegCephesAff
       ∷ quote absAff
       ∷ quote signAff
@@ -2093,12 +2091,11 @@ learnerBendManifest = record
       ∷ quote listZerosInt
       ∷ quote listSumInt
       ∷ quote listAtInt
-      ∷ quote listAddInt
-      ∷ quote listScaleInt
       ∷ quote sigmoidCephesAff
       ∷ quote expNegCephesAff
       ∷ quote pufferCandidateAff
       ∷ quote polyEvalQ26
+      ∷ quote qLogTwoAff
       ∷ quote qlogUnitAff
       ∷ quote clippedKellyScoreAff
       ∷ quote clippedKellyLossAff
@@ -2139,9 +2136,14 @@ learnerBendManifest = record
       ∷ quote scaleSparseScores
       ∷ quote initialParamStates
       ∷ quote ensureActionWeights
-      ∷ quote initialBaseWeight
-      ∷ quote initialBaseWeights
-      ∷ quote effectiveWeightsQ26
+      ∷ quote uniformInitValue
+      ∷ quote sparseMaskInitial
+      ∷ quote sparseInitMean
+      ∷ quote actionMeanValues
+      ∷ quote actionSigmaValues
+      ∷ quote actionSigmaValuesTail
+      ∷ quote networkMeanValues
+      ∷ quote networkSigmaValues
       ∷ quote sumTraceDot
       ∷ quote dutchTraceParams
       ∷ quote trueOnlineCorrectedGrad
