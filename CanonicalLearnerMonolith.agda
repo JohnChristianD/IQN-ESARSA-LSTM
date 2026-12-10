@@ -2345,7 +2345,6 @@ learnerBendManifest = record
   ; rewriteRules =
       quote qStepZero
       ∷ quote qStepSmnRule
-      ∷ quote libdivideS64ScaledAffRule
       ∷ []
   ; metatheorySymbols =
       quote qStep
