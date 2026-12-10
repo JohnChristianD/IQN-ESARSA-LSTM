@@ -62,6 +62,51 @@ jobs:
             exit 1
           fi
 
+      - name: Enforce integer-only numeric boundary
+        shell: bash
+        run: |
+          set -euo pipefail
+          foreign="$(awk '
+            index($0, "{-# FOREIGN AGDA2HS") == 1 { inside=1; next }
+            inside && index($0, "#-}") == 1 { inside=0; print ""; next }
+            inside { print }
+          ' CanonicalLearnerMonolith.agda)"
+
+          # No floating/real types or transcendental operations may cross
+          # the opaque Agda2HS host boundary.
+          if grep -Eq '(^|[^[:alnum:]_])(Float|Double|Rational|Real|Complex)([^[:alnum:]_]|$)|(^|[^[:alnum:]_])(sqrt|exp|log|sin|cos|tan|tanh|atan|acos|asin)([^[:alnum:]_]|$)' <<<"$foreign"; then
+            echo "Floating/real or transcendental operation in Agda2HS host code" >&2
+            exit 1
+          fi
+
+          # The only integer quotient is the one-time libdivide descriptor
+          # generator. The quotient hot path must remain multiply/shift/mask.
+          setup="$(awk '
+            /libdivideS64BranchfreeGen ::/ { inside=1 }
+            /-- Branchfree quotient step/ { inside=0; next }
+            inside { print }
+          ' <<<"$foreign")"
+          test "$(grep -o 'RawPrelude[.]quotRem' <<<"$setup" | wc -l | tr -d ' ')" = "1"
+          hot="$(awk '
+            /libdivideS64BranchfreeGen ::/ { inside=1; next }
+            /-- Branchfree quotient step/ { inside=0; print; next }
+            !inside { print }
+          ' <<<"$foreign")"
+          if grep -Eq 'RawPrelude[.](quot|quotRem|div|mod|rem)|(^|[^[:alnum:]_])(quot|div|mod|rem|modulo)([^[:alnum:]_]|$)|[[:space:]]/[[:space:]]' <<<"$hot"; then
+            echo "Raw division outside the libdivide setup routine" >&2
+            exit 1
+          fi
+
+          manifest="$(sed -n '/; trustedPrimitives =/,/; runtimeDataTypes =/p' CanonicalLearnerMonolith.agda)"
+          if grep -Eq 'quote (Float|Double|Rational|Real|Complex|sqrt|exp|log|sin|cos|tan|tanh|_/_|quot|quotRem|div|mod)' <<<"$manifest"; then
+            echo "Forbidden numeric primitive/type added to trusted Agda manifest" >&2
+            exit 1
+          fi
+          if ! grep -Fq 'quote libdivideS64BranchfreeGen' <<<"$manifest" || ! grep -Fq 'quote libdivideS64BranchfreeDo' CanonicalLearnerMonolith.agda; then
+            echo "Approved integer division primitive missing from reflected manifest" >&2
+            exit 1
+          fi
+
       - name: Enforce global Agda rewrite whitelists
         shell: bash
         run: |
