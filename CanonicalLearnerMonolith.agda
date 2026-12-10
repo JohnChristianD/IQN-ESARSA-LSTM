@@ -1351,10 +1351,6 @@ qm4Aff q1a q1b q1c q1d q1e x0 x1 x2 x3 x4 _ x6 =
            bias = hsSelectInt (0 < x4b) 67108864 x6
        in bias + sign * sq)
 
-qm4GeLUAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
-qm4GeLUAff q1a q1b q1c q1d q1e sh x0 x1 x2 x3 x4 x5 x6 =
-  qmulAff sh x0 (qm4Aff q1a q1b q1c q1d q1e x1 x2 x3 x4 x5 x6 0)
-
 -- Positive-domain bit length via GHC's primitive integral CLZ instance.
 -- All callers normalize the argument to at least one.
 bitLenPos62Aff : Int -> Int
@@ -1388,33 +1384,6 @@ libdivideS64ScaledAffRule _ _ _ = refl
 reflectedLibdivideS64Smoke numerator scale divisor =
   libdivideS64ScaledAff numerator scale divisor
 
-invSqrtStep30Aff : Int -> Int -> Int
-invSqrtStep30Aff m y =
-  split3 y (\ y0 y1 y2 ->
-    let y2q = hsShiftR (y0 * y1) 30
-        my2 = hsShiftR (m * y2q) 30
-    in hsShiftR (y2 * (hsShiftL 3 30 - my2)) 31)
-
-invSqrtClzNrAff : Int -> Int -> Int
-invSqrtClzNrAff sh xQ26 =
-  split2 (hsMaxInt xQ26 1) (\ x0 x1 ->
-    split2 sh (\ sh0 sh1 ->
-      let eEven = hsShiftL (hsShiftR ((bitLenPos62Aff x0 - 1 - sh0) + 1) 1) 1
-      in split2 eEven (\ ee0 ee1 ->
-           split3 (4 - ee0) (\ sft0 sft1 sft2 ->
-             split2 x1 (\ x1a x1b ->
-               let m = hsSelectInt (sft0 < 0) (hsShiftR x1a (hsMaxInt (0 - sft1) 0)) (hsShiftL x1b (hsMaxInt sft2 0))
-               in split6 m (\ m0 m1 m2 m3 m4 m5 ->
-                    let y0 = hsShiftL 3 29 - hsShiftR m0 1
-                        y1 = invSqrtStep30Aff m1 y0
-                        y2 = invSqrtStep30Aff m2 y1
-                        y3 = invSqrtStep30Aff m3 y2
-                        y4 = invSqrtStep30Aff m4 y3
-                        y5 = invSqrtStep30Aff m5 y4
-                    in split3 (4 + hsShiftR ee1 1 + (26 - sh1)) (\ r0 r1 r2 ->
-                         split2 y5 (\ ya yb ->
-                           hsSelectInt (r0 < 0) (hsShiftL ya (hsMaxInt (0 - r1) 0)) (hsShiftR yb (hsMaxInt r2 0))))))))))
-
 qm4Same : Int -> Int -> Int
 qm4Same q1 v6 =
   split5 q1 (\ q1a q1b q1c q1d q1e ->
@@ -1425,19 +1394,6 @@ qtanhSame : Int -> Int -> Int
 qtanhSame q1 v6 =
   split2 q1 (\ q1m q1s ->
     hsShiftL (qm4Same q1m v6) 1 - q1s)
-
-qm4GeLUSame : Int -> Int -> Int -> Int
-qm4GeLUSame q1 s v7 =
-  split5 q1 (\ q1a q1b q1c q1d q1e ->
-    split7 v7 (\ a b c d e f g ->
-      qm4GeLUAff q1a q1b q1c q1d q1e s a b c d e f g))
-
-qm4GeLUDerivSame : Int -> Int -> Int -> Int
-qm4GeLUDerivSame q1 sh z =
-  split2 q1 (\ q1a q1b ->
-    split4 z (\ z0 z1 z2 z3 ->
-      split2 q1b (\ q1c q1d ->
-        qm4Same q1a z0 + qmulAff sh z1 (monusAff q1c q1d (absAff z2) (absAff z3)))))
 
 qcosPiAff : Int -> Int -> Int -> Int
 qcosPiAff q1 tauQ26 idxInt =
@@ -1450,19 +1406,6 @@ qcosPiAff q1 tauQ26 idxInt =
            in split3 cRaw (\ c0 c1 c2 ->
                 qmulAff 26 52009370 c0 + qmulAff 26 15099494 (qmulAff 26 c1 (absAff c2))))))
 
-
-coupledL2PairAff : Int -> Int -> Int -> Int -> AffPair (Int × Int) Int
-coupledL2PairAff sh eps x0 x1 =
-  split2 sh (\ sh0 sh1 ->
-    split2 sh0 (\ sh0a sh0b ->
-      split3 x0 (\ x0a x0b x0c ->
-        split3 x1 (\ x1a x1b x1c ->
-          let n2 = qmulAff sh0a x0a x0b + qmulAff sh0b x1a x1b + eps
-          in split3 (invSqrtClzNrAff 26 n2) (\ inv0 inv1 inv2 ->
-               split2 sh1 (\ sh1a sh1b ->
-                 MkAffPair
-                   (qmulAff sh1a x0c inv0 , qmulAff sh1b x1c inv1)
-                   inv2))))))
 
 qlogUnitAff : Int -> Int -> Int -> Int
 qlogUnitAff q1 pQ26 lnEps =
@@ -1576,12 +1519,6 @@ duelingCenterAff vEst aMean (r ∷ rs) =
     split2 aMean (\ m0 m1 ->
       (v0 + r - m0) ∷ duelingCenterAff v1 m1 rs))
 
-minLstmMonoidComposeAff : Int -> Int -> Int -> Int -> Int -> (Int × Int)
-minLstmMonoidComposeAff sh a1 b1 a2 b2 =
-  split2 sh (\ sh0 sh1 ->
-    split2 a2 (\ a2a a2b ->
-      (qmulAff sh0 a2a a1 , qmulAff sh1 a2b b1 + b2)))
-
 minLstmApplyMonoidAff : Int -> Int -> Int -> Int -> Int
 minLstmApplyMonoidAff sh aMon bMon cPrev =
   qmulAff sh aMon cPrev + bMon
@@ -1618,31 +1555,11 @@ pullMinLstmGateAff q1 sh dy pre =
     split2 pre (\ pre0 pre1 ->
       pullQm4Aff sh q1a q1b dy pre0 pre1))
 
-pullTanh2Aff : Int -> Int -> Int -> Int -> Int -> Int -> Int
-pullTanh2Aff sh q1a q1b dy cp0 cp1 =
-  hsShiftL (pullQm4Aff sh q1a q1b dy cp0 cp1) 1
-
 pullHuberPinAff : Int -> Int -> Int -> Int -> Int -> Int
 pullHuberPinAff sh ts5Pct td tau omTau =
   split3 td (\ td0 td1 td2 ->
     split2 (hsSelectInt (0 < td0) tau (0 - omTau)) (\ pin0 pin1 ->
       hsSelectInt (absAff td1 < ts5Pct) (qmulAff sh pin0 (absAff td2 * 20)) pin1))
-
-pullCoupledL2PairAff : Int -> Int -> Int -> Int -> Int -> Int -> (Int × Int)
-pullCoupledL2PairAff sh d0 d1 na nb inv =
-  split2 sh (\ sh0 sh1 ->
-    split2 sh0 (\ sh0a sh0b ->
-      split2 sh1 (\ sh1a sh1b ->
-        split2 d0 (\ d0a d0b ->
-          split2 d1 (\ d1a d1b ->
-            split2 na (\ na0 na1 ->
-              split2 nb (\ nb0 nb1 ->
-                split2 inv (\ inv0 inv1 ->
-                  let dot = qmulAff sh0a na0 d0a + qmulAff sh0b nb0 d1a
-                  in split2 dot (\ dot0 dot1 ->
-                       let da = qmulAff sh1a inv0 (d0b - qmulAff 26 na1 dot0)
-                           db = qmulAff sh1b inv1 (d1b - qmulAff 26 nb1 dot1)
-                       in (da , db))))))))))
 
 munchBonusAff : Int -> Int -> Int
 munchBonusAff lpAct munchSh =
@@ -2117,19 +2034,13 @@ learnerBendManifest = record
       ∷ quote qmulAff
       ∷ quote whbfPairAff
       ∷ quote qm4Aff
-      ∷ quote qm4GeLUAff
-      ∷ quote qm4GeLUDerivSame
       ∷ quote bitLenPos62Aff
       ∷ quote libdivideS64BranchfreeGen
       ∷ quote libdivideS64BranchfreeDo
       ∷ quote libdivideS64ScaledAff
-      ∷ quote invSqrtStep30Aff
-      ∷ quote invSqrtClzNrAff
       ∷ quote qm4Same
       ∷ quote qtanhSame
-      ∷ quote qm4GeLUSame
       ∷ quote qcosPiAff
-      ∷ quote coupledL2PairAff
       ∷ quote qlogUnitAff
       ∷ quote listMaxAff
       ∷ quote quantmoid4UnnormPairsAff
@@ -2139,12 +2050,9 @@ learnerBendManifest = record
       ∷ quote duelingCenterAff
       ∷ quote stepActionHeadsAff
 
-      ∷ quote minLstmMonoidComposeAff
       ∷ quote minLstmApplyMonoidAff
       ∷ quote pullMulAff
       ∷ quote pullQm4Aff
-      ∷ quote pullTanh2Aff
-      ∷ quote pullCoupledL2PairAff
       ∷ quote pullHuberPinAff
       ∷ quote pullMinLstmCellAff
       ∷ quote munchBonusAff
