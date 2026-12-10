@@ -1033,8 +1033,7 @@ record Hyper : Set where
   no-eta-equality; pattern
   constructor MkHyper
   field
-    qOne qShift gamma lambda tau munchausenAlpha learningRate beta2
-    l2Decay kellyScale noiseScale logEpsilon : Int
+    qOne qShift gamma lambda tau munchausenAlpha learningRate beta2 l2Decay kellyScale noiseScale logEpsilon : Int
 open Hyper public
 
 withHyper :
