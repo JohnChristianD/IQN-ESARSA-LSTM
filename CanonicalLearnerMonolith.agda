@@ -50,8 +50,7 @@ import Agda.Builtin.Reflection as Refl
 -- not claimed as a local proof of the full TypeTopology development.
 -- ============================================================================
 
-DNCFalsehood : Set
-DNCFalsehood = ⊥
+data DNCFalsehood : Set where
 
 DNCNot : Set -> Set
 DNCNot P = P -> DNCFalsehood
