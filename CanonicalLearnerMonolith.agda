@@ -1626,6 +1626,13 @@ iterativeCotangents expression zeroShape seed =
 
 {-# COMPILE AGDA2HS iterativeCotangents #-}
 
+paramWeights : List ParamState -> List Int
+paramWeights [] = []
+paramWeights (mu ∷ sigma ∷ rest) =
+  withParam mu (\ wMu _ _ ->
+    withParam sigma (\ wSigma _ _ -> wMu ∷ wSigma ∷ paramWeights rest))
+paramWeights _ = []
+
 cotIndexAtParam : Int -> CotIndex
 cotIndexAtParam n = cotIndexOfInt n
 
@@ -1633,12 +1640,6 @@ cotParamValue : Int -> List ParamState -> Int
 cotParamValue index params =
   listAtInt index 0 (paramWeights params)
 
-paramWeights : List ParamState -> List Int
-paramWeights [] = []
-paramWeights (mu ∷ sigma ∷ rest) =
-  withParam mu (\ wMu _ _ ->
-    withParam sigma (\ wSigma _ _ -> wMu ∷ wSigma ∷ paramWeights rest))
-paramWeights _ = []
 
 cotNoisyWeight : Int -> Int -> List ParamState -> CotExpr
 cotNoisyWeight index noise params =
