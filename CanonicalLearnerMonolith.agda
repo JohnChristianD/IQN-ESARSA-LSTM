@@ -1315,7 +1315,7 @@ iterativeChadMulFanoutRegression =
     (CotFuelSuc (CotFuelSuc (CotFuelSuc CotFuelZero)))
     (0 ∷ [])
     ((TapeQmul sh (TapeVar CotIndexZero) (TapeVar CotIndexZero) 3 3 , 1) ∷ [])
-    ≡ ((qmulAff sh 1 3 + qmulAff sh 1 3) ∷ [])
+    ≡ ((0 + qmulAff sh 1 3 + qmulAff sh 1 3) ∷ [])
 iterativeChadQmulFanoutRegression sh =
   bendRwt
     (\ p ->
