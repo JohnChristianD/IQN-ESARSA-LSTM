@@ -1186,26 +1186,7 @@ appendMinGruSteps (x ∷ xs) ys = x ∷ appendMinGruSteps xs ys
 {-# COMPILE AGDA2HS minGruApplySteps #-}
 {-# COMPILE AGDA2HS appendMinGruSteps #-}
 
-minGruStepsAssoc :
-  (xs ys zs : List MinGruStep) ->
-  appendMinGruSteps (appendMinGruSteps xs ys) zs
-    ≡ appendMinGruSteps xs (appendMinGruSteps ys zs)
-minGruStepsAssoc [] ys zs = refl
-minGruStepsAssoc (x ∷ xs) ys zs
-  rewrite minGruStepsAssoc xs ys zs = refl
 
-{-# COMPILE AGDA2HS minGruStepsAssoc #-}
-
-minGruApplyAppend :
-  (xs ys : List MinGruStep) ->
-  (state : Int) ->
-  minGruApplySteps (appendMinGruSteps xs ys) state
-    ≡ minGruApplySteps ys (minGruApplySteps xs state)
-minGruApplyAppend [] ys state = refl
-minGruApplyAppend (x ∷ xs) ys state
-  rewrite minGruApplyAppend xs ys (minGruApplyStep x state) = refl
-
-{-# COMPILE AGDA2HS minGruApplyAppend #-}
 
 -- Fixed-width Philox outputs are centered as Q26 signed uniforms.
 centeredWordQ26 : Int -> Int
@@ -1257,7 +1238,7 @@ signedSqrtNormalQ26 x =
 {-# COMPILE AGDA2HS signedSqrtNormalQ26 #-}
 
 factorizedNoisePairQ26 :
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
+  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
 factorizedNoisePairQ26 key0 key1 episode stepIndex site inputBlock outputBlock =
   qmulAff 26
     (signedSqrtNormalQ26 (normal12Q26 key0 key1 episode stepIndex site inputBlock))
@@ -1278,8 +1259,8 @@ actionNoiseListQ26 key0 key1 episode stepIndex site index count inputNoise anti 
          (index + 1) (count - 1) inputNoise anti
 
 modelNoiseVectorQ26 :
-  Int -> Int -> Int -> Int -> Int -> Int -> Bool -> Int -> List Int
-modelNoiseVectorQ26 key0 key1 episode stepIndex site actionCount anti _ =
+  Int -> Int -> Int -> Int -> Int -> Int -> Bool -> List Int
+modelNoiseVectorQ26 key0 key1 episode stepIndex site actionCount anti =
   let encOut = signedSqrtNormalQ26
         (normal12Q26 key0 key1 episode stepIndex (site + 0) 0)
       enc0In = signedSqrtNormalQ26
@@ -1847,7 +1828,6 @@ clearDutchTraces (p ∷ ps) =
 
 optimizerUniformList :
   Int -> Int -> Int -> Int -> Int -> Bool -> Int -> List Int
-optimizerUniformList _ _ _ _ _ _ count | count <= 0 = []
 optimizerUniformList key0 key1 episode stepIndex site anti count =
   go 0 count
   where
@@ -1919,7 +1899,7 @@ stepModelRaw h model key0 key1 episode stepIndex noiseSite
           paramsBase = if terminal then clearDutchTraces paramsForEpisode else paramsForEpisode
           historyBase = if terminal then [] else history
           noiseVector = modelNoiseVectorQ26 key0 key1 episode stepIndex noiseSite
-            actionCount anti 0
+            actionCount anti
           frame = MkMinGruFrame x0 x1 noiseVector
           historyNow = appendList historyBase (frame ∷ [])
           scores = minGruSequenceQValues qOne qShift paramsBase historyNow 0 actionCount
