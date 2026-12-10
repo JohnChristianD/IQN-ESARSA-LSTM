@@ -1795,11 +1795,13 @@ pullMinLstmCellAff q1 dState k0 k1 wi wig wfg act =
       (\ gateCotangents candidateCotangent ->
        withPair gateCotangents (\ dForget rest0 ->
        withPair rest0 (\ dPrevious dInput ->
-       let dRaw = qmulAff 26 dInput forgetForRaw - qmulAff 26 dForget inputForRaw
-       in split2 dRaw (\ dInputNumer dForgetNumer ->
-          split2 gateDenom (\ denomForInput denomForForget ->
+       let dGateDiff = dInput - dForget
+       in split2 dGateDiff (\ dInputDiff dForgetDiff ->
+          let dInputNumer = qmulAff 26 dInputDiff forgetForRaw
+              dForgetNumer = qmulAff 26 (0 - dForgetDiff) inputForRaw
+          in split2 gateDenom (\ denomForInput denomForForget ->
             let dInputRaw = libdivideS64ScaledAff dInputNumer 26 denomForInput
-                dForgetRaw = libdivideS64ScaledAff (0 - dForgetNumer) 26 denomForForget
+                dForgetRaw = libdivideS64ScaledAff dForgetNumer 26 denomForForget
             in let dCandidatePre = minLstmCandidatePullAff qCandidate 26 candidateCotangent candidatePre
                in let dInputPre = pullMinLstmGateAff qInput 26 dInputRaw inputPre
                       dForgetPre = pullMinLstmGateAff qForget 26 dForgetRaw forgetPre
