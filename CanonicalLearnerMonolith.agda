@@ -1998,7 +1998,7 @@ sparseNetworkMaskCardinality
                 (sparseMaskBits updateMask)
                 (appendMaskBits
                   (sparseMaskBits highwayMask)
-                  (sparseMaskBits actionMask)))
+                  (sparseMaskBits actionMask))))
           | sparseMaskBitCountAppend
               (sparseMaskBits candidateMask)
               (appendMaskBits
