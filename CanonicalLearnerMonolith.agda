@@ -2500,6 +2500,8 @@ learnerBendManifest = record
       ∷ quote philoxWordsToInt
       ∷ quote philoxWord32ToInt
       ∷ quote intToWord32
+      ∷ quote unsafeIntToNat
+      ∷ quote intToWord
       ∷ quote philox4x32Core
       ∷ quote philoxRounds32
       ∷ quote philoxRound32
@@ -2715,6 +2717,8 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.Num._+_
       ∷ quote Haskell.Prelude.Num._-_
       ∷ quote Haskell.Prelude.Num._*_
+      ∷ quote n2w
+      ∷ quote w2n
       ∷ quote Haskell.Prelude.Eq._==_
       ∷ quote Haskell.Prelude.Ord._<_
       ∷ quote Haskell.Prelude.Ord._<=_
@@ -2818,6 +2822,7 @@ learnerBendManifest = record
       ∷ []
   ; trustedTypes =
       quote Int
+      ∷ quote Word
       ∷ quote Bool
       ∷ quote Nat
       ∷ quote List
@@ -2826,6 +2831,7 @@ learnerBendManifest = record
       ∷ []
   ; runtimeDataTypes =
       quote Int
+      ∷ quote Word
       ∷ quote Bool
       ∷ quote Nat
       ∷ quote List
@@ -2854,6 +2860,7 @@ learnerBendManifest = record
       ∷ []
   ; dataConstructors =
       quote True
+      ∷ quote int64
       ∷ quote False
       ∷ quote zero
       ∷ quote suc
