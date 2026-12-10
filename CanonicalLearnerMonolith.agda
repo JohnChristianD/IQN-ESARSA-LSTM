@@ -37,54 +37,39 @@ open import Agda.Builtin.Reflection public
 import Agda.Builtin.Reflection as Refl
 
 -- ============================================================================
--- PART 0. CANTOR CONTINUITY: ERASED TYPE-TOPOLOGY COROLLARY INTERFACE
+-- PART 0. TYPE-TOPOLOGY DECIDABILITY OF NON-CONTINUITY
 --
--- Target: TypeTopology.DecidabilityOfNonContinuity, Corollaries 4.5 and 4.6
--- (pinned source: martinescardo/TypeTopology, commit
--- 83a186e9297a49b650eb052951241ce819eb4604).
+-- Target: TypeTopology.DecidabilityOfNonContinuity
+-- Pinned upstream source:
+-- https://martinescardo.github.io/TypeTopology/TypeTopology.DecidabilityOfNonContinuity.html
 --
--- No TypeTopology import is added here. The imported results are represented
--- by explicit, globally postulated, erased theorem constants. Thus this block
--- records their exact interface; it does not claim a local proof of them.
--- Reflection below applies the theorem constants and Agda checks each term.
--- These propositions are not equality rewrite rules.
+-- The theorem is (f : ℕ∞ → ℕ) → ¬ continuous f + ¬¬ continuous f.
+-- It does not assume ¬WLPO. The TypeTopology file studies the relationship
+-- between ¬WLPO and global ¬¬-continuity separately; they are not conflated.
+-- The erased declaration below records the external theorem interface. It is
+-- not claimed as a local proof of the full TypeTopology development.
 -- ============================================================================
 
-CantorSequence : Set
-CantorSequence = Nat -> Bool
-
-CantorPrefixAgreement : Nat -> CantorSequence -> CantorSequence -> Set
-CantorPrefixAgreement zero α β = ⊤
-CantorPrefixAgreement (suc n) α β =
-  (α zero ≡ β zero) ×
-  CantorPrefixAgreement n (λ i -> α (suc i)) (λ i -> β (suc i))
-
-CantorUniformlyContinuous :
-  (CantorSequence -> Nat) -> Set
-CantorUniformlyContinuous f =
-  Σ Nat (λ n ->
-    (α β : CantorSequence) ->
-    CantorPrefixAgreement n α β ->
-    f α ≡ f β)
-
--- Searchability is the TypeTopology Π-compactness predicate:
--- every Boolean predicate has a point whose truth forces universal truth.
-CantorPiSearchable : Set
-CantorPiSearchable =
-  (p : CantorSequence -> Bool) ->
-  Σ CantorSequence
-    (λ α -> (p α ≡ True) -> (β : CantorSequence) -> p β ≡ True)
-
-data DNCFalsehood : Set where
+DNCFalsehood : Set
+DNCFalsehood = ⊥
 
 DNCNot : Set -> Set
 DNCNot P = P -> DNCFalsehood
 
--- Function extensionality is Agda's global erased builtin (funext), enabled
--- by --erased-funext. No project-local extensionality interface is introduced.
+natLeBool : Nat -> Nat -> Bool
+natLeBool zero _ = True
+natLeBool (suc _) zero = False
+natLeBool (suc m) (suc n) = natLeBool m n
 
--- Co-natural numbers as decreasing Boolean streams. Equality to the
--- all-True stream is the equality used by TypeTopology's WLPO statement.
+finiteNatMonotone :
+  (bound index : Nat) ->
+  natLeBool (suc index) bound ≡ True ->
+  natLeBool index bound ≡ True
+finiteNatMonotone bound zero _ = refl
+finiteNatMonotone zero (suc index) ()
+finiteNatMonotone (suc bound) (suc index) p =
+  finiteNatMonotone bound index p
+
 record CantorNatInfinity : Set where
   no-eta-equality
   constructor MkCantorNatInfinity
@@ -99,85 +84,38 @@ coNatInfinite : CantorNatInfinity
 coNatInfinite =
   MkCantorNatInfinity (λ _ -> True) (λ _ _ -> refl)
 
-isCoNatInfinite : CantorNatInfinity -> Set
-isCoNatInfinite u = (n : Nat) -> coNatBits u n ≡ True
+finiteCantorNat : Nat -> CantorNatInfinity
+finiteCantorNat n =
+  MkCantorNatInfinity
+    (λ k -> natLeBool k n)
+    (finiteNatMonotone n)
 
-CantorWLPO : Set
-CantorWLPO =
-  (u : CantorNatInfinity) ->
-  Either (u ≡ coNatInfinite) (DNCNot (u ≡ coNatInfinite))
+CantorContinuousAtInfinity :
+  (CantorNatInfinity -> Nat) -> Set
+CantorContinuousAtInfinity f =
+  Σ Nat (λ bound ->
+    (n : Nat) ->
+    natLeBool bound n ≡ True ->
+    f (finiteCantorNat n) ≡ f coNatInfinite)
 
--- Markov's Principle for decidable predicates over Nat.
-MarkovPrinciple : Set₁
-MarkovPrinciple =
-  (P : Nat -> Set) ->
-  ((n : Nat) -> Either (P n) (DNCNot (P n))) ->
-  DNCNot (DNCNot (Σ Nat P)) ->
-  Σ Nat P
+data DecidableNonContinuity (f : CantorNatInfinity -> Nat) : Set where
+  discontinuous :
+    DNCNot (CantorContinuousAtInfinity f) ->
+    DecidableNonContinuity f
+  notNotContinuous :
+    DNCNot (DNCNot (CantorContinuousAtInfinity f)) ->
+    DecidableNonContinuity f
 
 postulate
-  -- The three assumptions are global and erased; no module parameters hide
-  -- the logical dependencies of the Cantor-space corollaries.
-  @0 cantorPiSearchable : CantorPiSearchable
-  @0 cantorNotWLPO : DNCNot CantorWLPO
-  @0 cantorMarkovPrinciple : MarkovPrinciple
+  -- Erased statement copied from TypeTopology's constructive theorem.
+  @0 typeTopologyDecidabilityOfNonContinuity :
+    (f : CantorNatInfinity -> Nat) ->
+    DecidableNonContinuity f
 
-  -- Corollary 4.5: compactness + ¬WLPO yields only double-negated UC.
-  @0 ttCantorCorollary45 :
-    (@0 κ : CantorPiSearchable) ->
-    (@0 nwlpo : DNCNot CantorWLPO) ->
-    (f : CantorSequence -> Nat) ->
-    DNCNot (DNCNot (CantorUniformlyContinuous f))
-
-  -- Corollary 4.6: MP + ¬WLPO + compactness yields actual Σ-modulus UC.
-  @0 ttCantorCorollary46 :
-    (@0 mp : MarkovPrinciple) ->
-    (@0 nwlpo : DNCNot CantorWLPO) ->
-    (@0 κ : CantorPiSearchable) ->
-    (f : CantorSequence -> Nat) ->
-    CantorUniformlyContinuous f
-
-private
-  cantorVisibleRelevant : ArgInfo
-  cantorVisibleRelevant =
-    arg-info visible (modality relevant quantity-ω)
-
-  cantorVisibleErased : ArgInfo
-  cantorVisibleErased =
-    arg-info visible (modality relevant quantity-0)
-
--- Reflected theorem application, not a global rewrite declaration.
-macro
-  reflectCantorDoubleNegatedUniformity : Term -> Term -> TC ⊤
-  reflectCantorDoubleNegatedUniformity f hole =
-    unify hole
-      (def (quote ttCantorCorollary45)
-        (arg cantorVisibleErased (def (quote cantorPiSearchable) []) ∷
-         arg cantorVisibleErased (def (quote cantorNotWLPO) []) ∷
-         arg cantorVisibleRelevant f ∷ []))
-
-  reflectCantorUniformityWithMP : Term -> Term -> TC ⊤
-  reflectCantorUniformityWithMP f hole =
-    unify hole
-      (def (quote ttCantorCorollary46)
-        (arg cantorVisibleErased (def (quote cantorMarkovPrinciple) []) ∷
-         arg cantorVisibleErased (def (quote cantorNotWLPO) []) ∷
-         arg cantorVisibleErased (def (quote cantorPiSearchable) []) ∷
-         arg cantorVisibleRelevant f ∷ []))
-
--- Erased smoke checks: each reflection result is kernel-checked against the
--- exact, respectively double-negated and strictly uniform, target type.
-@0 reflectedCantorCorollary45Smoke :
-  (f : CantorSequence -> Nat) ->
-  DNCNot (DNCNot (CantorUniformlyContinuous f))
-reflectedCantorCorollary45Smoke f =
-  reflectCantorDoubleNegatedUniformity f
-
-@0 reflectedCantorCorollary46Smoke :
-  (f : CantorSequence -> Nat) ->
-  CantorUniformlyContinuous f
-reflectedCantorCorollary46Smoke f =
-  reflectCantorUniformityWithMP f
+@0 dncInterfaceSmoke :
+  (f : CantorNatInfinity -> Nat) ->
+  DecidableNonContinuity f
+dncInterfaceSmoke = typeTopologyDecidabilityOfNonContinuity
 
 {-# FOREIGN AGDA2HS
 import qualified Data.Bits as Bits
