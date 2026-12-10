@@ -951,7 +951,7 @@ intToWord32 : Int -> Nat
 intToWord32 value = word32 (unsafeIntToNat value)
 
 philoxWord32ToInt : Nat -> Int
-philoxWord32ToInt value = integerToInt (pos (word32 value))
+philoxWord32ToInt value = int64 (n2w (word32 value))
 
 philoxWordsToInt :
   Nat × (Nat × (Nat × Nat)) ->
