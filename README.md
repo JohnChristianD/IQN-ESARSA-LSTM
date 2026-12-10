@@ -37,7 +37,7 @@ The scalar TD error includes the Munchausen log-policy terms. The learner sends 
 
 Noise is generated from counter-addressed Philox4x32-10, implemented as a pure Agda `Nat` core in the Philox section. Each intermediate word is explicitly reduced modulo 2^32, and the ten-round key schedule, multiply-high/low steps, and XOR operations are reducible by Agda. The extraction uses this same Agda definition; it does not carry a second Haskell Philox implementation or a Hackage Random123 runtime dependency. The implementation is checked against Random123 v1.07 / Hackage zero and nonzero 4x32 reference vectors.
 
-The counter is addressed by key words plus episode, step, noise-site, and block coordinates. Identical keys and coordinates reproduce the same noise independent of iteration order, allowing paired policies and evaluation runs to share common random numbers. Antithetic mode negates selected centered noise lanes. Factorized Gaussian weight noise uses the Fortunato transform f(x)=sign(x)*sqrt(abs(x)), approximated by a bounded piecewise-linear integer square-root map. Its Gaussian-like input is a twelve-uniform sum, centered and scaled in Q26.
+The counter is addressed by key words plus episode, step, noise-site, and block coordinates. Identical keys and coordinates reproduce the same noise independent of iteration order, allowing paired policies and evaluation runs to share common random numbers. Antithetic mode negates selected centered noise lanes. Factorized Gaussian weight noise first samples standard-normal values with the bounded-rejection Marsaglia polar method from counter-addressed Philox Q26 uniforms. Each accepted polar pair yields two normal variates without trigonometric evaluation. The Fortunato transform f(x)=sign(x)*sqrt(abs(x)) is then approximated by a bounded piecewise-linear integer square-root map.
 
 CI executes .ci/PhiloxSmoke.hs against the published zero-key, zero-counter Philox4x32-10 reference vector: 6627e8d5, e169c58d, bc57ac4c, 9b00dbd8.
 
@@ -47,11 +47,12 @@ All mean and noise-scale parameters share one global optimizer. Momentum is abse
 
 The update kernel is the beta1=0 specialization of the StoSignSGD-v2 equation: the supplied gradient is used directly, the coordinatewise envelope is updated by a beta2-damped maximum, Philox supplies the signed Q26 perturbation, and decoupled L2 decay is applied. The supplied gradient is the learner's robust-score-weighted True-Online SARSA/Dutch-trace correction, not a minibatch gradient. Its finite Q26 noise lies on [-1,1), and signAff returns zero on an exact tie; the paper's continuous-uniform unbiasedness identity therefore remains a separate proof obligation for this discrete implementation.
 
-The robust score is the derivative of the project-defined Kelly log-quadratic loss
+The robust score is the derivative of the project-defined saturating Kelly-score loss
 
     L_kappa(delta) = (kappa^2 / 2) * log(1 + (delta/kappa)^2)
+    score_kappa(delta) = delta / (1 + (delta/kappa)^2)
 
-with its score clipped to a bounded interval. The integer implementation uses an odd bounded score and an integer logarithm approximation. This bounded-score property is useful for martingale-difference control, but it is not itself a martingale CLT proof. Such a theorem additionally needs predictable quadratic-variation convergence and the conditional Lindeberg condition; those remain explicit hypotheses in the theorem interface.
+The score is bounded in magnitude by kappa/2 and is explicitly clamped after Q26 rounding. This is project-owned learner code, not a package dependency. Its bounded-score property is useful for martingale-difference control, but is not itself a martingale CLT proof. Such a theorem additionally needs predictable quadratic-variation convergence and the conditional Lindeberg condition; those remain explicit hypotheses in the theorem interface.
 
 ## Iterative cotangent evaluator
 
@@ -68,11 +69,13 @@ This is an in-repository iterative reverse-cotangent evaluator over a fixed-poin
 - Runtime values are integers, booleans, lists, and products.
 - No `Float`, `Double`, `Rational`, or `Real` values cross the Agda2HS runtime boundary.
 - `exp`, `log`, and sigmoid are integer-Q26 approximations. No host `Floating` operation or trigonometric function is used at runtime.
-- The exponential uses a range-reduced Cephes-style polynomial. The logarithm uses a normalized atanh series through t^15. Sigmoid uses the stable exponential identity.
-- Rational trigonometry, including spread and quadrance, is not part of the learner's current numerical path. Those operations replace angle-based trigonometry in geometric problems; they do not supply exponential, logarithm, or sigmoid.
-- Roots use integer arithmetic. The factorized Gaussian transform uses the project's bounded integer square-root approximation.
+- The exponential uses ln(2) range reduction: for x = k*ln(2) + r, with r in [0, ln(2)), exp(-x) = 2^(-k)/exp(r). The denominator exp(r) is evaluated by a degree-10 Q26 Taylor polynomial.
+- The logarithm normalizes x as 2^k*m with m in [1,2), evaluates ln(m) = 2*atanh((m-1)/(m+1)), then adds k*ln(2). Thus ln(x) = ln(2)*log_2(x), with an explicit mantissa evaluation rather than a host transcendental.
+- Sigmoid uses the stable exponential identity. No host Floating operation or trigonometric call occurs at runtime.
+- Rational trigonometry, including spread and quadrance, remains appropriate for geometric constructions and angle-free trigonometric identities. It is not an evaluator for exp/log/sigmoid, so it is not substituted for the scalar learner's logarithmic kernel; no unused geometry layer is added.
+- Roots use integer arithmetic. Marsaglia polar supplies the Gaussian variates; the Fortunato signed-square-root transform uses the project's bounded integer square-root approximation.
 - The only general division path is the approved signed-64 libdivide implementation: one-time descriptor generation followed by a branchfree multiply/shift quotient.
-- `.ci/TranscendentalSmoke.hs` checks Q26 exponential, logarithm, and sigmoid errors against independent test-only Double calculations.
+- `.ci/TranscendentalSmoke.hs` checks Q26 exponential, logarithm, and sigmoid errors against independent test-only Double calculations and checks moments of a fixed Marsaglia sample stream.
 - The CI workflow checks opaque Agda2HS host code and the reflected Agda runtime/rewrite manifests.
 
 ## Constructive theorem layer
@@ -123,6 +126,6 @@ This repository uses Nix and does not depend on Random123 at runtime; the hand-w
 
 The monolith now contains a one-universe `MLTTTerm` syntax with dependent products, Sigma, Nat, Empty, identity, and the `mlQuote`, `mlStep`, and `mlReflect` operators. `mlClosedn` and `mlIsNf` encode the closedness and DNF/neutral guards used by the quotation rules. `mlQuoteKernel` quotes closed normal terms after erasing binder annotations. `mlStepKernel` searches fuel in increasing order, and `mlReflectKernel` builds the corresponding `mlQEvalTerm` trace syntax.
 
-`CTSigma` is the computational form that exposes a program code and per-input fuel witnesses. `CTExists` is the proposition-valued truncated form. It hides the program witness and truncates each computation witness. `--prop` supplies proof-irrelevant `Prop`; `ctSigmaToCTExists` maps computational evidence into the truncated statement.
+`CT` is the sole public computability statement and lives in `Prop`: the program code and each per-input fuel witness are both beneath truncation. `mlttProgramCT` maps a program-realization certificate into `CT`; no untruncated computational `CTSigma` interface is exported. `--prop` supplies proof-irrelevant `Prop`.
 
 This is a partial syntax and operator layer, not a complete port of Pédrot's development. The current kernels use the repository's abstract `qStep` interface. The monolith does not yet provide the universal MLTT evaluator, the full eta-contraction behavior of Pédrot's `erase`, a typing judgement for every MLTT constructor, or the logical-relations proof of canonicity and consistency. In particular, `mlStepKernel` and `mlReflectKernel` compute only when the abstract `qStep` equations expose a bounded halting trace. Agda's built-in reflection API remains a separate compile-time facility.
