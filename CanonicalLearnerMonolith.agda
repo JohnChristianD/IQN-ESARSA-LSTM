@@ -1259,7 +1259,7 @@ expNegCephesAff qOne magnitude =
       z2 = qmulAff 26 reduced reduced
       polynomial =
         polyEvalQ26
-          (13315 ∷ 93207 ∷ 559241 ∷ 2796203 ∷ 11184811 ∷ 33554432 ∷ []) reduced
+          (13338 ∷ 93832 ∷ 559248 ∷ 2796144 ∷ 11184810 ∷ 33554433 ∷ []) reduced
       expReduced = qOne + reduced + qmulAff 26 z2 polynomial
       scale =
         if exponent < 0
@@ -1964,6 +1964,7 @@ learnerBendManifest = record
       ∷ quote optimizerNoiseListQ26
       ∷ quote qmulAff
       ∷ quote qdivAff
+      ∷ quote expNegCephesAff
       ∷ quote absAff
       ∷ quote signAff
       ∷ quote minIntAff
@@ -1976,6 +1977,7 @@ learnerBendManifest = record
       ∷ quote listAddInt
       ∷ quote listScaleInt
       ∷ quote sigmoidCephesAff
+      ∷ quote expNegCephesAff
       ∷ quote pufferCandidateAff
       ∷ quote polyEvalQ26
       ∷ quote qlogUnitAff
@@ -2165,6 +2167,7 @@ learnerBendManifest = record
       ∷ quote qmulAff
       ∷ quote qdivAff
       ∷ quote sigmoidCephesAff
+      ∷ quote expNegCephesAff
       ∷ quote pufferCandidateAff
       ∷ quote polyEvalQ26
       ∷ quote listAtInt
