@@ -1727,7 +1727,7 @@ initModel h seed actionWeights =
     let baseWeights = initialBaseWeights seed
         allWeights = appendList baseWeights (ensureActionWeights actionWeights)
         params = initialParamStates noiseScale allWeights
-    in MkModel params [] 0 0 0 False 0)
+    in MkModel params [] 0 0 False 0)
 
 {-# COMPILE AGDA2HS initModel #-}
 
