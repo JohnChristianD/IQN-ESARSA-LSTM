@@ -55,7 +55,7 @@ record Semiring : Set₁ where
   field
     Carrier : Set
     zero# one# : Carrier
-    _⊕_ _⊗_ : Carrier -> Carrier -> Carrier
+    _s⊕_ _s⊗_ : Carrier -> Carrier -> Carrier
     plusAssoc : ∀ x y z -> (x ⊕ y) ⊕ z ≡ x ⊕ (y ⊕ z)
     plusZeroLeft : ∀ x -> zero# ⊕ x ≡ x
     plusZeroRight : ∀ x -> x ⊕ zero# ≡ x
