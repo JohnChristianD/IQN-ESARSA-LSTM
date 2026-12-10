@@ -917,7 +917,7 @@ mlKleeneEvalType : MLTTTerm -> MLTTTerm -> MLTTTerm -> MLTTTerm
 mlKleeneEvalType partial fuel value =
   mlApp
     (mlNatElim
-      (mlProd mlPartialNatType (mlShift mlSortSet))
+      (mlProd mlPartialNatType (mlShift (mlSort mlSet)))
       (mlLambda mlPartialNatType
         (mlIsValue (mlApp (mlRel zero) mlZero) (mlShift value)))
       (mlLambda mlNatTy
@@ -990,8 +990,6 @@ mlttProgramCTExists :
   MLTTProgramRealizes program f -> CTExists f
 mlttProgramCTExists program f realizes =
   ctSigmaToCTExists f (mlttProgramCTSigma program f realizes)
-
-open import QuoteMLTT public
 
 -- Constructive dependent choice over a sequence of possibly distinct fibres.
 -- Each successor selector is explicit Sigma-style witness data; recursion on
@@ -1855,11 +1853,16 @@ qlogUnitAff qOne pQ26 lnEps =
       m = if k < 0 then hsShiftL p (0 - k) else hsShiftR p k
       t = qdivAff 26 (m - qOne) (m + qOne)
       t2 = qmulAff 26 t t
-      t3 = qmulAff 26 t2 t
-      t5 = qmulAff 26 t3 t2
+      -- 2 * atanh(t) = 2*t*(1 + t^2/3 + ... + t^14/15).
+      -- With m normalized to [1,2), |t| <= 1/3; the omitted t^17 tail
+      -- is below one Q26 unit before fixed-point rounding.
+      polynomial =
+        polyEvalQ26
+          (22369621 ∷ 13421773 ∷ 9586981 ∷ 7456540 ∷
+           6100806 ∷ 5162220 ∷ 4473924 ∷ []) t2
       logMantissa =
         hsShiftL
-          (t + qmulAff 26 t3 22369621 + qmulAff 26 t5 13421773)
+          (qmulAff 26 t (qOne + qmulAff 26 t2 polynomial))
           1
   in k * 46516320 + logMantissa
 
@@ -3366,6 +3369,84 @@ learnerBendManifest = record
       ∷ quote ddcNat
       ∷ quote dcNat
       ∷ quote inductiveInvariantDC
+      ∷ quote Squash
+      ∷ quote squash
+      ∷ quote KleeneTrace
+      ∷ quote CTSigma
+      ∷ quote CTExists
+      ∷ quote ctSigmaToCTExists
+      ∷ quote MLTTSort
+      ∷ quote mlSet
+      ∷ quote MLTTTerm
+      ∷ quote mlRel
+      ∷ quote mlSort
+      ∷ quote mlProd
+      ∷ quote mlLambda
+      ∷ quote mlApp
+      ∷ quote mlNatTy
+      ∷ quote mlZero
+      ∷ quote mlSucc
+      ∷ quote mlNatElim
+      ∷ quote mlEmptyTy
+      ∷ quote mlEmptyElim
+      ∷ quote mlSigma
+      ∷ quote mlPair
+      ∷ quote mlFst
+      ∷ quote mlSnd
+      ∷ quote mlId
+      ∷ quote mlRefl
+      ∷ quote mlIdElim
+      ∷ quote mlQuote
+      ∷ quote mlStep
+      ∷ quote mlReflect
+      ∷ quote mlUpRen
+      ∷ quote mlRename
+      ∷ quote mlShift
+      ∷ quote mlClosedn
+      ∷ quote mlIsNf
+      ∷ quote mlPairCode
+      ∷ quote mlCode1
+      ∷ quote mlCode2
+      ∷ quote mlCode3
+      ∷ quote mlCode4
+      ∷ quote mlCode6
+      ∷ quote mlEncode
+      ∷ quote mlNumeral
+      ∷ quote MLTTNatView
+      ∷ quote mlNotNumeral
+      ∷ quote mlNumeralValue
+      ∷ quote mlViewNat
+      ∷ quote mlQuoteKernel
+      ∷ quote mlQuoteClosedDnfRule
+      ∷ quote mlQuoteOpenStuck
+      ∷ quote mlQuoteRedexStuck
+      ∷ quote MLTTKleeneRun
+      ∷ quote mkMLTTKleeneRun
+      ∷ quote mlRunFuel
+      ∷ quote mlRunOutput
+      ∷ quote mlRunEvidence
+      ∷ quote MLTTOption
+      ∷ quote mlNone
+      ∷ quote mlSome
+      ∷ quote mlFindKleeneRun
+      ∷ quote mlNoRunBeforeFirstStep
+      ∷ quote mlPartialNatType
+      ∷ quote mlTAnd
+      ∷ quote mlIsValue
+      ∷ quote mlIsNil
+      ∷ quote mlShiftPartial
+      ∷ quote mlKleeneEvalType
+      ∷ quote mlQEvalType
+      ∷ quote mlQEvalTerm
+      ∷ quote mlStepReady
+      ∷ quote mlStepKernel
+      ∷ quote mlReflectKernel
+      ∷ quote MLTTProgramRealizes
+      ∷ quote mlProgramClosed
+      ∷ quote mlProgramDnf
+      ∷ quote mlProgramRuns
+      ∷ quote mlttProgramCTSigma
+      ∷ quote mlttProgramCTExists
       ∷ []
   ; copyPolicy =
       (quote split2 , quote dupInt)
