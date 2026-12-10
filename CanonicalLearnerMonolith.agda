@@ -1780,7 +1780,7 @@ stepModelRaw
             let cosT = qcosPiAff q1f tau0 qIdx
             in split2 cosT (\ cosTa cosTb ->
               let cosM = 67108864 + reluAff cosTa cosTb
-              in split2 cosM (\ cosM0 cosM1 ->
+              in let noisyTerm = hsShiftR (qmulAff 26 hIqn1 (qmulAff 26 eIn eOut)) noisySh
                 let noisyTerm = hsShiftR (qmulAff 26 hIqn1 (qmulAff 26 eIn eOut)) noisySh
                     vEst = qmulAff 26 vwa hIqn0 + noisyTerm
                 in split3 actIdx (\ actA actB actC ->
@@ -1799,7 +1799,7 @@ stepModelRaw
                                dk = pullHuberPinAff sC ts5Pct td tau1 (67108864 - tau2)
                            in split7 dk (\ dkA dkB dkC dkD dkE dkF dkG ->
                              let aWMean = libdivideS64ScaledAff wSum 26 (tc1 * 67108864)
-                                 dState = qmulAff 26 (vwb + awAct - aWMean) cosM1
+                                 dState = qmulAff 26 (vwb + awAct - aWMean) cosM
                              in withAffPair
                                   (pullMinLstmCellAff qCellPull dState k0b k1b wib wigb wfgb cellAct)
                                   (\ dPrevious gradientTuple ->
@@ -1816,9 +1816,9 @@ stepModelRaw
                                                 wfgN = streamStepParamAff sm4 26 26 26 gl4 b4 d4 lr2e iv4 (MkParam wfgc wefg wfgv) gWfg dkE optCert
                                                 vwN = streamStepParamAff sm5 26 26 26 gl5 b5 d5 lrA iv5 (MkParam vwc ve vwv) gVw dkF optCert
                                                 awsN = stepActionHeadsAff 0 actC tc2 sm6 gl6 b6 d6 lrB iv6 gAw dkG aws1
-                                            in hsSeq dPrevious
-                                                 (MkModel k0N k1N wiN wigN wfgN vwN awsN nextForModel)
-))))))))))))))))))))))))))))))))))))))))))
+                                            in let nextModel = MkModel k0N k1N wiN wigN wfgN vwN awsN nextForModel
+                                               in hsSeq dPrevious nextModel
+)))))))))))))))))))))))))))))))))))))))))
 
 {-# COMPILE AGDA2HS stepModelRaw #-}
 
