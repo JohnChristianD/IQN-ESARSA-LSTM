@@ -1025,7 +1025,7 @@ mlttProgramCT :
 mlttProgramCT program f realizes =
   squash
     (mlEncode (mlErase program) Σ,
-      λ n -> squash (MLTTProgramRealizes.mlProgramRuns realizes n))
+      λ n -> MLTTProgramRealizes.mlProgramRuns realizes n)
 
 -- Constructive dependent choice over a sequence of possibly distinct fibres.
 -- Each successor selector is explicit Sigma-style witness data; recursion on
