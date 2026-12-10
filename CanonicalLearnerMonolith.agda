@@ -1892,6 +1892,9 @@ data SparseNetworkMask (actions total : Nat) : Set where
   mkSparseNetworkMask :
     ∀ {actionRetained} ->
     SparseMask 2 1 ->
+    SparseMask 1 1 ->
+    SparseMask 1 1 ->
+    SparseMask 1 1 ->
     SparseMask actions actionRetained ->
     SparseNetworkMask actions
       (suc (suc (suc (suc actionRetained))))
@@ -1910,15 +1913,22 @@ data SparseNetworkMaskResult (actions total : Nat) : Set where
 sparseNetworkMaskCombine :
   ∀ {actions actionRetained} ->
   SparseMaskResult 2 1 ->
+  SparseMaskResult 1 1 ->
+  SparseMaskResult 1 1 ->
+  SparseMaskResult 1 1 ->
   SparseMaskResult actions actionRetained ->
   SparseNetworkMaskResult actions
     (suc (suc (suc (suc actionRetained))))
 sparseNetworkMaskCombine
   (sparseMaskReady encoderMask)
+  (sparseMaskReady candidateMask)
+  (sparseMaskReady updateMask)
+  (sparseMaskReady highwayMask)
   (sparseMaskReady actionMask) =
     sparseNetworkMaskReady
-      (mkSparseNetworkMask encoderMask actionMask)
-sparseNetworkMaskCombine _ _ = sparseNetworkMaskUnavailable
+      (mkSparseNetworkMask
+        encoderMask candidateMask updateMask highwayMask actionMask)
+sparseNetworkMaskCombine _ _ _ _ _ = sparseNetworkMaskUnavailable
 
 {-# COMPILE AGDA2HS sparseNetworkMaskCombine #-}
 
@@ -1929,6 +1939,9 @@ sparseNetworkMaskBuild seed actions
   (suc (suc (suc (suc actionRetained)))) =
     sparseNetworkMaskCombine
       (sparseMaskBuild seed 0 0 2 1)
+      (sparseMaskBuild seed 1 0 1 1)
+      (sparseMaskBuild seed 2 0 1 1)
+      (sparseMaskBuild seed 3 0 1 1)
       (sparseMaskBuild seed 4 0 actions actionRetained)
 sparseNetworkMaskBuild _ _ _ = sparseNetworkMaskUnavailable
 
@@ -1939,15 +1952,24 @@ appendMaskBits [] right = right
 appendMaskBits (bit ∷ left) right =
   bit ∷ appendMaskBits left right
 
+{-# COMPILE AGDA2HS appendMaskBits #-}
+
 sparseNetworkWeightBits :
   ∀ {actions total} ->
   SparseNetworkMask actions total -> List Bool
-sparseNetworkWeightBits (mkSparseNetworkMask encoderMask actionMask) =
-  appendMaskBits
-    (sparseMaskBits encoderMask)
-    (True ∷ True ∷ True ∷ sparseMaskBits actionMask)
+sparseNetworkWeightBits
+  (mkSparseNetworkMask encoderMask candidateMask updateMask
+    highwayMask actionMask) =
+      appendMaskBits
+        (sparseMaskBits encoderMask)
+        (appendMaskBits
+          (sparseMaskBits candidateMask)
+          (appendMaskBits
+            (sparseMaskBits updateMask)
+            (appendMaskBits
+              (sparseMaskBits highwayMask)
+              (sparseMaskBits actionMask))))
 
-{-# COMPILE AGDA2HS appendMaskBits #-}
 {-# COMPILE AGDA2HS sparseNetworkWeightBits #-}
 
 @0 sparseMaskBitCountAppend :
@@ -1964,12 +1986,37 @@ sparseMaskBitCountAppend (True ∷ left) right
   ∀ {actions total} (mask : SparseNetworkMask actions total) ->
   sparseMaskBitCount (sparseNetworkWeightBits mask) ≡ total
 sparseNetworkMaskCardinality
-  (mkSparseNetworkMask encoderMask actionMask)
-  rewrite sparseMaskCardinality encoderMask
-        | sparseMaskCardinality actionMask
-        | sparseMaskBitCountAppend
+  (mkSparseNetworkMask encoderMask candidateMask updateMask
+    highwayMask actionMask)
+  rewrite sparseMaskBitCountAppend
             (sparseMaskBits encoderMask)
-            (True ∷ True ∷ True ∷ sparseMaskBits actionMask)
+            (appendMaskBits
+              (sparseMaskBits candidateMask)
+              (appendMaskBits
+                (sparseMaskBits updateMask)
+                (appendMaskBits
+                  (sparseMaskBits highwayMask)
+                  (sparseMaskBits actionMask)))
+          | sparseMaskBitCountAppend
+              (sparseMaskBits candidateMask)
+              (appendMaskBits
+                (sparseMaskBits updateMask)
+                (appendMaskBits
+                  (sparseMaskBits highwayMask)
+                  (sparseMaskBits actionMask)))
+          | sparseMaskBitCountAppend
+              (sparseMaskBits updateMask)
+              (appendMaskBits
+                (sparseMaskBits highwayMask)
+                (sparseMaskBits actionMask))
+          | sparseMaskBitCountAppend
+              (sparseMaskBits highwayMask)
+              (sparseMaskBits actionMask)
+          | sparseMaskCardinality encoderMask
+          | sparseMaskCardinality candidateMask
+          | sparseMaskCardinality updateMask
+          | sparseMaskCardinality highwayMask
+          | sparseMaskCardinality actionMask
   = refl
 
 sparseActionParameterMask : List Bool -> List Bool
@@ -1981,11 +2028,22 @@ sparseNetworkParameterBits :
   ∀ {actions total} ->
   SparseNetworkMask actions total -> List Bool
 sparseNetworkParameterBits
-  (mkSparseNetworkMask encoderMask actionMask) =
-    appendMaskBits
-      (sparseMaskBits encoderMask)
-      (False ∷ True ∷ False ∷ True ∷ False ∷ True ∷ False ∷
-        sparseActionParameterMask (sparseMaskBits actionMask))
+  (mkSparseNetworkMask encoderMask candidateMask updateMask
+    highwayMask actionMask) =
+      appendMaskBits
+        (sparseMaskBits encoderMask)
+        (False ∷
+          appendMaskBits
+            (sparseMaskBits candidateMask)
+            (False ∷
+              appendMaskBits
+                (sparseMaskBits updateMask)
+                (False ∷
+                  appendMaskBits
+                    (sparseMaskBits highwayMask)
+                    (False ∷
+                      sparseActionParameterMask (sparseMaskBits actionMask)))))
+
 
 {-# COMPILE AGDA2HS sparseActionParameterMask #-}
 {-# COMPILE AGDA2HS sparseNetworkParameterBits #-}
