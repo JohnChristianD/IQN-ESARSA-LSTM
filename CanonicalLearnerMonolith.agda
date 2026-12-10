@@ -184,7 +184,6 @@ import qualified Data.Bits as Bits
 import qualified Data.Int as Ints
 import qualified Data.Word as Words
 import qualified Prelude as RawPrelude
-import qualified System.Random.Random123.Philox as Philox
 #-}
 
 -- ============================================================================
@@ -256,25 +255,45 @@ hsAbsInt x =
 hsMaxInt :: Int -> Int -> Int
 hsMaxInt a b = hsSelectInt (a < b) b a
 
--- Random123 Philox4x32-10: the library's philox4 wrapper fixes ten rounds.
--- Key words and counter words are reduced modulo 2^32 by fromIntegral.
+-- Random123 Philox4x32-10, expressed only with fixed-width words.
+-- Every operation wraps modulo 2^32; the counter address makes draws independent
+-- of traversal order and stable across paired learner evaluations.
+philoxRound :: (Words.Word32, Words.Word32) ->
+  (Words.Word32, Words.Word32, Words.Word32, Words.Word32) ->
+  (Words.Word32, Words.Word32, Words.Word32, Words.Word32)
+philoxRound (k0, k1) (c0, c1, c2, c3) =
+  let p0 = RawPrelude.fromIntegral c0 * 0xD2511F53 :: Words.Word64
+      p1 = RawPrelude.fromIntegral c2 * 0xCD9E8D57 :: Words.Word64
+      hi0 = RawPrelude.fromIntegral (Bits.shiftR p0 32)
+      lo0 = RawPrelude.fromIntegral p0
+      hi1 = RawPrelude.fromIntegral (Bits.shiftR p1 32)
+      lo1 = RawPrelude.fromIntegral p1
+  in (Bits.xor (Bits.xor hi1 c1) k0, lo1,
+      Bits.xor (Bits.xor hi0 c3) k1, lo0)
+
+philox4x32Rounds :: Int ->
+  (Words.Word32, Words.Word32) ->
+  (Words.Word32, Words.Word32, Words.Word32, Words.Word32) ->
+  (Words.Word32, Words.Word32, Words.Word32, Words.Word32)
+philox4x32Rounds 0 _ counter = counter
+philox4x32Rounds n (k0, k1) counter =
+  philox4x32Rounds (n - 1)
+    (k0 + 0x9E3779B9, k1 + 0xBB67AE85)
+    (philoxRound (k0, k1) counter)
+
 philox4x32Ten :: Int -> Int -> Int -> Int -> Int -> Int -> (Int, (Int, (Int, Int)))
 philox4x32Ten key0 key1 counter0 counter1 counter2 counter3 =
-  let key :: (Words.Word32, Words.Word32)
-      key = (RawPrelude.fromIntegral key0, RawPrelude.fromIntegral key1)
-      counter :: (Words.Word32, Words.Word32, Words.Word32, Words.Word32)
+  let key = (RawPrelude.fromIntegral key0, RawPrelude.fromIntegral key1)
       counter =
         ( RawPrelude.fromIntegral counter0
         , RawPrelude.fromIntegral counter1
         , RawPrelude.fromIntegral counter2
         , RawPrelude.fromIntegral counter3
-        )
-      (r0, r1, r2, r3) = Philox.philox4 key counter
-  in ( RawPrelude.fromIntegral r0
-     , ( RawPrelude.fromIntegral r1
-       , (RawPrelude.fromIntegral r2, RawPrelude.fromIntegral r3)
-       )
-     )
+        ) :: (Words.Word32, Words.Word32, Words.Word32, Words.Word32)
+      (r0, r1, r2, r3) = philox4x32Rounds 10 key counter
+  in (RawPrelude.fromIntegral r0,
+      (RawPrelude.fromIntegral r1,
+       (RawPrelude.fromIntegral r2, RawPrelude.fromIntegral r3)))
 
 -- Signed high-half product, using four 32-bit limbs. All intermediate
 -- operations have the same fixed-width wraparound semantics as libdivide.h.
