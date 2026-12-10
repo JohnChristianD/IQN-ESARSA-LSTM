@@ -987,6 +987,29 @@ qdivAff sh numerator denominator =
     (hsShiftL numerator sh)
     (libdivideS64BranchfreeGen (hsMaxInt denominator 1))
 
+intDivAff : Int -> Int -> Int
+intDivAff numerator denominator =
+  libdivideS64BranchfreeDo numerator
+    (libdivideS64BranchfreeGen (hsMaxInt denominator 1))
+
+sqrtNewton : Nat -> Int -> Int -> Int
+sqrtNewton zero _ estimate = estimate
+sqrtNewton (suc fuel) radicand estimate =
+  let quotient = intDivAff radicand estimate
+      next = hsShiftR (estimate + quotient) 1
+  in if quotient >= estimate then estimate
+     else sqrtNewton fuel radicand (hsMaxInt 1 next)
+
+integerSqrtAff : Int -> Int
+integerSqrtAff radicand =
+  if radicand <= 1 then hsMaxInt 0 radicand
+  else sqrtNewton 64 radicand radicand
+
+invSqrtQ26 : Int -> Int
+invSqrtQ26 fanIn =
+  integerSqrtAff
+    (intDivAff (67108864 * 67108864) (hsMaxInt 1 fanIn))
+
 absAff : Int -> Int
 absAff = hsAbsInt
 
@@ -1019,15 +1042,6 @@ listAtInt : Int -> Int -> List Int -> Int
 listAtInt n fallback [] = fallback
 listAtInt n fallback (x ∷ xs) =
   if n <= 0 then x else listAtInt (n - 1) fallback xs
-
-listAddInt : List Int -> List Int -> List Int
-listAddInt [] ys = ys
-listAddInt xs [] = xs
-listAddInt (x ∷ xs) (y ∷ ys) = (x + y) ∷ listAddInt xs ys
-
-listScaleInt : Int -> List Int -> List Int
-listScaleInt _ [] = []
-listScaleInt scale (x ∷ xs) = qmulAff 26 scale x ∷ listScaleInt scale xs
 
 record Hyper : Set where
   no-eta-equality; pattern
@@ -1178,6 +1192,14 @@ factorizedNoisePairQ26 key0 key1 episode stepIndex site inputBlock outputBlock =
     (signedSqrtNormalQ26 (normal12Q26 key0 key1 episode stepIndex site inputBlock))
     (signedSqrtNormalQ26 (normal12Q26 key0 key1 episode stepIndex site outputBlock))
 
+factorizedBiasNoiseQ26 :
+  Int -> Int -> Int -> Int -> Int -> Int -> Bool -> Int
+factorizedBiasNoiseQ26 key0 key1 episode stepIndex site outputBlock anti =
+  let outputNoise =
+        signedSqrtNormalQ26
+          (normal12Q26 key0 key1 episode stepIndex site outputBlock)
+  in hsSelectInt anti (0 - outputNoise) outputNoise
+
 actionNoiseListQ26 :
   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   Bool -> List Int
@@ -1187,36 +1209,40 @@ actionNoiseListQ26 key0 key1 episode stepIndex site index count inputNoise anti 
     let outputNoise =
           signedSqrtNormalQ26
             (normal12Q26 key0 key1 episode stepIndex site (index + 1))
-        raw = qmulAff 26 inputNoise outputNoise
-        noise = hsSelectInt anti (0 - raw) raw
-    in noise ∷ actionNoiseListQ26 key0 key1 episode stepIndex site
+        rawWeight = qmulAff 26 inputNoise outputNoise
+        weightNoise = hsSelectInt anti (0 - rawWeight) rawWeight
+        biasNoise = hsSelectInt anti (0 - outputNoise) outputNoise
+    in weightNoise ∷ biasNoise ∷
+       actionNoiseListQ26 key0 key1 episode stepIndex site
          (index + 1) (count - 1) inputNoise anti
 
 modelNoiseVectorQ26 :
   Int -> Int -> Int -> Int -> Int -> Int -> Bool -> List Int
 modelNoiseVectorQ26 key0 key1 episode stepIndex site actionCount anti =
   let encOut = signedSqrtNormalQ26
-        (normal12Q26 key0 key1 episode stepIndex (site + 0) 0)
+        (normal12Q26 key0 key1 episode stepIndex (site + 1) 2)
       enc0In = signedSqrtNormalQ26
         (normal12Q26 key0 key1 episode stepIndex (site + 1) 0)
       enc1In = signedSqrtNormalQ26
         (normal12Q26 key0 key1 episode stepIndex (site + 1) 1)
-      gruIn = signedSqrtNormalQ26
-        (normal12Q26 key0 key1 episode stepIndex (site + 2) 0)
-      actionIn = signedSqrtNormalQ26
-        (normal12Q26 key0 key1 episode stepIndex (site + 3) 0)
-      e0 = qmulAff 26 encOut enc0In
-      e1 = qmulAff 26 encOut enc1In
-      ec = factorizedNoisePairQ26 key0 key1 episode stepIndex (site + 2) 0 1
-      eg = factorizedNoisePairQ26 key0 key1 episode stepIndex (site + 2) 0 2
-      eh = factorizedNoisePairQ26 key0 key1 episode stepIndex (site + 2) 0 3
-      acts = actionNoiseListQ26 key0 key1 episode stepIndex (site + 3)
-               0 actionCount actionIn anti
-  in (hsSelectInt anti (0 - e0) e0) ∷
-     (hsSelectInt anti (0 - e1) e1) ∷
-     (hsSelectInt anti (0 - ec) ec) ∷
-     (hsSelectInt anti (0 - eg) eg) ∷
-     (hsSelectInt anti (0 - eh) eh) ∷ acts
+      encBias = hsSelectInt anti (0 - encOut) encOut
+      candidateW = factorizedNoisePairQ26 key0 key1 episode stepIndex (site + 2) 0 1
+      candidateB = factorizedBiasNoiseQ26 key0 key1 episode stepIndex (site + 2) 1 anti
+      gateW = factorizedNoisePairQ26 key0 key1 episode stepIndex (site + 3) 0 1
+      gateB = factorizedBiasNoiseQ26 key0 key1 episode stepIndex (site + 3) 1 anti
+      highwayW = factorizedNoisePairQ26 key0 key1 episode stepIndex (site + 4) 0 1
+      highwayB = factorizedBiasNoiseQ26 key0 key1 episode stepIndex (site + 4) 1 anti
+      encW0Raw = qmulAff 26 enc0In encOut
+      encW1Raw = qmulAff 26 enc1In encOut
+      encW0 = hsSelectInt anti (0 - encW0Raw) encW0Raw
+      encW1 = hsSelectInt anti (0 - encW1Raw) encW1Raw
+      actionInput = signedSqrtNormalQ26
+        (normal12Q26 key0 key1 episode stepIndex (site + 5) 0)
+      actions = actionNoiseListQ26 key0 key1 episode stepIndex (site + 5)
+                  0 actionCount actionInput anti
+  in encW0 ∷ encW1 ∷ encBias ∷
+     candidateW ∷ candidateB ∷ gateW ∷ gateB ∷
+     highwayW ∷ highwayB ∷ actions
 
 {-# COMPILE AGDA2HS factorizedNoisePairQ26 #-}
 {-# COMPILE AGDA2HS actionNoiseListQ26 #-}
