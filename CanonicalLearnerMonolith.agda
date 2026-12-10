@@ -1773,7 +1773,7 @@ stepCellFwd q1 sA sB k0 k1 wi wig wfg c x0 x1 =
                                       (MkCellAct x0ForGrad x1ForGrad f0ForCache ciCache cpCache
                                         candidateForCache igCache fgCache denomForCache
                                         forgetForCache inputForCache previousForCache)
-                                      next))))))))))))))))
+                                      next)))))))))))))))))))
 
 {-# COMPILE AGDA2HS stepCellFwd #-}
 
@@ -1827,7 +1827,8 @@ pullMinLstmCellAff q1 dState k0 k1 wi wig wfg act =
                                    gK1 = qmulAff 26 dF0b (qmulAff 26 k0a x0b)
                                         + qmulAff 26 dF1b (qmulAff 26 k0b x1b)
                                in MkAffPair dPrevious
-                                    (MkAffPair (gK0 , gK1) (MkAffPair gWi (gWig , gWfg)))))))))))))))))))))){-# COMPILE AGDA2HS pullMinLstmCellAff #-}
+                                    (MkAffPair (gK0 , gK1) (MkAffPair gWi (gWig , gWfg)))))))))))))))
+{-# COMPILE AGDA2HS pullMinLstmCellAff #-}
 {-# COMPILE AGDA2HS munchBonusAff #-}
 {-# COMPILE AGDA2HS streamStepParamAff #-}
 {-# COMPILE AGDA2HS stepCellFwd #-}
