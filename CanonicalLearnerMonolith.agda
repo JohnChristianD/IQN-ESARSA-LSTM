@@ -1827,7 +1827,7 @@ pullMinLstmCellAff q1 dState k0 k1 wi wig wfg act =
                                    gK1 = qmulAff 26 dF0b (qmulAff 26 k0a x0b)
                                         + qmulAff 26 dF1b (qmulAff 26 k0b x1b)
                                in MkAffPair dPrevious
-                                    (MkAffPair (gK0 , gK1) (MkAffPair gWi (gWig , gWfg)))))))))))))))
+                                    (MkAffPair (gK0 , gK1) (MkAffPair gWi (gWig , gWfg)))))))))))))))))))))))
 {-# COMPILE AGDA2HS pullMinLstmCellAff #-}
 {-# COMPILE AGDA2HS munchBonusAff #-}
 {-# COMPILE AGDA2HS streamStepParamAff #-}
@@ -1901,7 +1901,7 @@ stepModelRaw
                 let noisyTerm = hsShiftR (qmulAff 26 hIqn1 (qmulAff 26 eIn eOut)) noisySh
                     vEst = qmulAff 26 vwa hIqn0 + noisyTerm
                 in split3 actIdx (\ actA actB actC ->
-             withDuelingRes (duelingAdvSumAff 0 actA hIqn2 aws)
+             withDuelingRes (duelingAdvSumAff 0 actA hIqn1 aws)
                (\ totCnt totSum wSum awAct rawAdvList aws1 ->
                  split3 totCnt (\ tc0 tc1 tc2 ->
                    let aMean = libdivideS64ScaledAff totSum 26 (tc0 * 67108864)
@@ -1924,7 +1924,7 @@ stepModelRaw
                                       withPair gKPair (\ gK0 gK1 ->
                                         withAffPair gRest (\ gWi gGatePair ->
                                           withPair gGatePair (\ gWig gWfg ->
-                                            let gVw = hIqn3
+                                            let gVw = hIqn2
                                                 gAw = hIqn3
                                                 k0N = streamStepParamAff sm0 26 26 26 gl0 b0 d0 lr2a iv0 (MkParam k0c ke0 kv0) gK0 dkA optCert
                                                 k1N = streamStepParamAff sm1 26 26 26 gl1 b1 d1 lr2b iv1 (MkParam k1c ke1 kv1) gK1 dkB optCert
@@ -1935,7 +1935,7 @@ stepModelRaw
                                                 awsN = stepActionHeadsAff 0 actC tc2 sm6 gl6 b6 d6 lrB iv6 gAw dkG aws1
                                             in hsSeq dPrevious
                                                  (MkModel k0N k1N wiN wigN wfgN vwN awsN nextForModel)
-                                          ))))))))))))))))))))))))))))))))))))))))))))))))))
+))))))))))))))))))))))))))))))))))))))))))
 
 {-# COMPILE AGDA2HS stepModelRaw #-}
 
