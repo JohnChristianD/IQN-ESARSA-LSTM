@@ -918,7 +918,7 @@ xorBits32 (suc fuel) left right place =
           (if xorBit32 (word32Odd leftBit) (word32Odd rightBit)
             then placeBit else zero) +
           xorBits32 fuel (word32Half leftShift) (word32Half rightShift)
-            (placeDoubleLeft + placeDoubleRight))))))
+            (placeDoubleLeft + placeDoubleRight)))))
 
 xorWord32 : Nat -> Nat -> Nat
 xorWord32 left right =
