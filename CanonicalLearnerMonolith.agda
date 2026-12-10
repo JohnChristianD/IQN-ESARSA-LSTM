@@ -961,12 +961,12 @@ mlKleeneEvalType partial fuel value =
       (mlLambda mlPartialNatType
         (mlIsValue (mlApp (mlRel zero) mlZero) (mlShift value)))
       (mlLambda mlNatTy
-        (mlLambda (mlProd mlPartialNatType (mlShift mlSortSet))
+        (mlLambda (mlProd mlPartialNatType (mlShift (mlSort mlSet)))
           (mlLambda mlPartialNatType
             (mlTAnd
               (mlIsNil (mlApp (mlRel zero) mlZero))
               (mlApp (mlRel (suc zero))
-                (mlShiftPartial (mlRel zero))))))
+                (mlShiftPartial (mlRel zero)))))))
       fuel)
     partial
 
