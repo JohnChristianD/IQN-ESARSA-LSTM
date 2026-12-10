@@ -3056,11 +3056,11 @@ module ReflectionAudit where
   isVisibleArg (arg-info hidden _)    = False
   isVisibleArg (arg-info instance′ _) = False
 
-  natEq : Nat -> Nat -> Bool
-  natEq zero    zero    = True
-  natEq zero    (suc _) = False
-  natEq (suc _) zero    = False
-  natEq (suc a) (suc b) = natEq a b
+  auditNatEq : Nat -> Nat -> Bool
+  auditNatEq zero    zero    = True
+  auditNatEq zero    (suc _) = False
+  auditNatEq (suc _) zero    = False
+  auditNatEq (suc a) (suc b) = auditNatEq a b
 
   natLe : Nat -> Nat -> Bool
   natLe zero    _       = True
@@ -3078,7 +3078,7 @@ module ReflectionAudit where
 
   natMem : Nat -> List Nat -> Bool
   natMem _ []       = False
-  natMem x (y ∷ ys) = natEq x y || natMem x ys
+  natMem x (y ∷ ys) = auditNatEq x y || natMem x ys
 
   shiftIdxs : List Nat -> List Nat
   shiftIdxs []       = []
@@ -3110,7 +3110,7 @@ module ReflectionAudit where
 
   allZeroCounts : List Nat -> Bool
   allZeroCounts []       = True
-  allZeroCounts (c ∷ cs) = natEq c zero && allZeroCounts cs
+  allZeroCounts (c ∷ cs) = auditNatEq c zero && allZeroCounts cs
 
   revAcc : ∀ {A : Set} -> List A -> List A -> List A
   revAcc acc []       = acc
@@ -3136,8 +3136,8 @@ module ReflectionAudit where
   ... | (occs , (ok , remCs)) = (□ ∷ occs , (ok , remCs))
   peelTel ((_ Σ, dom) ∷ ts) (c ∷ cs) with peelTel ts cs
   ... | (occs , (okRest , remCs)) with isErasedDomain dom
-  ...   | True  = (□ ∷ occs , (okRest && natEq c zero , remCs))
-  ...   | False = ((if natEq c (suc zero) then ■ else □) ∷ occs , (okRest && natLe c (suc zero) , remCs))
+  ...   | True  = (□ ∷ occs , (okRest && auditNatEq c zero , remCs))
+  ...   | False = ((if auditNatEq c (suc zero) then ■ else □) ∷ occs , (okRest && natLe c (suc zero) , remCs))
 
   isPrimitiveCopyBoundary : Name -> Bool
   isPrimitiveCopyBoundary fn = copyBoundaryMember fn (copyPolicy learnerBendManifest)
@@ -3367,12 +3367,12 @@ module ReflectionAudit where
   allCopyRefsZero : List (Name × Name) -> List Name -> Bool
   allCopyRefsZero [] _ = True
   allCopyRefsZero ((boundary , raw) ∷ policies) refs =
-    natEq (countName raw refs) zero && allCopyRefsZero policies refs
+    auditNatEq (countName raw refs) zero && allCopyRefsZero policies refs
 
   allOtherCopyRefsZero : Name -> List (Name × Name) -> List Name -> Bool
   allOtherCopyRefsZero _ [] _ = True
   allOtherCopyRefsZero expected ((boundary , raw) ∷ policies) refs =
-    (primQNameEquality expected raw || natEq (countName raw refs) zero) &&
+    (primQNameEquality expected raw || auditNatEq (countName raw refs) zero) &&
     allOtherCopyRefsZero expected policies refs
 
   checkDupPolicy : Name -> List Name -> Bool
@@ -3383,10 +3383,10 @@ module ReflectionAudit where
       checkCopyPolicy owner refs ((boundary , raw) ∷ policies)
         with primQNameEquality owner boundary
       ... | True =
-        natEq (countName raw refs) (suc zero) &&
+        auditNatEq (countName raw refs) (suc zero) &&
         allOtherCopyRefsZero raw (copyPolicy learnerBendManifest) refs
       ... | False =
-        natEq (countName raw refs) zero &&
+        auditNatEq (countName raw refs) zero &&
         checkCopyPolicy owner refs policies
 
   -- Regression checks for the three closed, type-specific affine
