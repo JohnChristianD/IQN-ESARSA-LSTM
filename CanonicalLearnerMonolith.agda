@@ -1837,7 +1837,7 @@ stepModelRaw
                                                 wfgN = streamStepParamAff sm4 26 26 26 gl4 b4 d4 lr2e iv4 (MkParam wfgc wefg wfgv) gWfg dkE optCert
                                                 vwN = streamStepParamAff sm5 26 26 26 gl5 b5 d5 lrA iv5 (MkParam vwc ve vwv) gVw dkF optCert
                                                 awsN = stepActionHeadsAff 0 actC tc2 sm6 gl6 b6 d6 lrB iv6 gAw dkG aws1
-                                            in sequenceModel dPrevious k0N k1N wiN wigN wfgN vwN awsN nextForModel )))))))))))))))))))))))))))))))))))))))
+                                            in sequenceModel dPrevious k0N k1N wiN wigN wfgN vwN awsN nextForModel ))))))))))))))))))))))))))))))))))))))
 
 {-# COMPILE AGDA2HS stepModelRaw #-}
 
