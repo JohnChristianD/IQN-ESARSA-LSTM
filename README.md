@@ -157,8 +157,22 @@ Stack's [`extra-deps` documentation](https://docs.haskellstack.org/en/stable/con
 
 The 2024 paper's official implementation uses ObGD/AdaptiveObGD: an eligibility trace with a global L1-based step-size bound. Its Stream-X networks use LayerNorm on layer pre-activations. The 2026 reference implementation is a separate revision and adds `StreamingOptimizer`, whose per-coordinate max-envelope update is the family implemented here. These are different optimizer algorithms; this learner is currently aligned with the 2026 optimizer, not 2024 ObGD.
 
-The paper does not prescribe coupled or decoupled L2 weight decay, and it does not use BatchRenorm. The learner keeps its recurrent pairwise L2 normalization and its existing decoupled L2 parameter shrink as project-level choices; it adds neither LayerNorm nor BatchRenorm to the recurrent cell. This intentionally diverges from the paper's LayerNorm-based feed-forward recipe to preserve the chosen recurrent normalization design.
+The paper does not prescribe coupled or decoupled L2 weight decay, and it does not use BatchRenorm. The recurrent minLSTM cell has no L2 state normalization, LayerNorm, or BatchRenorm. The optimizer retains decoupled L2 parameter shrink as a project-level choice; that decay acts on weights, not recurrent activations.
+
+### 2024 minLSTM recurrence
+
+The recurrent transition follows the 2024 minLSTM construction:
+
+`f = sigmoid(W_f x)`, `i = sigmoid(W_i x)`, `g = W_g x`,
+`f' = f / (f + i)`, `i' = 1 - f'`, and
+`h' = f' * h + i' * g`.
+
+Gates depend on the current input only. The candidate is linear; the cell has no output gate, candidate tanh, hidden tanh, or activation normalization. The implementation uses Q26 integer arithmetic and the existing quantmoid4 sigmoid approximation, so the recurrence structure and gate-mass constraint follow minLSTM while the gate activation is a fixed-point approximation to logistic sigmoid. The executable sequence monoid is the free monoid of step lists under append; its associativity is exact even though Q26 multiplication truncation means a compact coefficient-pair composition need not be associative bit-for-bit.
+
+### HaskTorch reference
+
+- [HaskTorch on Hackage](https://hackage.haskell.org/package/hasktorch) and its [GitHub project](https://github.com/hasktorch/hasktorch) provide Haskell tensor and neural-network APIs backed by libtorch. This is a framework comparison, not a dependency of the Agda2HS learner. The present learner keeps its explicit integer Q26 recurrence and reflected affine/CHAD audit.
 
 ### Recurrent differentiation boundary
 
-The minLSTM cell's two Q26 recurrence products now pass through `iterativeCotangents`; their accumulated cotangents feed the gate-normalization and candidate pullbacks. The online learner intentionally discards the previous-state cotangent at each streaming update boundary. It therefore performs iterative step-local reverse differentiation, not sequence-wide gradient propagation across earlier learner steps. No manually unrolled BPTT implementation is present.
+The minLSTM cell's Q26 recurrence products pass through `iterativeCotangents`, and the pullback returns the previous-state cotangent. A separate sequence-level CHAD expression composes chronological minLSTM steps, and the manifest audits its closure under an independent `chadWhitelist`. The current online optimizer applies step-local parameter updates and forces the returned previous-state cotangent at the update boundary; sequence-level CHAD is exposed and audited as an independent evaluator, not yet used as a sequence-training update path. There is no hand-written BPTT loop.
