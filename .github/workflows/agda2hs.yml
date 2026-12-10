@@ -166,7 +166,7 @@ jobs:
           nix develop -L .#agda-ci -c ghc -fforce-recomp -i./build/agda2hs -odir build/ghc -hidir build/ghc .ci/PhiloxSmoke.hs -o build/philox-smoke
           ./build/philox-smoke
 
-      - name: Run Q26 transcendental accuracy smoke test
+      - name: Run Q26 transcendental and Marsaglia polar smoke test
         run: |
           nix develop -L .#agda-ci -c ghc -fforce-recomp -i./build/agda2hs -odir build/ghc -hidir build/ghc .ci/TranscendentalSmoke.hs -o build/transcendental-smoke
           ./build/transcendental-smoke
