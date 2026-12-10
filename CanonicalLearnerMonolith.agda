@@ -1317,7 +1317,7 @@ expNegCephesAff qOne magnitude =
       z2 = qmulAff 26 reduced reduced
       polynomial =
         polyEvalQ26
-          (13338 ∷ 93832 ∷ 559248 ∷ 2796144 ∷ 11184810 ∷ 33554433 ∷ []) reduced
+          (33554433 ∷ 11184810 ∷ 2796144 ∷ 559248 ∷ 93832 ∷ 13338 ∷ []) reduced
       expReduced = qOne + reduced + qmulAff 26 z2 polynomial
       scale =
         if exponent < 0
@@ -1374,16 +1374,16 @@ clippedKellyLossAff qOne delta kappa lnEps =
       logValue = qlogUnitAff qOne argument lnEps
   in qmulAff 26 (qmulAff 26 (qmulAff 26 safeKappa safeKappa) 33554432) logValue
 
-qLogTwoAff : Int -> Int -> Int
-qLogTwoAff qOne probability = probability - qOne
+sparsemaxQLogDualZeroAff : Int -> Int -> Int
+sparsemaxQLogDualZeroAff qOne probability = probability - qOne
 
-@0 qLogTwoZero : qLogTwoAff 67108864 0 ≡ (0 - 67108864)
+@0 qLogTwoZero : sparsemaxQLogDualZeroAff 67108864 0 ≡ (0 - 67108864)
 qLogTwoZero = refl
 
-@0 qLogTwoOne : qLogTwoAff 67108864 67108864 ≡ 0
+@0 qLogTwoOne : sparsemaxQLogDualZeroAff 67108864 67108864 ≡ 0
 qLogTwoOne = refl
 
-{-# COMPILE AGDA2HS qLogTwoAff #-}
+{-# COMPILE AGDA2HS sparsemaxQLogDualZeroAff #-}
 
 {-# COMPILE AGDA2HS qlogUnitAff #-}
 {-# COMPILE AGDA2HS clippedKellyScoreAff #-}
@@ -1990,7 +1990,7 @@ stepModelRaw h model key0 key1 episode stepIndex noiseSite
             uniform = uniformForPolicy key0 key1 episode stepIndex noiseSite anti
             sampled = sampleSparsemaxAff qOne uniform scores probabilities
         in withSparseAction sampled (\ action score probability ->
-             let qLogPi = qLogTwoAff qOne probability
+             let qLogPi = sparsemaxQLogDualZeroAff qOne probability
                  previousCurrentQ =
                    if pending
                      then minGruSequenceQValue qOne qShift params history previousAction
@@ -2125,7 +2125,7 @@ learnerBendManifest = record
       ∷ quote sigmoidCephesAff
       ∷ quote pufferCandidateAff
       ∷ quote polyEvalQ26
-      ∷ quote qLogTwoAff
+      ∷ quote sparsemaxQLogDualZeroAff
       ∷ quote qlogUnitAff
       ∷ quote clippedKellyScoreAff
       ∷ quote clippedKellyLossAff
