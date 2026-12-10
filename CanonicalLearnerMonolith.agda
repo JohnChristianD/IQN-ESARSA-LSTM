@@ -1759,9 +1759,9 @@ initialParamStates (mean ∷ means) (sigma ∷ sigmas) =
   initialParamStates means sigmas
 initialParamStates _ _ = []
 
-ensureActionWeights : List Int -> List Int
-ensureActionWeights [] = 0 ∷ []
-ensureActionWeights xs = xs
+ensureActionWeights : Int -> List Int -> List Int
+ensureActionWeights seed [] = uniformInitValue seed 900 1 ∷ []
+ensureActionWeights _ xs = xs
 
 uniformInitValue : Int -> Int -> Int -> Int
 uniformInitValue seed index fanIn =
@@ -1820,7 +1820,7 @@ networkSigmaValues stdInit actionCount =
 initModel : Hyper -> Int -> List Int -> Model
 initModel h seed actionWeights =
   withHyper h (\ _ _ _ _ _ _ _ _ _ _ noiseScale _ ->
-    let actions = ensureActionWeights actionWeights
+    let actions = ensureActionWeights seed actionWeights
         actionCount = listLengthInt actions
         means = networkMeanValues seed actions
         sigmas = networkSigmaValues noiseScale actionCount
