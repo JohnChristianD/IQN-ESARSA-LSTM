@@ -1783,74 +1783,332 @@ initialParamStates (mean ∷ means) (sigma ∷ sigmas) =
   initialParamStates means sigmas
 initialParamStates _ _ = []
 
+natEq : Nat -> Nat -> Bool
+natEq zero zero = True
+natEq zero (suc _) = False
+natEq (suc _) zero = False
+natEq (suc n) (suc m) = natEq n m
+
+natToInt : Nat -> Int
+natToInt zero = 0
+natToInt (suc n) = natToInt n + 1
+
+-- A single pass computes exact quotient and remainder by twenty.
+divMod20 : Nat -> Nat × Nat
+divMod20 zero = (zero , zero)
+divMod20 (suc n) =
+  let previous = divMod20 n
+      quotient = fst previous
+      remainder = snd previous
+  in if natEq remainder 19
+       then (suc quotient , zero)
+       else (quotient , suc remainder)
+
+data SparseMask : Nat -> Nat -> Set where
+  sparseMaskNil : SparseMask zero zero
+  sparseMaskDrop : ∀ {n k} -> SparseMask n k -> SparseMask (suc n) k
+  sparseMaskKeep : ∀ {n k} -> SparseMask n k -> SparseMask (suc n) (suc k)
+
+{-# COMPILE AGDA2HS SparseMask #-}
+
+data SparseMaskResult (n k : Nat) : Set where
+  sparseMaskReady : SparseMask n k -> SparseMaskResult n k
+  sparseMaskUnavailable : SparseMaskResult n k
+
+{-# COMPILE AGDA2HS SparseMaskResult #-}
+
+sparseMaskBits : ∀ {n k} -> SparseMask n k -> List Bool
+sparseMaskBits sparseMaskNil = []
+sparseMaskBits (sparseMaskDrop mask) = False ∷ sparseMaskBits mask
+sparseMaskBits (sparseMaskKeep mask) = True ∷ sparseMaskBits mask
+
+{-# COMPILE AGDA2HS sparseMaskBits #-}
+
+@0 sparseMaskBitCount : List Bool -> Nat
+sparseMaskBitCount [] = zero
+sparseMaskBitCount (False ∷ bits) = sparseMaskBitCount bits
+sparseMaskBitCount (True ∷ bits) = suc (sparseMaskBitCount bits)
+
+@0 sparseMaskCardinality :
+  ∀ {n k} (mask : SparseMask n k) ->
+  sparseMaskBitCount (sparseMaskBits mask) ≡ k
+sparseMaskCardinality sparseMaskNil = refl
+sparseMaskCardinality (sparseMaskDrop mask) = sparseMaskCardinality mask
+sparseMaskCardinality (sparseMaskKeep mask)
+  rewrite sparseMaskCardinality mask = refl
+
+sparseMaskDropResult :
+  ∀ {n k} -> SparseMaskResult n k -> SparseMaskResult (suc n) k
+sparseMaskDropResult (sparseMaskReady mask) =
+  sparseMaskReady (sparseMaskDrop mask)
+sparseMaskDropResult sparseMaskUnavailable = sparseMaskUnavailable
+
+sparseMaskKeepResult :
+  ∀ {n k} -> SparseMaskResult n k -> SparseMaskResult (suc n) (suc k)
+sparseMaskKeepResult (sparseMaskReady mask) =
+  sparseMaskReady (sparseMaskKeep mask)
+sparseMaskKeepResult sparseMaskUnavailable = sparseMaskUnavailable
+
+{-# COMPILE AGDA2HS sparseMaskDropResult #-}
+{-# COMPILE AGDA2HS sparseMaskKeepResult #-}
+
+-- Each coordinate uses a counter-addressed Philox draw.  Conditional
+-- selection probability is remaining quota / remaining coordinates.  The
+-- indexed result type forces the final mask to contain exactly k True bits.
+sparseMaskKeepNext : Int -> Int -> Int -> Nat -> Nat -> Bool
+sparseMaskKeepNext seed layer index slots selected =
+  let randomWords =
+        philox4Q26 seed (seed + 2654435769) 0 0 (703 + layer) index
+      randomQ26 = philoxFirstQ26 randomWords + 67108864
+      threshold =
+        intDivAff
+          (134217728 * natToInt selected)
+          (natToInt slots)
+  in randomQ26 < threshold
+
+sparseMaskBuild :
+  Int -> Int -> Int -> (slots selected : Nat) ->
+  SparseMaskResult slots selected
+sparseMaskBuild seed layer index zero zero =
+  sparseMaskReady sparseMaskNil
+sparseMaskBuild seed layer index zero (suc selected) =
+  sparseMaskUnavailable
+sparseMaskBuild seed layer index (suc slots) zero =
+  sparseMaskDropResult
+    (sparseMaskBuild seed layer (index + 1) slots zero)
+sparseMaskBuild seed layer index (suc slots) (suc selected) =
+  if sparseMaskKeepNext seed layer index (suc slots) (suc selected)
+  then
+    sparseMaskKeepResult
+      (sparseMaskBuild seed layer (index + 1) slots selected)
+  else
+    sparseMaskDropResult
+      (sparseMaskBuild seed layer (index + 1) slots (suc selected))
+
+{-# COMPILE AGDA2HS sparseMaskKeepNext #-}
+{-# COMPILE AGDA2HS sparseMaskBuild #-}
+
+data SparseNetworkMask (actions total : Nat) : Set where
+  mkSparseNetworkMask :
+    ∀ {actionRetained} ->
+    SparseMask 2 1 ->
+    SparseMask actions actionRetained ->
+    SparseNetworkMask actions
+      (suc (suc (suc (suc actionRetained))))
+
+{-# COMPILE AGDA2HS SparseNetworkMask #-}
+
+data SparseNetworkMaskResult (actions total : Nat) : Set where
+  sparseNetworkMaskReady :
+    SparseNetworkMask actions total ->
+    SparseNetworkMaskResult actions total
+  sparseNetworkMaskUnavailable :
+    SparseNetworkMaskResult actions total
+
+{-# COMPILE AGDA2HS SparseNetworkMaskResult #-}
+
+sparseNetworkMaskCombine :
+  ∀ {actions actionRetained} ->
+  SparseMaskResult 2 1 ->
+  SparseMaskResult actions actionRetained ->
+  SparseNetworkMaskResult actions
+    (suc (suc (suc (suc actionRetained))))
+sparseNetworkMaskCombine
+  (sparseMaskReady encoderMask)
+  (sparseMaskReady actionMask) =
+    sparseNetworkMaskReady
+      (mkSparseNetworkMask encoderMask actionMask)
+sparseNetworkMaskCombine _ _ = sparseNetworkMaskUnavailable
+
+{-# COMPILE AGDA2HS sparseNetworkMaskCombine #-}
+
+sparseNetworkMaskBuild :
+  Int -> (actions total : Nat) ->
+  SparseNetworkMaskResult actions total
+sparseNetworkMaskBuild seed actions
+  (suc (suc (suc (suc actionRetained)))) =
+    sparseNetworkMaskCombine
+      (sparseMaskBuild seed 0 0 2 1)
+      (sparseMaskBuild seed 4 0 actions actionRetained)
+sparseNetworkMaskBuild _ _ _ = sparseNetworkMaskUnavailable
+
+{-# COMPILE AGDA2HS sparseNetworkMaskBuild #-}
+
+appendMaskBits : List Bool -> List Bool -> List Bool
+appendMaskBits [] right = right
+appendMaskBits (bit ∷ left) right =
+  bit ∷ appendMaskBits left right
+
+sparseNetworkWeightBits :
+  ∀ {actions total} ->
+  SparseNetworkMask actions total -> List Bool
+sparseNetworkWeightBits (mkSparseNetworkMask encoderMask actionMask) =
+  appendMaskBits
+    (sparseMaskBits encoderMask)
+    (True ∷ True ∷ True ∷ sparseMaskBits actionMask)
+
+{-# COMPILE AGDA2HS appendMaskBits #-}
+{-# COMPILE AGDA2HS sparseNetworkWeightBits #-}
+
+@0 sparseMaskBitCountAppend :
+  (left right : List Bool) ->
+  sparseMaskBitCount (appendMaskBits left right) ≡
+  sparseMaskBitCount left + sparseMaskBitCount right
+sparseMaskBitCountAppend [] right = refl
+sparseMaskBitCountAppend (False ∷ left) right =
+  sparseMaskBitCountAppend left right
+sparseMaskBitCountAppend (True ∷ left) right
+  rewrite sparseMaskBitCountAppend left right = refl
+
+@0 sparseNetworkMaskCardinality :
+  ∀ {actions total} (mask : SparseNetworkMask actions total) ->
+  sparseMaskBitCount (sparseNetworkWeightBits mask) ≡ total
+sparseNetworkMaskCardinality
+  (mkSparseNetworkMask encoderMask actionMask)
+  rewrite sparseMaskCardinality encoderMask
+        | sparseMaskCardinality actionMask
+        | sparseMaskBitCountAppend
+            (sparseMaskBits encoderMask)
+            (True ∷ True ∷ True ∷ sparseMaskBits actionMask)
+  = refl
+
+sparseActionParameterMask : List Bool -> List Bool
+sparseActionParameterMask [] = []
+sparseActionParameterMask (bit ∷ bits) =
+  bit ∷ False ∷ sparseActionParameterMask bits
+
+sparseNetworkParameterBits :
+  ∀ {actions total} ->
+  SparseNetworkMask actions total -> List Bool
+sparseNetworkParameterBits
+  (mkSparseNetworkMask encoderMask actionMask) =
+    appendMaskBits
+      (sparseMaskBits encoderMask)
+      (False ∷ True ∷ False ∷ True ∷ False ∷ True ∷ False ∷
+        sparseActionParameterMask (sparseMaskBits actionMask))
+
+{-# COMPILE AGDA2HS sparseActionParameterMask #-}
+{-# COMPILE AGDA2HS sparseNetworkParameterBits #-}
+
+-- The mask is applied only during initialization. It is discarded after
+-- construction, so every parameter remains eligible for later gradient updates.
+applySparseMask : List Bool -> List Int -> List Int
+applySparseMask [] [] = []
+applySparseMask (True ∷ masks) (weight ∷ weights) =
+  weight ∷ applySparseMask masks weights
+applySparseMask (False ∷ masks) (_ ∷ weights) =
+  0 ∷ applySparseMask masks weights
+applySparseMask _ _ = []
+
+{-# COMPILE AGDA2HS applySparseMask #-}
+
+lecunSqrtThreeQ26 : Int
+lecunSqrtThreeQ26 = 116235962
+
+-- LeCun-uniform: U(-sqrt(3 / fanIn), sqrt(3 / fanIn)), in Q26.
 uniformInitValue : Int -> Int -> Int -> Int
 uniformInitValue seed index fanIn =
   let raw = philox4Q26 seed (seed + 2654435769) 0 0 701 index
       centered = philoxSecondQ26 raw
-  in qmulAff 26 centered (invSqrtQ26 fanIn)
+      scale = qmulAff 26 lecunSqrtThreeQ26 (invSqrtQ26 fanIn)
+  in qmulAff 26 centered scale
 
 ensureActionWeights : Int -> List Int -> List Int
 ensureActionWeights seed [] = uniformInitValue seed 900 1 ∷ []
 ensureActionWeights _ xs = xs
 
-sparseMaskInitial : Int -> Int -> Int -> Int
-sparseMaskInitial seed index value =
-  let raw = philox4Q26 seed (seed + 2654435769) 0 0 702 index
-      mask = philoxFirstQ26 raw
-  in if absAff mask < 63753421 then 0 else value
-
-sparseInitMean : Int -> Int -> Int -> Int
-sparseInitMean seed index fanIn =
-  sparseMaskInitial seed index (uniformInitValue seed (index + 1000) fanIn)
-
 actionMeanValues : Int -> Int -> List Int -> List Int
 actionMeanValues _ _ [] = []
-actionMeanValues seed index (weight ∷ weights) =
-  sparseMaskInitial seed index weight ∷
-  uniformInitValue seed (index + 1) 1 ∷
+actionMeanValues seed index (_ ∷ weights) =
+  uniformInitValue seed index 1 ∷
+  0 ∷
   actionMeanValues seed (index + 2) weights
-
-actionSigmaValues : Int -> Int -> List Int
-actionSigmaValues stdInit actionCount =
-  let biasSigma = qmulAff 26 stdInit (invSqrtQ26 actionCount)
-  in actionSigmaValuesTail stdInit biasSigma actionCount
-
-actionSigmaValuesTail : Int -> Int -> Int -> List Int
-actionSigmaValuesTail weightSigma biasSigma count =
-  if count <= 0 then []
-  else weightSigma ∷ biasSigma ∷
-       actionSigmaValuesTail weightSigma biasSigma (count - 1)
 
 networkMeanValues : Int -> List Int -> List Int
 networkMeanValues seed actions =
-  sparseInitMean seed 0 2 ∷
-  sparseInitMean seed 1 2 ∷
-  uniformInitValue seed 2 2 ∷
-  sparseInitMean seed 3 1 ∷
-  uniformInitValue seed 4 1 ∷
-  sparseInitMean seed 5 1 ∷
-  uniformInitValue seed 6 1 ∷
-  sparseInitMean seed 7 1 ∷
-  uniformInitValue seed 8 1 ∷
+  uniformInitValue seed 0 2 ∷
+  uniformInitValue seed 1 2 ∷
+  0 ∷
+  uniformInitValue seed 3 1 ∷
+  0 ∷
+  uniformInitValue seed 5 1 ∷
+  0 ∷
+  uniformInitValue seed 7 1 ∷
+  0 ∷
   actionMeanValues seed 9 actions
+
+actionSigmaValues : Int -> Int -> List Int
+actionSigmaValues weightSigma count =
+  if count <= 0 then []
+  else weightSigma ∷ 0 ∷ actionSigmaValues weightSigma (count - 1)
 
 networkSigmaValues : Int -> Int -> List Int
 networkSigmaValues stdInit actionCount =
   let encoderSigma = qmulAff 26 stdInit (invSqrtQ26 2)
-  in encoderSigma ∷ encoderSigma ∷ stdInit ∷
-     stdInit ∷ stdInit ∷ stdInit ∷ stdInit ∷ stdInit ∷ stdInit ∷
+  in encoderSigma ∷ encoderSigma ∷ 0 ∷
+     stdInit ∷ 0 ∷ stdInit ∷ 0 ∷ stdInit ∷ 0 ∷
      actionSigmaValues stdInit actionCount
 
-initModel : Hyper -> Int -> List Int -> Model
-initModel h seed actionWeights =
-  withHyper h (\ _ _ _ _ _ _ _ _ _ _ noiseScale _ ->
-    let actions = ensureActionWeights seed actionWeights
-        actionCount = listLengthInt actions
-        means = networkMeanValues seed actions
-        sigmas = networkSigmaValues noiseScale actionCount
-        params = initialParamStates means sigmas
-    in MkModel params [] 0 0 False 0)
+listLengthNat : ∀ {a : Set} -> List a -> Nat
+listLengthNat [] = zero
+listLengthNat (_ ∷ xs) = suc (listLengthNat xs)
 
+data SparseInitResult : Set where
+  sparseInitReady : Model -> SparseInitResult
+  sparseInitNonIntegralBudget : Int -> Int -> SparseInitResult
+  sparseInitTooFewRetained : Int -> Int -> Int -> SparseInitResult
+  sparseInitMaskUnavailable : Int -> Int -> SparseInitResult
+
+{-# COMPILE AGDA2HS SparseInitResult #-}
+
+finishSparseInit :
+  Hyper -> Int -> (actions : List Int) -> (total retained : Nat) ->
+  SparseNetworkMaskResult (listLengthNat actions) retained ->
+  SparseInitResult
+finishSparseInit _ _ actions total retained sparseNetworkMaskUnavailable =
+  sparseInitMaskUnavailable (natToInt total) (natToInt retained)
+finishSparseInit h seed actions total retained
+  (sparseNetworkMaskReady mask) =
+  withHyper h (\ _ _ _ _ _ _ _ _ _ _ noiseScale _ ->
+    let maskBits = sparseNetworkParameterBits mask
+        means = applySparseMask maskBits (networkMeanValues seed actions)
+        sigmas =
+          applySparseMask maskBits
+            (networkSigmaValues noiseScale (listLengthInt actions))
+        params = initialParamStates means sigmas
+    in sparseInitReady (MkModel params [] 0 0 False 0))
+
+{-# COMPILE AGDA2HS finishSparseInit #-}
+
+initModel : Hyper -> Int -> List Int -> SparseInitResult
+initModel h seed actionWeights =
+  let actions = ensureActionWeights seed actionWeights
+      actionCount = listLengthNat actions
+      totalWeights = suc (suc (suc (suc (suc actionCount))))
+      budget = divMod20 totalWeights
+      retained = fst budget
+      remainder = snd budget
+  in if natEq remainder zero
+       then if natLeBool 5 retained
+         then
+           finishSparseInit h seed actions totalWeights retained
+             (sparseNetworkMaskBuild seed actionCount retained)
+         else
+           sparseInitTooFewRetained
+             (natToInt totalWeights) (natToInt retained) 5
+       else
+         sparseInitNonIntegralBudget
+           (natToInt totalWeights) (natToInt remainder)
+
+{-# COMPILE AGDA2HS natEq #-}
+{-# COMPILE AGDA2HS natToInt #-}
+{-# COMPILE AGDA2HS divMod20 #-}
+{-# COMPILE AGDA2HS uniformInitValue #-}
+{-# COMPILE AGDA2HS ensureActionWeights #-}
+{-# COMPILE AGDA2HS actionMeanValues #-}
+{-# COMPILE AGDA2HS networkMeanValues #-}
+{-# COMPILE AGDA2HS actionSigmaValues #-}
+{-# COMPILE AGDA2HS networkSigmaValues #-}
 {-# COMPILE AGDA2HS initModel #-}
 
 sumTraceDot : List ParamState -> List Int -> Int
