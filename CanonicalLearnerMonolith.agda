@@ -1197,17 +1197,21 @@ cotangentFour : List Int -> Int × (Int × (Int × Int))
 cotangentFour (a ∷ b ∷ c ∷ d ∷ _) = (a , (b , (c , d)))
 cotangentFour _ = (0 , (0 , (0 , 0)))
 
-{-# COMPILE AGDA2HS cotangentFour #-}
+withCotangentFour :
+  Int × (Int × (Int × Int)) ->
+  (Int -> Int -> Int -> Int -> a) -> a
+withCotangentFour (a , (b , (c , d))) k = k a b c d
 
--- One minLSTM transition is c' = f*c + i*g. Iterative cotangents
--- differentiates its two Q26 products and accumulates the shared output seed.
--- The previous-state cotangent is intentionally discarded at the online
--- streaming boundary; parameter gradients remain fully local to this step.
+{-# COMPILE AGDA2HS cotangentFour #-}
+{-# COMPILE AGDA2HS withCotangentFour #-}
+
+-- One minLSTM transition is c' = f*c + i*g. CHAD returns cotangents
+-- for the forget gate, previous state, input gate, and candidate.
 minLstmStepCotangents :
   Int -> Int -> Int -> Int -> Int -> Int ->
-  AffPair (Int × Int) Int
+  AffPair (Int × (Int × Int)) Int
 minLstmStepCotangents sh forget previous input candidate dy =
-  withPair
+  withCotangentFour
     (cotangentFour
       (iterativeCotangents
         (CotAdd
@@ -1216,12 +1220,75 @@ minLstmStepCotangents sh forget previous input candidate dy =
           (CotQmul sh (CotVar (CotIndexSuc (CotIndexSuc CotIndexZero)) input)
                     (CotVar (CotIndexSuc (CotIndexSuc (CotIndexSuc CotIndexZero))) candidate)))
         (0 ∷ 0 ∷ 0 ∷ 0 ∷ []) dy))
-    (\ dForget rest0 ->
-      withPair rest0 (\ _ rest1 ->
-        withPair rest1 (\ dInput dCandidate ->
-          MkAffPair (dForget , dInput) dCandidate)))
+    (\ dForget dPrevious dInput dCandidate ->
+      MkAffPair (dForget , (dPrevious , dInput)) dCandidate)
 
 {-# COMPILE AGDA2HS minLstmStepCotangents #-}
+
+data MinLstmStep : Set where
+  MkMinLstmStep : Int -> Int -> Int -> MinLstmStep
+
+{-# COMPILE AGDA2HS MinLstmStep #-}
+
+cotIndexForget : Nat -> CotIndex
+cotIndexForget zero = CotIndexSuc CotIndexZero
+cotIndexForget (suc n) =
+  CotIndexSuc (CotIndexSuc (CotIndexSuc (cotIndexForget n)))
+
+cotIndexInput : Nat -> CotIndex
+cotIndexInput n = CotIndexSuc (cotIndexForget n)
+
+cotIndexCandidate : Nat -> CotIndex
+cotIndexCandidate n = CotIndexSuc (cotIndexInput n)
+
+cotStepCount : List MinLstmStep -> Nat
+cotStepCount [] = zero
+cotStepCount (_ ∷ steps) = suc (cotStepCount steps)
+
+cotSequenceShape : Nat -> List Int
+cotSequenceShape zero = 0 ∷ []
+cotSequenceShape (suc n) = 0 ∷ 0 ∷ 0 ∷ cotSequenceShape n
+
+minLstmSequenceExpr : Int -> Nat -> CotExpr -> List MinLstmStep -> CotExpr
+minLstmSequenceExpr _ _ stateExpr [] = stateExpr
+minLstmSequenceExpr sh n stateExpr (MkMinLstmStep forget input candidate ∷ steps) =
+  minLstmSequenceExpr sh (suc n)
+    (CotAdd
+      (CotQmul sh (CotVar (cotIndexForget n) forget) stateExpr)
+      (CotQmul sh (CotVar (cotIndexInput n) input)
+                (CotVar (cotIndexCandidate n) candidate)))
+    steps
+
+-- The initial state occupies cotangent index 0. Every chronological step
+-- allocates three more variables: forget coefficient, input coefficient,
+-- and candidate. Reverse accumulation therefore carries state cotangents
+-- across the entire sequence without a handwritten BPTT recursion.
+minLstmSequenceCotangents : Int -> List MinLstmStep -> Int -> List Int
+minLstmSequenceCotangents sh steps seed =
+  iterativeCotangents
+    (minLstmSequenceExpr sh zero (CotVar CotIndexZero 0) steps)
+    (cotZeros (cotSequenceShape (cotStepCount steps)))
+    seed
+
+{-# COMPILE AGDA2HS minLstmSequenceCotangents #-}
+
+appendMinLstmSteps : List MinLstmStep -> List MinLstmStep -> List MinLstmStep
+appendMinLstmSteps [] ys = ys
+appendMinLstmSteps (x ∷ xs) ys = x ∷ appendMinLstmSteps xs ys
+
+{-# COMPILE AGDA2HS appendMinLstmSteps #-}
+
+applyMinLstmStep : MinLstmStep -> Int -> Int
+applyMinLstmStep (MkMinLstmStep forget input candidate) previous =
+  qmulAff 26 forget previous + qmulAff 26 input candidate
+
+applyMinLstmSteps : List MinLstmStep -> Int -> Int
+applyMinLstmSteps [] previous = previous
+applyMinLstmSteps (step ∷ steps) previous =
+  applyMinLstmSteps steps (applyMinLstmStep step previous)
+
+{-# COMPILE AGDA2HS applyMinLstmStep #-}
+{-# COMPILE AGDA2HS applyMinLstmSteps #-}
 
 cotangentPair : List Int -> Int × Int
 cotangentPair [] = (0 , 0)
