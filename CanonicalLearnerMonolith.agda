@@ -884,8 +884,12 @@ word32Odd (suc (suc n)) = word32Odd n
 word32Bits : Nat -> Nat -> Nat -> Nat
 word32Bits zero _ _ = zero
 word32Bits (suc fuel) value place =
-  (if word32Odd value then place else zero) +
-  word32Bits fuel (word32Half value) (place + place)
+  splitNat2 value (\ valueBit valueShift ->
+    splitNat2 place (\ placeBit placeDouble ->
+      splitNat2 placeDouble (\ placeDoubleLeft placeDoubleRight ->
+        (if word32Odd valueBit then placeBit else zero) +
+        word32Bits fuel (word32Half valueShift)
+          (placeDoubleLeft + placeDoubleRight))))
 
 word32 : Nat -> Nat
 word32 value = word32Bits 32 value 1
@@ -903,8 +907,14 @@ xorBit32 True True = False
 xorBits32 : Nat -> Nat -> Nat -> Nat -> Nat
 xorBits32 zero _ _ _ = zero
 xorBits32 (suc fuel) left right place =
-  (if xorBit32 (word32Odd left) (word32Odd right) then place else zero) +
-  xorBits32 fuel (word32Half left) (word32Half right) (place + place)
+  splitNat2 left (\ leftBit leftShift ->
+    splitNat2 right (\ rightBit rightShift ->
+      splitNat2 place (\ placeBit placeDouble ->
+        splitNat2 placeDouble (\ placeDoubleLeft placeDoubleRight ->
+          (if xorBit32 (word32Odd leftBit) (word32Odd rightBit)
+            then placeBit else zero) +
+          xorBits32 fuel (word32Half leftShift) (word32Half rightShift)
+            (placeDoubleLeft + placeDoubleRight))))))
 
 xorWord32 : Nat -> Nat -> Nat
 xorWord32 left right =
@@ -913,24 +923,22 @@ xorWord32 left right =
 philoxMulHiLo32 : Nat -> Nat -> Nat × Nat
 philoxMulHiLo32 left right =
   let product = word32 left * word32 right
-  in (word32 (word32Drop 32 product), word32 product)
+  in splitNat2 product (\ highProduct lowProduct ->
+       (word32 (word32Drop 32 highProduct), word32 lowProduct))
 
 philoxRound32 :
   Nat -> Nat -> Nat ->
   Nat × (Nat × (Nat × Nat)) ->
   Nat × (Nat × (Nat × Nat))
 philoxRound32 key0 key1 round (c0 , (c1 , (c2 , c3))) =
-  let roundKey0 = word32 (key0 + 2654435769 * round)
-      roundKey1 = word32 (key1 + 3144134277 * round)
-      product0 = philoxMulHiLo32 c0 3528531795
-      product1 = philoxMulHiLo32 c2 3449720151
-      hi0 = fst product0
-      lo0 = snd product0
-      hi1 = fst product1
-      lo1 = snd product1
-  in (xorWord32 (xorWord32 hi1 c1) roundKey0 ,
-      (lo1 ,
-        (xorWord32 (xorWord32 hi0 c3) roundKey1 , lo0)))
+  splitNat2 round (\ round0 round1 ->
+    let roundKey0 = word32 (key0 + 2654435769 * round0)
+        roundKey1 = word32 (key1 + 3144134277 * round1)
+    in withNatPair (philoxMulHiLo32 c0 3528531795) (\ hi0 lo0 ->
+       withNatPair (philoxMulHiLo32 c2 3449720151) (\ hi1 lo1 ->
+         (xorWord32 (xorWord32 hi1 c1) roundKey0 ,
+           (lo1 ,
+             (xorWord32 (xorWord32 hi0 c3) roundKey1 , lo0)))))
 
 philoxRounds32 :
   Nat -> Nat -> Nat -> Nat ->
@@ -938,8 +946,11 @@ philoxRounds32 :
   Nat × (Nat × (Nat × Nat))
 philoxRounds32 zero _ _ _ counter = counter
 philoxRounds32 (suc fuel) key0 key1 round counter =
-  philoxRounds32 fuel key0 key1 (suc round)
-    (philoxRound32 key0 key1 round counter)
+  splitNat2 key0 (\ nextKey0 roundKey0 ->
+    splitNat2 key1 (\ nextKey1 roundKey1 ->
+      splitNat2 round (\ nextRound currentRound ->
+        philoxRounds32 fuel nextKey0 nextKey1 (suc nextRound)
+          (philoxRound32 roundKey0 roundKey1 currentRound counter))))
 
 philox4x32Core :
   Nat -> Nat -> Nat -> Nat -> Nat -> Nat ->
@@ -1019,15 +1030,14 @@ philox4Q26 key0 key1 episode stepIndex site block =
     (philox4x32Ten key0 key1 episode stepIndex site block)
 
 philoxFirstQ26 : Int × (Int × (Int × Int)) -> Int
-philoxFirstQ26 words = fst words
+philoxFirstQ26 (first , _) = first
 
 philoxSecondQ26 : Int × (Int × (Int × Int)) -> Int
-philoxSecondQ26 words = fst (snd words)
+philoxSecondQ26 (_ , (second , _)) = second
 
 philoxSum4Q26 : Int × (Int × (Int × Int)) -> Int
-philoxSum4Q26 words =
-  fst words + fst (snd words) + fst (snd (snd words)) +
-  snd (snd (snd words))
+philoxSum4Q26 (word0 , (word1 , (word2 , word3))) =
+  word0 + word1 + word2 + word3
 
 {-# COMPILE AGDA2HS centeredWordQ26 #-}
 {-# COMPILE AGDA2HS centerPhilox4Q26 #-}
