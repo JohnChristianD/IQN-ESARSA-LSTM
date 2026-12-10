@@ -2479,15 +2479,34 @@ learnerBendManifest = record
       ∷ quote paramPairCount
       ∷ quote scaleSparseScores
       ∷ quote initialParamStates
+      ∷ quote natEq
+      ∷ quote natToInt
+      ∷ quote divMod20
+      ∷ quote SparseMask
+      ∷ quote SparseMaskResult
+      ∷ quote sparseMaskBits
+      ∷ quote sparseMaskDropResult
+      ∷ quote sparseMaskKeepResult
+      ∷ quote sparseMaskKeepNext
+      ∷ quote sparseMaskBuild
+      ∷ quote SparseNetworkMask
+      ∷ quote SparseNetworkMaskResult
+      ∷ quote sparseNetworkMaskCombine
+      ∷ quote sparseNetworkMaskBuild
+      ∷ quote appendMaskBits
+      ∷ quote sparseNetworkWeightBits
+      ∷ quote sparseActionParameterMask
+      ∷ quote sparseNetworkParameterBits
+      ∷ quote applySparseMask
+      ∷ quote lecunSqrtThreeQ26
       ∷ quote ensureActionWeights
       ∷ quote uniformInitValue
-      ∷ quote sparseMaskInitial
-      ∷ quote sparseInitMean
       ∷ quote actionMeanValues
-      ∷ quote actionSigmaValues
-      ∷ quote actionSigmaValuesTail
       ∷ quote networkMeanValues
+      ∷ quote actionSigmaValues
       ∷ quote networkSigmaValues
+      ∷ quote SparseInitResult
+      ∷ quote finishSparseInit
       ∷ quote sumTraceDot
       ∷ quote dutchTraceParams
       ∷ quote trueOnlineCorrectedGrad
@@ -2507,6 +2526,11 @@ learnerBendManifest = record
       ∷ quote MinGruFrame
       ∷ quote MinGruStep
       ∷ quote SparseAction
+      ∷ quote SparseMask
+      ∷ quote SparseMaskResult
+      ∷ quote SparseNetworkMask
+      ∷ quote SparseNetworkMaskResult
+      ∷ quote SparseInitResult
       ∷ quote CotIndex
       ∷ quote CotExpr
       ∷ quote CotTape
@@ -2536,6 +2560,18 @@ learnerBendManifest = record
       ∷ quote MkMinGruFrame
       ∷ quote MkMinGruStep
       ∷ quote MkSparseAction
+      ∷ quote sparseMaskNil
+      ∷ quote sparseMaskDrop
+      ∷ quote sparseMaskKeep
+      ∷ quote sparseMaskReady
+      ∷ quote sparseMaskUnavailable
+      ∷ quote mkSparseNetworkMask
+      ∷ quote sparseNetworkMaskReady
+      ∷ quote sparseNetworkMaskUnavailable
+      ∷ quote sparseInitReady
+      ∷ quote sparseInitNonIntegralBudget
+      ∷ quote sparseInitTooFewRetained
+      ∷ quote sparseInitMaskUnavailable
       ∷ quote CotIndexZero
       ∷ quote CotIndexSuc
       ∷ quote CotConst
