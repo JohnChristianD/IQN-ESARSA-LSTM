@@ -994,7 +994,7 @@ mlStepReady program input =
 mlStepKernelSearch : MLTTTerm -> MLTTTerm -> Nat -> Nat -> MLTTTerm
 mlStepKernelSearch program input n bound
   with mlFindKleeneRun (mlEncode (mlErase program)) n bound
-... | mlSome run = mlNumeral (mlRunFuel run)
+... | mlSome run = mlNumeral (MLTTKleeneRun.mlRunFuel run)
 ... | mlNone = mlStep program input
 
 mlStepKernel : MLTTTerm -> MLTTTerm -> Nat -> MLTTTerm
@@ -1009,7 +1009,7 @@ mlStepKernel program input bound
 mlReflectKernelSearch : MLTTTerm -> MLTTTerm -> Nat -> Nat -> MLTTTerm
 mlReflectKernelSearch program input n bound
   with mlFindKleeneRun (mlEncode (mlErase program)) n bound
-... | mlSome run = mlQEvalTerm (mlRunFuel run) (mlRunOutput run)
+... | mlSome run = mlQEvalTerm (MLTTKleeneRun.mlRunFuel run) (MLTTKleeneRun.mlRunOutput run)
 ... | mlNone = mlReflect program input
 
 mlReflectKernel : MLTTTerm -> MLTTTerm -> Nat -> MLTTTerm
