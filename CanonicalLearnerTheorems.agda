@@ -56,15 +56,15 @@ record Semiring : Set₁ where
     Carrier : Set
     zero# one# : Carrier
     _s⊕_ _s⊗_ : Carrier -> Carrier -> Carrier
-    plusAssoc : ∀ x y z -> (x ⊕ y) ⊕ z ≡ x ⊕ (y ⊕ z)
-    plusZeroLeft : ∀ x -> zero# ⊕ x ≡ x
-    plusZeroRight : ∀ x -> x ⊕ zero# ≡ x
-    timesAssoc : ∀ x y z -> (x ⊗ y) ⊗ z ≡ x ⊗ (y ⊗ z)
-    timesOneLeft : ∀ x -> one# ⊗ x ≡ x
-    timesOneRight : ∀ x -> x ⊗ one# ≡ x
-    timesZeroLeft : ∀ x -> zero# ⊗ x ≡ zero#
-    timesZeroRight : ∀ x -> x ⊗ zero# ≡ zero#
-    distribLeft : ∀ x y z -> x ⊗ (y ⊕ z) ≡ (x ⊗ y) ⊕ (x ⊗ z)
+    plusAssoc : ∀ x y z -> (x s⊕ y) s⊕ z ≡ x s⊕ (y s⊕ z)
+    plusZeroLeft : ∀ x -> zero# s⊕ x ≡ x
+    plusZeroRight : ∀ x -> x s⊕ zero# ≡ x
+    timesAssoc : ∀ x y z -> (x s⊗ y) s⊗ z ≡ x s⊗ (y s⊗ z)
+    timesOneLeft : ∀ x -> one# s⊗ x ≡ x
+    timesOneRight : ∀ x -> x s⊗ one# ≡ x
+    timesZeroLeft : ∀ x -> zero# s⊗ x ≡ zero#
+    timesZeroRight : ∀ x -> x s⊗ zero# ≡ zero#
+    distribLeft : ∀ x y z -> x s⊗ (y s⊕ z) ≡ (x s⊗ y) s⊕ (x s⊗ z)
 
 congLocal : ∀ {A B : Set} (f : A -> B) {x y} -> x ≡ y -> f x ≡ f y
 congLocal f refl = refl
@@ -87,7 +87,7 @@ module MinLstmAffineAlgebra (S : Semiring) where
     constructor mkGatePartition
     field
       forgetGate inputGate : Carrier
-      gateMass : forgetGate ⊕ inputGate ≡ one#
+      gateMass : forgetGate s⊕ inputGate ≡ one#
   open GatePartition public
 
   record AffineMap : Set where
@@ -101,11 +101,11 @@ module MinLstmAffineAlgebra (S : Semiring) where
 
   _∘ₐ_ : AffineMap -> AffineMap -> AffineMap
   mkAffineMap a₂ b₂ ∘ₐ mkAffineMap a₁ b₁ =
-    mkAffineMap (a₂ ⊗ a₁) ((a₂ ⊗ b₁) ⊕ b₂)
+    mkAffineMap (a₂ s⊗ a₁) ((a₂ s⊗ b₁) s⊕ b₂)
 
   minLstmAffineStep : GatePartition -> Carrier -> AffineMap
   minLstmAffineStep gate candidate =
-    mkAffineMap (forgetGate gate) (inputGate gate ⊗ candidate)
+    mkAffineMap (forgetGate gate) (inputGate gate s⊗ candidate)
 
   affineComposeAssoc :
     (x y z : AffineMap) ->
@@ -116,19 +116,19 @@ module MinLstmAffineAlgebra (S : Semiring) where
     cong₂Local mkAffineMap
       (timesAssoc a₃ a₂ a₁)
       (transLocal
-        (congLocal (λ v -> v ⊕ b₃)
-          (distribLeft a₃ (a₂ ⊗ b₁) b₂))
+        (congLocal (λ v -> v s⊕ b₃)
+          (distribLeft a₃ (a₂ s⊗ b₁) b₂))
         (transLocal
-          (congLocal (λ v -> (v ⊕ (a₃ ⊗ b₂)) ⊕ b₃)
+          (congLocal (λ v -> (v s⊕ (a₃ s⊗ b₂)) s⊕ b₃)
             (symLocal (timesAssoc a₃ a₂ b₁)))
-          (symLocal (plusAssoc ((a₃ ⊗ a₂) ⊗ b₁) (a₃ ⊗ b₂) b₃))))
+          (symLocal (plusAssoc ((a₃ s⊗ a₂) s⊗ b₁) (a₃ s⊗ b₂) b₃))))
 
   affineComposeIdentityLeft :
     (x : AffineMap) -> identityAffine ∘ₐ x ≡ x
   affineComposeIdentityLeft (mkAffineMap a b) =
     cong₂Local mkAffineMap
       (timesOneLeft a)
-      (transLocal (congLocal (λ v -> v ⊕ zero#) (timesOneLeft b))
+      (transLocal (congLocal (λ v -> v s⊕ zero#) (timesOneLeft b))
                   (plusZeroRight b))
 
   affineComposeIdentityRight :
@@ -136,7 +136,7 @@ module MinLstmAffineAlgebra (S : Semiring) where
   affineComposeIdentityRight (mkAffineMap a b) =
     cong₂Local mkAffineMap
       (timesOneRight a)
-      (transLocal (congLocal (λ v -> v ⊕ b) (timesZeroRight a))
+      (transLocal (congLocal (λ v -> v s⊕ b) (timesZeroRight a))
                   (plusZeroLeft b))
 
 -- One compile-time certificate validates runtime closure, registered
