@@ -6,6 +6,7 @@
 --no-fast-reduce
 --erased-funext
 --erased-quotients
+--erased-propext
 --prop
 #-}
 
@@ -18,6 +19,7 @@ open import Agda.Builtin.String public using () renaming (String to ReflString)
 -- These imports provide erased function extensionality and set quotients.
 open import Agda.Builtin.Erased.Funext public
 open import Agda.Builtin.Erased.Quotient public
+open import Agda.Builtin.Erased.Propext public using (propext)
 open import Haskell.Prelude public
 open import Agda.Builtin.Word using (Word64; primWord64FromNat; primWord64ToNat)
 -- Keep the runtime-relevant reflection surface explicit and collision-free.
