@@ -1148,11 +1148,14 @@ centeredWordQ26 word = hsShiftR (word - 2147483648) 5
 philox4Q26 :
   Int -> Int -> Int -> Int -> Int -> Int ->
   Int × (Int × (Int × Int))
-philox4Q26 key0 key1 episode stepIndex site block
-  with philox4x32Ten key0 key1 episode stepIndex site block
-... | (r0 , (r1 , (r2 , r3))) =
+centerPhilox4Q26 : Int × (Int × (Int × Int)) -> Int × (Int × (Int × Int))
+centerPhilox4Q26 (r0 , (r1 , (r2 , r3))) =
   (centeredWordQ26 r0,
     (centeredWordQ26 r1, (centeredWordQ26 r2, centeredWordQ26 r3)))
+
+philox4Q26 key0 key1 episode stepIndex site block =
+  centerPhilox4Q26
+    (philox4x32Ten key0 key1 episode stepIndex site block)
 
 {-# COMPILE AGDA2HS centeredWordQ26 #-}
 {-# COMPILE AGDA2HS philox4Q26 #-}
@@ -1270,7 +1273,7 @@ optimizerNoiseListQ26 key0 key1 episode stepIndex site anti count =
       if remaining <= 0 then []
       else
         let raw = philox4Q26 key0 key1 episode stepIndex site index
-            value = withPair raw (\ first _ -> first)
+            value = philoxFirstQ26 raw
             noise = hsSelectInt anti (0 - value) value
         in noise ∷ go (index + 1) (remaining - 1)
 
@@ -1762,15 +1765,15 @@ initialParamStates (mean ∷ means) (sigma ∷ sigmas) =
   initialParamStates means sigmas
 initialParamStates _ _ = []
 
-ensureActionWeights : Int -> List Int -> List Int
-ensureActionWeights seed [] = uniformInitValue seed 900 1 ∷ []
-ensureActionWeights _ xs = xs
-
 uniformInitValue : Int -> Int -> Int -> Int
 uniformInitValue seed index fanIn =
   let raw = philox4Q26 seed (seed + 2654435769) 0 0 701 index
       centered = philoxSecondQ26 raw
   in qmulAff 26 centered (invSqrtQ26 fanIn)
+
+ensureActionWeights : Int -> List Int -> List Int
+ensureActionWeights seed [] = uniformInitValue seed 900 1 ∷ []
+ensureActionWeights _ xs = xs
 
 sparseMaskInitial : Int -> Int -> Int -> Int
 sparseMaskInitial seed index value =
@@ -2067,6 +2070,7 @@ learnerBendManifest = record
       ∷ quote withMinGruFrame
       ∷ quote philox4Q26
       ∷ quote centeredWordQ26
+      ∷ quote centerPhilox4Q26
       ∷ quote philoxFirstQ26
       ∷ quote philoxSecondQ26
       ∷ quote philoxSum4Q26
