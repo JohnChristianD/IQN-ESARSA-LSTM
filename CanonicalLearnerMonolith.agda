@@ -1977,6 +1977,8 @@ record BendManifest : Set where
   field
     runtimeRoots : List Name
     runtimeWhitelist : List Name
+    chadRoots : List Name
+    chadWhitelist : List Name
     trustedAxioms : List Name
     trustedPrimitives : List Name
     trustedTypes : List Name
@@ -2006,6 +2008,7 @@ record BendCertificate : Set where
   field
     @0 certifiedRoots : List BendFunctionCertificate
     @0 certifiedRuntimeClosure : List Name
+    @0 certifiedChadClosure : List Name
     @0 certifiedRewriteRules : List Name
     @0 certifiedMetatheorySymbols : List Name
 
@@ -2061,6 +2064,8 @@ learnerBendManifest = record
       ∷ quote splitNat2
       ∷ quote splitBool2
       ∷ quote iterativeCotangents
+      ∷ quote minLstmStepCotangents
+      ∷ quote minLstmSequenceCotangents
       ∷ []
   ; runtimeWhitelist =
       quote stepModelConnected
@@ -2208,13 +2213,88 @@ learnerBendManifest = record
       ∷ quote cotangentWorklist
       ∷ quote iterativeCotangents
       ∷ quote cotangentFour
+      ∷ quote withCotangentFour
       ∷ quote minLstmStepCotangents
+      ∷ quote MinLstmStep
+      ∷ quote MkMinLstmStep
+      ∷ quote cotIndexForget
+      ∷ quote cotIndexInput
+      ∷ quote cotIndexCandidate
+      ∷ quote cotStepCount
+      ∷ quote cotSequenceShape
+      ∷ quote minLstmSequenceExpr
+      ∷ quote minLstmSequenceCotangents
+      ∷ quote appendMinLstmSteps
+      ∷ quote applyMinLstmStep
+      ∷ quote applyMinLstmSteps
       ∷ quote cotangentPair
       ∷ quote pullMulArg0Aff
       ∷ quote initActionHeads
       ∷ quote initModel
       ∷ quote stepModelRaw
       ∷ quote champHyper
+      ∷ []
+  ; chadRoots =
+      quote minLstmStepCotangents
+      ∷ quote minLstmSequenceCotangents
+      ∷ []
+  ; chadWhitelist =
+      quote minLstmStepCotangents
+      ∷ quote minLstmSequenceCotangents
+      ∷ quote minLstmSequenceExpr
+      ∷ quote cotIndexForget
+      ∷ quote cotIndexInput
+      ∷ quote cotIndexCandidate
+      ∷ quote cotStepCount
+      ∷ quote cotSequenceShape
+      ∷ quote iterativeCotangents
+      ∷ quote cotTape
+      ∷ quote cotFuelAdd
+      ∷ quote withCotTapeResult
+      ∷ quote cotZeros
+      ∷ quote cotangentAccumulate
+      ∷ quote cotangentWorklist
+      ∷ quote cotangentFour
+      ∷ quote withCotangentFour
+      ∷ quote CotIndex
+      ∷ quote CotExpr
+      ∷ quote CotTape
+      ∷ quote CotFuel
+      ∷ quote CotTapeResult
+      ∷ quote MinLstmStep
+      ∷ quote CotIndexZero
+      ∷ quote CotIndexSuc
+      ∷ quote CotVar
+      ∷ quote CotAdd
+      ∷ quote CotMul
+      ∷ quote CotQmul
+      ∷ quote TapeVar
+      ∷ quote TapeAdd
+      ∷ quote TapeMul
+      ∷ quote TapeQmul
+      ∷ quote CotFuelZero
+      ∷ quote CotFuelSuc
+      ∷ quote MkCotTapeResult
+      ∷ quote MkMinLstmStep
+      ∷ quote qmulAff
+      ∷ quote split2
+      ∷ quote withPair
+      ∷ quote dupInt
+      ∷ quote hsShiftR
+      ∷ quote Haskell.Prelude.Num._+_
+      ∷ quote Haskell.Prelude.Num._-_
+      ∷ quote Haskell.Prelude.Num._*_
+      ∷ quote Int
+      ∷ quote Nat
+      ∷ quote List
+      ∷ quote _×_
+      ∷ quote AffPair
+      ∷ quote MkAffPair
+      ∷ quote zero
+      ∷ quote suc
+      ∷ quote []
+      ∷ quote _∷_
+      ∷ quote Haskell.Prelude.iNumInt
       ∷ []
   ; trustedAxioms =
       quote hsShiftR
@@ -2268,6 +2348,7 @@ learnerBendManifest = record
       ∷ quote CotTape
       ∷ quote CotFuel
       ∷ quote CotTapeResult
+      ∷ quote MinLstmStep
       ∷ []
 
   ; dataConstructors =
@@ -2300,6 +2381,7 @@ learnerBendManifest = record
       ∷ quote CotFuelZero
       ∷ quote CotFuelSuc
       ∷ quote MkCotTapeResult
+      ∷ quote MkMinLstmStep
       ∷ []
   ; trustedInstances =
       quote Haskell.Prelude.iNumberNat
@@ -3012,12 +3094,15 @@ module ReflectionAudit where
       else Refl.withReconstructed True (getDefinition s) >>TC
            Refl.withReconstructed True (getType s) >>TC
            checkSmnDdcList ss
-  rootCertificates : List Name -> TC (List BendFunctionCertificate)
-  rootCertificates [] = returnTC []
-  rootCertificates (fn ∷ fns) =
-    auditSingleFn (runtimeWhitelist learnerBendManifest) [] fn >>=TC \ (occs , _) ->
-      rootCertificates fns >>=TC \ rest ->
+  rootCertificatesWith : List Name -> List Name -> TC (List BendFunctionCertificate)
+  rootCertificatesWith _ [] = returnTC []
+  rootCertificatesWith wl (fn ∷ fns) =
+    auditSingleFn wl [] fn >>=TC \ (occs , _) ->
+      rootCertificatesWith wl fns >>=TC \ rest ->
         returnTC (mkBendFunctionCertificate fn (mkAffCert occs) ∷ rest)
+
+  rootCertificates : List Name -> TC (List BendFunctionCertificate)
+  rootCertificates = rootCertificatesWith (runtimeWhitelist learnerBendManifest)
 
   macro
     deriveBend : Term -> TC ⊤
@@ -3025,15 +3110,18 @@ module ReflectionAudit where
       checkRewriteList (rewriteRules learnerBendManifest) >>TC
       checkSmnDdcList (metatheorySymbols learnerBendManifest) >>TC
       collectAndCheck 4096 (runtimeWhitelist learnerBendManifest) [] (runtimeRoots learnerBendManifest) >>=TC \ closure ->
+        collectAndCheck 4096 (chadWhitelist learnerBendManifest) [] (chadRoots learnerBendManifest) >>=TC \ chadClosure ->
         rootCertificates (runtimeRoots learnerBendManifest) >>=TC \ roots ->
         quoteTC roots >>=TC \ qRoots ->
         quoteTC closure >>=TC \ qClosure ->
+        quoteTC chadClosure >>=TC \ qChadClosure ->
         quoteTC (rewriteRules learnerBendManifest) >>=TC \ qRewrites ->
         quoteTC (metatheorySymbols learnerBendManifest) >>=TC \ qMetatheory ->
           unify hole
             (con (quote mkBendCertificate)
               (arg (arg-info visible (modality relevant quantity-0)) qRoots ∷
                arg (arg-info visible (modality relevant quantity-0)) qClosure ∷
+               arg (arg-info visible (modality relevant quantity-0)) qChadClosure ∷
                arg (arg-info visible (modality relevant quantity-0)) qRewrites ∷
                arg (arg-info visible (modality relevant quantity-0)) qMetatheory ∷ []))
 
