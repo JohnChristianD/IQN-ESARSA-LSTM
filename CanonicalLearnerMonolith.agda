@@ -3449,8 +3449,6 @@ learnerBendManifest = record
       ∷ quote squash
       ∷ quote KleeneTrace
       ∷ quote CT
-      ∷ quote CT
-      ∷ quote ctSigmaToCT
       ∷ quote MLTTSort
       ∷ quote mlSet
       ∷ quote MLTTTerm
@@ -3526,7 +3524,6 @@ learnerBendManifest = record
       ∷ quote mlProgramClosed
       ∷ quote mlProgramDnf
       ∷ quote mlProgramRuns
-      ∷ quote mlttProgramCT
       ∷ quote mlttProgramCT
       ∷ []
   ; copyPolicy =
