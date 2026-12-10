@@ -40,7 +40,8 @@ module ReflectionAPI where
   open import Agda.Builtin.Reflection public
 
 -- ============================================================================
--- PART 0. TYPE-TOPOLOGY DECIDABILITY OF NON-CONTINUITY
+-- SECTION I. METATHEORY + METAPROGRAMMING (FOUNDATIONS)
+-- TypeTopology's erased continuity interface is a metatheory component.
 --
 -- Target: TypeTopology.DecidabilityOfNonContinuity
 -- Pinned upstream source:
@@ -127,7 +128,7 @@ import qualified Prelude as RawPrelude
 #-}
 
 -- ============================================================================
--- PART I. RUNTIME FFI PRIMITIVES & AFFINE PRODUCT (EXTRACTED BY AGDA2HS)
+-- SHARED AGDA2HS HOST PRELUDE (narrow primitive boundary; not a domain section)
 -- ============================================================================
 
 postulate
@@ -144,7 +145,6 @@ postulate
   hsMaxInt : Int -> Int -> Int
   libdivideS64BranchfreeGen : Int -> Int × Int
   libdivideS64BranchfreeDo : Int -> Int × Int -> Int
-  philox4x32Ten : Int -> Int -> Int -> Int -> Int -> Int -> Int × (Int × (Int × Int))
 
   @0 dupIntSpec : ∀ x -> dupInt x ≡ (x , x)
   @0 dupNatSpec : ∀ n -> dupNat n ≡ (n , n)
@@ -163,7 +163,6 @@ postulate
 {-# COMPILE AGDA2HS hsMaxInt existing-class #-}
 {-# COMPILE AGDA2HS libdivideS64BranchfreeGen existing-class #-}
 {-# COMPILE AGDA2HS libdivideS64BranchfreeDo existing-class #-}
-{-# COMPILE AGDA2HS philox4x32Ten existing-class #-}
 
 {-# FOREIGN AGDA2HS
 hsShiftR :: Int -> Int -> Int
@@ -195,45 +194,7 @@ hsAbsInt x =
 hsMaxInt :: Int -> Int -> Int
 hsMaxInt a b = hsSelectInt (a < b) b a
 
--- Random123 Philox4x32-10, expressed only with fixed-width words.
--- Every operation wraps modulo 2^32; the counter address makes draws independent
--- of traversal order and stable across paired learner evaluations.
-philoxRound :: (Words.Word32, Words.Word32) ->
-  (Words.Word32, Words.Word32, Words.Word32, Words.Word32) ->
-  (Words.Word32, Words.Word32, Words.Word32, Words.Word32)
-philoxRound (k0, k1) (c0, c1, c2, c3) =
-  let p0 = RawPrelude.fromIntegral c0 * 0xD2511F53 :: Words.Word64
-      p1 = RawPrelude.fromIntegral c2 * 0xCD9E8D57 :: Words.Word64
-      hi0 = RawPrelude.fromIntegral (Bits.shiftR p0 32)
-      lo0 = RawPrelude.fromIntegral p0
-      hi1 = RawPrelude.fromIntegral (Bits.shiftR p1 32)
-      lo1 = RawPrelude.fromIntegral p1
-  in (Bits.xor (Bits.xor hi1 c1) k0, lo1,
-      Bits.xor (Bits.xor hi0 c3) k1, lo0)
-
-philox4x32Rounds :: Int ->
-  (Words.Word32, Words.Word32) ->
-  (Words.Word32, Words.Word32, Words.Word32, Words.Word32) ->
-  (Words.Word32, Words.Word32, Words.Word32, Words.Word32)
-philox4x32Rounds 0 _ counter = counter
-philox4x32Rounds n (k0, k1) counter =
-  philox4x32Rounds (n - 1)
-    (k0 + 0x9E3779B9, k1 + 0xBB67AE85)
-    (philoxRound (k0, k1) counter)
-
-philox4x32Ten :: Int -> Int -> Int -> Int -> Int -> Int -> (Int, (Int, (Int, Int)))
-philox4x32Ten key0 key1 counter0 counter1 counter2 counter3 =
-  let key = (RawPrelude.fromIntegral key0, RawPrelude.fromIntegral key1)
-      counter =
-        ( RawPrelude.fromIntegral counter0
-        , RawPrelude.fromIntegral counter1
-        , RawPrelude.fromIntegral counter2
-        , RawPrelude.fromIntegral counter3
-        ) :: (Words.Word32, Words.Word32, Words.Word32, Words.Word32)
-      (r0, r1, r2, r3) = philox4x32Rounds 10 key counter
-  in (RawPrelude.fromIntegral r0,
-      (RawPrelude.fromIntegral r1,
-       (RawPrelude.fromIntegral r2, RawPrelude.fromIntegral r3)))
+-- Philox is defined in the pure Agda section below; this host boundary contains only shared primitives.
 
 -- Signed high-half product, using four 32-bit limbs. All intermediate
 -- operations have the same fixed-width wraparound semantics as libdivide.h.
@@ -315,7 +276,7 @@ withAffPair (MkAffPair x y) k = k x y
 {-# COMPILE AGDA2HS withAffPair #-}
 
 -- ============================================================================
--- PART II. DEMARCATED METATHEORY MODULE (SYNTHETIC COMPUTING SMN + DEPENDENT CHOICE)
+-- SECTION I. METATHEORY CORE (SMN + DEPENDENT CHOICE)
 -- ============================================================================
 
 module Metatheory where
@@ -899,8 +860,187 @@ canonicalLearnerSemantics : CanonicalLearnerSemantics
 canonicalLearnerSemantics =
   mkCanonicalLearnerSemantics qStepStationary qStepSmn
 
+
 -- ============================================================================
--- PART III. ARBITRARY-ACTION AFFINE NN & ITERATIVE-CHAD KERNELS (AGDA2HS)
+-- SECTION II. PHILOX4X32-10
+--
+-- Pure Agda specification of Random123 Philox4x32-10. Arithmetic is performed
+-- in Nat, with every word explicitly truncated to 32 bits. This gives Agda a
+-- reducible specification and keeps the Haskell extraction on the same code.
+-- The 128-bit counter is addressed directly; RandomGen.split is not involved.
+-- ============================================================================
+
+word32Half : Nat -> Nat
+word32Half zero = zero
+word32Half (suc zero) = zero
+word32Half (suc (suc n)) = suc (word32Half n)
+
+word32Odd : Nat -> Bool
+word32Odd zero = False
+word32Odd (suc zero) = True
+word32Odd (suc (suc n)) = word32Odd n
+
+word32Bits : Nat -> Nat -> Nat -> Nat
+word32Bits zero _ _ = zero
+word32Bits (suc fuel) value place =
+  (if word32Odd value then place else zero) +
+  word32Bits fuel (word32Half value) (place + place)
+
+word32 : Nat -> Nat
+word32 value = word32Bits 32 value 1
+
+word32Drop : Nat -> Nat -> Nat
+word32Drop zero value = value
+word32Drop (suc fuel) value = word32Drop fuel (word32Half value)
+
+xorBit32 : Bool -> Bool -> Bool
+xorBit32 False False = False
+xorBit32 False True = True
+xorBit32 True False = True
+xorBit32 True True = False
+
+xorBits32 : Nat -> Nat -> Nat -> Nat -> Nat
+xorBits32 zero _ _ _ = zero
+xorBits32 (suc fuel) left right place =
+  (if xorBit32 (word32Odd left) (word32Odd right) then place else zero) +
+  xorBits32 fuel (word32Half left) (word32Half right) (place + place)
+
+xorWord32 : Nat -> Nat -> Nat
+xorWord32 left right =
+  word32 (xorBits32 32 (word32 left) (word32 right) 1)
+
+philoxMulHiLo32 : Nat -> Nat -> Nat × Nat
+philoxMulHiLo32 left right =
+  let product = word32 left * word32 right
+  in (word32 (word32Drop 32 product), word32 product)
+
+philoxRound32 :
+  Nat -> Nat -> Nat ->
+  Nat × (Nat × (Nat × Nat)) ->
+  Nat × (Nat × (Nat × Nat))
+philoxRound32 key0 key1 round (c0 , (c1 , (c2 , c3))) =
+  let roundKey0 = word32 (key0 + 2654435769 * round)
+      roundKey1 = word32 (key1 + 3144134277 * round)
+      product0 = philoxMulHiLo32 c0 3528531795
+      product1 = philoxMulHiLo32 c2 3449720151
+      hi0 = fst product0
+      lo0 = snd product0
+      hi1 = fst product1
+      lo1 = snd product1
+  in (xorWord32 (xorWord32 hi1 c1) roundKey0 ,
+      (lo1 ,
+        (xorWord32 (xorWord32 hi0 c3) roundKey1 , lo0)))
+
+philoxRounds32 :
+  Nat -> Nat -> Nat -> Nat ->
+  Nat × (Nat × (Nat × Nat)) ->
+  Nat × (Nat × (Nat × Nat))
+philoxRounds32 zero _ _ _ counter = counter
+philoxRounds32 (suc fuel) key0 key1 round counter =
+  philoxRounds32 fuel key0 key1 (suc round)
+    (philoxRound32 key0 key1 round counter)
+
+philox4x32Core :
+  Nat -> Nat -> Nat -> Nat -> Nat -> Nat ->
+  Nat × (Nat × (Nat × Nat))
+philox4x32Core key0 key1 c0 c1 c2 c3 =
+  philoxRounds32 10 (word32 key0) (word32 key1) 0
+    (word32 c0 , (word32 c1 , (word32 c2 , word32 c3)))
+
+intToWord32 : Int -> Nat
+intToWord32 value = word32 (unsafeIntToNat value)
+
+philoxWord32ToInt : Nat -> Int
+philoxWord32ToInt value = integerToInt (pos (word32 value))
+
+philoxWordsToInt :
+  Nat × (Nat × (Nat × Nat)) ->
+  Int × (Int × (Int × Int))
+philoxWordsToInt (w0 , (w1 , (w2 , w3))) =
+  (philoxWord32ToInt w0 ,
+    (philoxWord32ToInt w1 ,
+      (philoxWord32ToInt w2 , philoxWord32ToInt w3)))
+
+philox4x32Ten :
+  Int -> Int -> Int -> Int -> Int -> Int ->
+  Int × (Int × (Int × Int))
+philox4x32Ten key0 key1 c0 c1 c2 c3 =
+  philoxWordsToInt
+    (philox4x32Core
+      (intToWord32 key0) (intToWord32 key1)
+      (intToWord32 c0) (intToWord32 c1)
+      (intToWord32 c2) (intToWord32 c3))
+
+{-# COMPILE AGDA2HS word32Half #-}
+{-# COMPILE AGDA2HS word32Odd #-}
+{-# COMPILE AGDA2HS word32Bits #-}
+{-# COMPILE AGDA2HS word32 #-}
+{-# COMPILE AGDA2HS word32Drop #-}
+{-# COMPILE AGDA2HS xorBit32 #-}
+{-# COMPILE AGDA2HS xorBits32 #-}
+{-# COMPILE AGDA2HS xorWord32 #-}
+{-# COMPILE AGDA2HS philoxMulHiLo32 #-}
+{-# COMPILE AGDA2HS philoxRound32 #-}
+{-# COMPILE AGDA2HS philoxRounds32 #-}
+{-# COMPILE AGDA2HS philox4x32Core #-}
+{-# COMPILE AGDA2HS intToWord32 #-}
+{-# COMPILE AGDA2HS philoxWord32ToInt #-}
+{-# COMPILE AGDA2HS philoxWordsToInt #-}
+{-# COMPILE AGDA2HS philox4x32Ten #-}
+
+-- Agda-normalizing reference vectors from Random123 v1.07 / Hackage tests.
+@0 philox4x32ZeroReference :
+  philox4x32Core 0 0 0 0 0 0 ≡
+    (1713891541 , (3781805453 , (3159862348 , 2600524760)))
+philox4x32ZeroReference = refl
+
+@0 philox4x32HackageReference :
+  philox4x32Core 123 456 1542672372 2566503131 1333882027 3861633077 ≡
+    (29730970 , (3363320613 , (1875631942 , 241052680)))
+philox4x32HackageReference = refl
+
+-- Center each Philox lane in Q26's half-open signed unit interval.
+centeredWordQ26 : Int -> Int
+centeredWordQ26 word = hsShiftR (word - 2147483648) 5
+
+centerPhilox4Q26 :
+  Int × (Int × (Int × Int)) -> Int × (Int × (Int × Int))
+centerPhilox4Q26 (word0 , (word1 , (word2 , word3))) =
+  (centeredWordQ26 word0 ,
+    (centeredWordQ26 word1 ,
+      (centeredWordQ26 word2 , centeredWordQ26 word3)))
+
+philox4Q26 :
+  Int -> Int -> Int -> Int -> Int -> Int ->
+  Int × (Int × (Int × Int))
+philox4Q26 key0 key1 episode stepIndex site block =
+  centerPhilox4Q26
+    (philox4x32Ten key0 key1 episode stepIndex site block)
+
+philoxFirstQ26 : Int × (Int × (Int × Int)) -> Int
+philoxFirstQ26 words = fst words
+
+philoxSecondQ26 : Int × (Int × (Int × Int)) -> Int
+philoxSecondQ26 words = fst (snd words)
+
+philoxSum4Q26 : Int × (Int × (Int × Int)) -> Int
+philoxSum4Q26 words =
+  fst words + fst (snd words) + fst (snd (snd words)) +
+  snd (snd (snd words))
+
+{-# COMPILE AGDA2HS centeredWordQ26 #-}
+{-# COMPILE AGDA2HS centerPhilox4Q26 #-}
+{-# COMPILE AGDA2HS philox4Q26 #-}
+{-# COMPILE AGDA2HS philoxFirstQ26 #-}
+{-# COMPILE AGDA2HS philoxSecondQ26 #-}
+{-# COMPILE AGDA2HS philoxSum4Q26 #-}
+
+
+-- ============================================================================
+-- SECTION III. RNN LEARNER + ITERATIVE CHAD RUNTIME
+-- ============================================================================
+
+-- RNN runtime helpers and learner implementation continue below.
 -- ============================================================================
 
 withPair : ∀ {a : Set} -> (Int × Int) -> (Int -> Int -> a) -> a
@@ -1140,57 +1280,6 @@ appendMinGruSteps (x ∷ xs) ys = x ∷ appendMinGruSteps xs ys
 {-# COMPILE AGDA2HS appendMinGruSteps #-}
 
 
-
--- Fixed-width Philox outputs are centered as Q26 signed uniforms.
-centeredWordQ26 : Int -> Int
-centeredWordQ26 word = hsShiftR (word - 2147483648) 5
-
-centerPhiloxLane0 : Int × (Int × (Int × Int)) -> Int
-centerPhiloxLane0 rawWords = centeredWordQ26 (fst rawWords)
-
-centerPhiloxLane1 : Int × (Int × (Int × Int)) -> Int
-centerPhiloxLane1 rawWords = centeredWordQ26 (fst (snd rawWords))
-
-centerPhiloxLane2 : Int × (Int × (Int × Int)) -> Int
-centerPhiloxLane2 rawWords = centeredWordQ26 (fst (snd (snd rawWords)))
-
-centerPhiloxLane3 : Int × (Int × (Int × Int)) -> Int
-centerPhiloxLane3 rawWords = centeredWordQ26 (snd (snd (snd rawWords)))
-
-centerPhilox4Q26 : Int × (Int × (Int × Int)) -> Int × (Int × (Int × Int))
-centerPhilox4Q26 rawWords =
-  (centerPhiloxLane0 rawWords,
-    (centerPhiloxLane1 rawWords,
-      (centerPhiloxLane2 rawWords, centerPhiloxLane3 rawWords)))
-
-{-# COMPILE AGDA2HS centerPhiloxLane0 #-}
-{-# COMPILE AGDA2HS centerPhiloxLane1 #-}
-{-# COMPILE AGDA2HS centerPhiloxLane2 #-}
-{-# COMPILE AGDA2HS centerPhiloxLane3 #-}
-
-philox4Q26 :
-  Int -> Int -> Int -> Int -> Int -> Int ->
-  Int × (Int × (Int × Int))
-philox4Q26 key0 key1 episode stepIndex site block =
-  centerPhilox4Q26
-    (philox4x32Ten key0 key1 episode stepIndex site block)
-
-{-# COMPILE AGDA2HS centeredWordQ26 #-}
-{-# COMPILE AGDA2HS philox4Q26 #-}
-
-philoxFirstQ26 : Int × (Int × (Int × Int)) -> Int
-philoxFirstQ26 words = fst words
-
-philoxSecondQ26 : Int × (Int × (Int × Int)) -> Int
-philoxSecondQ26 words = fst (snd words)
-
-{-# COMPILE AGDA2HS philoxFirstQ26 #-}
-{-# COMPILE AGDA2HS philoxSecondQ26 #-}
-
-philoxSum4Q26 : Int × (Int × (Int × Int)) -> Int
-philoxSum4Q26 words =
-  fst words + fst (snd words) + fst (snd (snd words)) +
-  snd (snd (snd words))
 
 normal12Q26 : Int -> Int -> Int -> Int -> Int -> Int -> Int
 normal12Q26 key0 key1 episode stepIndex site block =
@@ -2407,12 +2496,24 @@ learnerBendManifest = record
       ∷ quote withParam
       ∷ quote withMinGruFrame
       ∷ quote philox4Q26
+      ∷ quote philox4x32Ten
+      ∷ quote philoxWordsToInt
+      ∷ quote philoxWord32ToInt
+      ∷ quote intToWord32
+      ∷ quote philox4x32Core
+      ∷ quote philoxRounds32
+      ∷ quote philoxRound32
+      ∷ quote philoxMulHiLo32
+      ∷ quote xorWord32
+      ∷ quote xorBits32
+      ∷ quote xorBit32
+      ∷ quote word32Drop
+      ∷ quote word32
+      ∷ quote word32Bits
+      ∷ quote word32Odd
+      ∷ quote word32Half
       ∷ quote centeredWordQ26
       ∷ quote centerPhilox4Q26
-      ∷ quote centerPhiloxLane0
-      ∷ quote centerPhiloxLane1
-      ∷ quote centerPhiloxLane2
-      ∷ quote centerPhiloxLane3
       ∷ quote philoxFirstQ26
       ∷ quote philoxSecondQ26
       ∷ quote philoxSum4Q26
@@ -2706,7 +2807,6 @@ learnerBendManifest = record
       ∷ quote hsMaxInt
       ∷ quote libdivideS64BranchfreeGen
       ∷ quote libdivideS64BranchfreeDo
-      ∷ quote philox4x32Ten
       ∷ []
   ; trustedPrimitives =
       quote Haskell.Prelude.Num._+_
@@ -2849,7 +2949,9 @@ learnerBendManifest = record
       ∷ []
   }
 -- ============================================================================
--- PART IV. PURE WHITELIST STRICT-AFFINE + BEND2 + REWRITE + SMN/DDC + CHAD
+-- SECTION I (CONTINUED). METAPROGRAMMING CLOSURE
+-- Reflection's quoted runtime registry follows declarations it certifies; this
+-- is the closing block of the single metatheory + metaprogramming section.
 -- ============================================================================
 
 module ReflectionAudit where
