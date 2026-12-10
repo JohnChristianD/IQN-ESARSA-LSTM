@@ -1927,9 +1927,14 @@ stepModelRaw
       (stepCellFwd qCellForward sA sB k0a k1a wia wiga wfga c x0 x1)
       (\ cellAct nextState ->
         split5 nextState (\ hIqn0 hIqn1 hIqn2 hIqn3 nextForModel ->
-          let noisyTerm = hsShiftR (qmulAff 26 hIqn1 (qmulAff 26 eIn eOut)) noisySh
-              vEst = qmulAff 26 vwa hIqn0 + noisyTerm
-          in split3 actIdx (\ actA actB actC ->
+          split3 tau (\ tau0 tau1 tau2 ->
+            let cosT = qcosPiAff q1f tau0 qIdx
+            in split2 cosT (\ cosTa cosTb ->
+              let cosM = 67108864 + reluAff cosTa cosTb
+              in split2 cosM (\ cosM0 cosM1 ->
+                let noisyTerm = hsShiftR (qmulAff 26 hIqn1 (qmulAff 26 eIn eOut)) noisySh
+                    vEst = qmulAff 26 vwa hIqn0 + noisyTerm
+                in split3 actIdx (\ actA actB actC ->
              withDuelingRes (duelingAdvSumAff 0 actA hIqn2 aws)
                (\ totCnt totSum wSum awAct rawAdvList aws1 ->
                  split3 totCnt (\ tc0 tc1 tc2 ->
@@ -1954,17 +1959,17 @@ stepModelRaw
                                         withAffPair gRest (\ gWi gGatePair ->
                                           withPair gGatePair (\ gWig gWfg ->
                                             let gVw = hIqn3
-                                                gAw = awAct
+                                                gAw = hIqn3
                                                 k0N = streamStepParamAff sm0 26 26 26 gl0 b0 d0 lr2a iv0 (MkParam k0c ke0 kv0) gK0 dkA optCert
                                                 k1N = streamStepParamAff sm1 26 26 26 gl1 b1 d1 lr2b iv1 (MkParam k1c ke1 kv1) gK1 dkB optCert
                                                 wiN = streamStepParamAff sm2 26 26 26 gl2 b2 d2 lr2c iv2 (MkParam wic wei wiv) gWi dkC optCert
                                                 wigN = streamStepParamAff sm3 26 26 26 gl3 b3 d3 lr2d iv3 (MkParam wigc weig wigv) gWig dkD optCert
                                                 wfgN = streamStepParamAff sm4 26 26 26 gl4 b4 d4 lr2e iv4 (MkParam wfgc wefg wfgv) gWfg dkE optCert
-                                                vwN = streamStepParamAff sm5 26 26 26 gl5 b5 d5 lrA iv5 (MkParam vwc ve wvv) gVw dkF optCert
+                                                vwN = streamStepParamAff sm5 26 26 26 gl5 b5 d5 lrA iv5 (MkParam vwc ve vwv) gVw dkF optCert
                                                 awsN = stepActionHeadsAff 0 actC tc2 sm6 gl6 b6 d6 lrB iv6 gAw dkG aws1
                                             in hsSeq dPrevious
                                                  (MkModel k0N k1N wiN wigN wfgN vwN awsN nextForModel)
-                                          )))))))))))))))))))))))))))))))))))))))))))))))
+                                          ))))))))))))))))))))))))))))))))))))))))))))))))))
 
 {-# COMPILE AGDA2HS stepModelRaw #-}
 
