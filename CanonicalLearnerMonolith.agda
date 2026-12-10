@@ -18,6 +18,7 @@ open import Agda.Builtin.String public using () renaming (String to ReflString)
 open import Agda.Builtin.Erased.Funext public
 open import Agda.Builtin.Erased.Quotient public
 open import Haskell.Prelude public
+open import Agda.Builtin.Word using (Word64; primWord64FromNat; primWord64ToNat)
 -- Keep the runtime-relevant reflection surface explicit and collision-free.
 -- The local audit opens the complete API only inside its compile-time module.
 open import Agda.Builtin.Reflection public
@@ -951,7 +952,7 @@ intToWord32 : Int -> Nat
 intToWord32 value = word32 (unsafeIntToNat value)
 
 philoxWord32ToInt : Nat -> Int
-philoxWord32ToInt value = int64 (n2w (word32 value))
+philoxWord32ToInt value = int64 (primWord64FromNat (word32 value))
 
 philoxWordsToInt :
   Nat × (Nat × (Nat × Nat)) ->
@@ -2496,10 +2497,10 @@ learnerBendManifest = record
       ∷ quote withParam
       ∷ quote withMinGruFrame
       ∷ quote philox4Q26
-      ∷ quote Word
+      ∷ quote Word64
       ∷ quote int64
-      ∷ quote n2w
-      ∷ quote w2n
+      ∷ quote primWord64FromNat
+      ∷ quote primWord64ToNat
       ∷ quote philox4x32Ten
       ∷ quote philoxWordsToInt
       ∷ quote philoxWord32ToInt
@@ -2721,8 +2722,8 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.Num._+_
       ∷ quote Haskell.Prelude.Num._-_
       ∷ quote Haskell.Prelude.Num._*_
-      ∷ quote n2w
-      ∷ quote w2n
+      ∷ quote Agda.Builtin.Word.primWord64FromNat
+      ∷ quote Agda.Builtin.Word.primWord64ToNat
       ∷ quote Haskell.Prelude.Eq._==_
       ∷ quote Haskell.Prelude.Ord._<_
       ∷ quote Haskell.Prelude.Ord._<=_
@@ -2826,7 +2827,7 @@ learnerBendManifest = record
       ∷ []
   ; trustedTypes =
       quote Int
-      ∷ quote Word
+      ∷ quote Word64
       ∷ quote Bool
       ∷ quote Nat
       ∷ quote List
