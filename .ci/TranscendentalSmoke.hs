@@ -37,8 +37,8 @@ main = do
     (\i ->
       let magnitude = P.div (qOne P.* i) 32
       in checkQ26
-           "expNegCephesAff exceeds 128 Q26 units"
-           (Learner.expNegCephesAff qOne magnitude)
+           "expNegAff exceeds 128 Q26 units"
+           (Learner.expNegAff qOne magnitude)
            (P.exp (P.negate (P.fromIntegral magnitude P./ P.fromIntegral qOne))
              P.* P.fromIntegral qOne)
            128)
@@ -49,8 +49,24 @@ main = do
       let x = P.div (qOne P.* i) 16
           expected = 1 P./ (1 P.+ P.exp (P.negate (P.fromIntegral x P./ P.fromIntegral qOne)))
       in checkQ26
-           "sigmoidCephesAff exceeds 128 Q26 units"
-           (Learner.sigmoidCephesAff qOne x)
+           "sigmoidAff exceeds 128 Q26 units"
+           (Learner.sigmoidAff qOne x)
            (expected P.* P.fromIntegral qOne)
            128)
     [-128 .. 128]
+
+  
+  -- Fixed-key Marsaglia polar samples should have approximately zero mean
+  -- and unit variance. The stream is deterministic, not a flaky RNG test.
+  let normals =
+        P.map
+          (Learner.normalMarsagliaPolarQ26 qOne 123 456 7 9 11)
+          [0 .. 2047]
+      scaled = P.map (\x -> P.fromIntegral x P./ P.fromIntegral qOne) normals
+      sampleMean = P.sum scaled P./ 2048
+      sampleVariance =
+        P.sum (P.map (\x -> x P.* x) scaled) P./ 2048
+          P.- sampleMean P.* sampleMean
+  if P.abs sampleMean < 0.2 P.&& sampleVariance > 0.65 P.&& sampleVariance < 1.35
+    then P.pure ()
+    else P.error "Marsaglia polar fixed-stream moments outside tolerance"
