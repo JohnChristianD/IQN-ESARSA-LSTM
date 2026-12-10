@@ -1082,21 +1082,21 @@ withMinGruFrame (MkMinGruFrame x0 x1 noise) k = k x0 x1 noise
 data Model : Set where
   MkModel :
     List ParamState -> List MinGruFrame ->
-    Int -> Int -> Int -> Bool -> Int -> Model
+    Int -> Int -> Bool -> Int -> Model
 
 {-# COMPILE AGDA2HS Model #-}
 
 withModel :
   ∀ {a : Set} -> Model ->
   (List ParamState -> List MinGruFrame ->
-   Int -> Int -> Int -> Bool -> Int -> a) -> a
-withModel (MkModel ps frames q lp qOld pending action) k =
-  k ps frames q lp qOld pending action
+   Int -> Int -> Bool -> Int -> a) -> a
+withModel (MkModel ps frames lp qOld pending action) k =
+  k ps frames lp qOld pending action
 
 {-# COMPILE AGDA2HS withModel #-}
 
 modelAction : Model -> Int
-modelAction (MkModel _ _ _ _ _ _ action) = action
+modelAction (MkModel _ _ _ _ _ action) = action
 
 {-# COMPILE AGDA2HS modelAction #-}
 
@@ -1314,6 +1314,17 @@ clippedKellyLossAff qOne delta kappa lnEps =
       argument = qOne + qmulAff 26 ratio ratio
       logValue = qlogUnitAff qOne argument lnEps
   in qmulAff 26 (qmulAff 26 (qmulAff 26 safeKappa safeKappa) 33554432) logValue
+
+qLogTwoAff : Int -> Int -> Int
+qLogTwoAff qOne probability = probability - qOne
+
+@0 qLogTwoZero : qLogTwoAff 67108864 0 ≡ (0 - 67108864)
+qLogTwoZero = refl
+
+@0 qLogTwoOne : qLogTwoAff 67108864 67108864 ≡ 0
+qLogTwoOne = refl
+
+{-# COMPILE AGDA2HS qLogTwoAff #-}
 
 {-# COMPILE AGDA2HS qlogUnitAff #-}
 {-# COMPILE AGDA2HS clippedKellyScoreAff #-}
@@ -1796,16 +1807,16 @@ updateTrueOnlineTransition :
   Int -> Int -> Int -> Int -> Int -> List Int ->
   List ParamState -> List ParamState
 updateTrueOnlineTransition h key0 key1 episode stepIndex site anti
-  reward previousQ previousLogP qOld nextQ nextLogP currentGradient params =
+  reward currentQ previousLogP qOld nextQ nextLogP currentGradient params =
   withHyper h (\ qOne qShift gamma lambda tau alpha learningRate beta2 l2Decay
                   kellyScale _ logEpsilon ->
     let alphaTau = qmulAff qShift alpha tau
         previousMunch = qmulAff qShift alphaTau previousLogP
         nextMunch = qmulAff qShift alphaTau nextLogP
         delta = reward + previousMunch
-                  + qmulAff qShift gamma (nextQ - nextMunch) - previousQ
+                  + qmulAff qShift gamma (nextQ - nextMunch) - currentQ
         robustScore = clippedKellyScoreAff qOne delta kellyScale
-        qDifference = nextQ - qOld
+        qDifference = currentQ - qOld
         gammaLambda = qmulAff qShift gamma lambda
         traceDot = sumTraceDot params currentGradient
         correction = qOne - qmulAff qShift
@@ -1837,38 +1848,51 @@ stepModelRaw :
   Bool -> Bool -> Model
 stepModelRaw h model key0 key1 episode stepIndex noiseSite
   x0 x1 reward terminal anti =
-  withModel model (\ params history previousQ previousLogP qOld pending _ ->
-    withHyper h (\ qOne qShift _ _ tau _ _ _ _ _ _ logEpsilon ->
-      let actionCount = minGruQActionCount params
-          paramsForEpisode =
-            if terminal && pending then
-              updateTrueOnlineTransition h key0 key1 episode stepIndex noiseSite anti
-                reward previousQ previousLogP qOld 0 0
-                (listZerosInt (listLengthInt params)) params
-            else params
-          paramsBase = if terminal then clearDutchTraces paramsForEpisode else paramsForEpisode
-          historyBase = if terminal then [] else history
-          noiseVector = modelNoiseVectorQ26 key0 key1 episode stepIndex noiseSite
-            actionCount anti
-          frame = MkMinGruFrame x0 x1 noiseVector
-          historyNow = appendList historyBase (frame ∷ [])
-          scores = minGruSequenceQValues qOne qShift paramsBase historyNow 0 actionCount
-          scaledScores = scaleSparseScores tau scores
-          probabilities = sparsemaxProbsAff qOne scaledScores
-          uniform = uniformForPolicy key0 key1 episode stepIndex noiseSite anti
-          sampled = sampleSparsemaxAff qOne uniform scores probabilities
-      in withSparseAction sampled (\ action score probability ->
-           let logProbability = qlogUnitAff qOne probability logEpsilon
-               currentGradient =
-                 minGruSequenceCotangents qOne qShift paramsBase historyNow action
-               paramsNext =
-                 if pending && not terminal then
-                   updateTrueOnlineTransition h key0 key1 episode stepIndex noiseSite anti
-                     reward previousQ previousLogP qOld score logProbability
-                     currentGradient paramsBase
-                 else paramsBase
-               qOldNext = if terminal then 0 else score
-           in MkModel paramsNext historyNow score logProbability qOldNext True action)))
+  withModel model (\ params history previousLogP qOld pending previousAction ->
+    withHyper h (\ qOne qShift _ _ tau _ _ _ _ _ _ _ ->
+      if terminal then
+        let currentQ =
+              if pending
+                then minGruSequenceQValue qOne qShift params history previousAction
+                else 0
+            currentGradient =
+              if pending
+                then minGruSequenceCotangents qOne qShift params history previousAction
+                else listZerosInt (listLengthInt params)
+            paramsUpdated =
+              if pending then
+                updateTrueOnlineTransition h key0 key1 episode stepIndex noiseSite anti
+                  reward currentQ previousLogP qOld 0 0 currentGradient params
+              else params
+        in MkModel (clearDutchTraces paramsUpdated) [] 0 0 False 0
+      else
+        let actionCount = minGruQActionCount params
+            noiseVector = modelNoiseVectorQ26 key0 key1 episode stepIndex noiseSite
+              actionCount anti
+            frame = MkMinGruFrame x0 x1 noiseVector
+            historyNow = appendList history (frame ∷ [])
+            scores = minGruSequenceQValues qOne qShift params historyNow 0 actionCount
+            scaledScores = scaleSparseScores tau scores
+            probabilities = sparsemaxProbsAff qOne scaledScores
+            uniform = uniformForPolicy key0 key1 episode stepIndex noiseSite anti
+            sampled = sampleSparsemaxAff qOne uniform scores probabilities
+        in withSparseAction sampled (\ action score probability ->
+             let qLogPi = qLogTwoAff qOne probability
+                 previousCurrentQ =
+                   if pending
+                     then minGruSequenceQValue qOne qShift params history previousAction
+                     else 0
+                 previousGradient =
+                   if pending
+                     then minGruSequenceCotangents qOne qShift params history previousAction
+                     else listZerosInt (listLengthInt params)
+                 paramsNext =
+                   if pending then
+                     updateTrueOnlineTransition h key0 key1 episode stepIndex noiseSite anti
+                       reward previousCurrentQ previousLogP qOld score qLogPi
+                       previousGradient params
+                   else params
+             in MkModel paramsNext historyNow qLogPi score True action)))
 
 {-# COMPILE AGDA2HS stepModelRaw #-}
 
