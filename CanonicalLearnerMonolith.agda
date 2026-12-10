@@ -1609,6 +1609,17 @@ pullQm4Aff : Int -> Int -> Int -> Int -> Int -> Int -> Int
 pullQm4Aff sh q1a q1b dy z0 z1 =
   qmulAff sh dy (monusAff q1a q1b (absAff z0) (absAff z1))
 
+-- 2024 minLSTM candidate activation: g(x) = x + 1/2 for x >= 0,
+-- otherwise sigmoid(x). Q26 sigmoid uses the existing quantmoid4 kernel.
+minLstmCandidateAff : Int -> Int -> Int
+minLstmCandidateAff q1 x =
+  hsSelectInt (x < 0) (qm4Same q1 x) (x + 33554432)
+
+minLstmCandidatePullAff : Int -> Int -> Int -> Int -> Int
+minLstmCandidatePullAff q1 sh dy x =
+  split2 x (\ x0 x1 ->
+    hsSelectInt (x0 < 0) (pullQm4Aff sh q1 q1 dy x0 x1) dy)
+
 pullTanh2Aff : Int -> Int -> Int -> Int -> Int -> Int -> Int
 pullTanh2Aff sh q1a q1b dy cp0 cp1 =
   hsShiftL (pullQm4Aff sh q1a q1b dy cp0 cp1) 1
@@ -1692,126 +1703,114 @@ stepActionHeadsAff cur idx totCnt sm gl b d lr iv gAw dk (p ∷ ps) =
 
 data CellAct : Set where
   MkCellAct :
-    Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-    Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-    Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-    Int -> Int ->
-    CellAct
+    Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+    Int -> Int -> Int -> Int -> Int -> Int -> CellAct
 
 withCellAct :
   ∀ {a : Set} -> CellAct ->
-  (Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-   Int -> Int -> a) -> a
-withCellAct (MkCellAct v0 v1 v2 v3 v4 v5 v6 v7 v8 v9 v10 v11 v12 v13 v14 v15 v16 v17 v18 v19 v20 v21 v22 v23 v24 v25) k =
-  k v0 v1 v2 v3 v4 v5 v6 v7 v8 v9 v10 v11 v12 v13 v14 v15 v16 v17 v18 v19 v20 v21 v22 v23 v24 v25
+  (Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+   Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
+withCellAct
+  (MkCellAct x0 x1 f0 candidateInput candidatePre candidate
+     inputPre forgetPre gateDenom forgetNorm inputNorm previous next) k =
+  k x0 x1 f0 candidateInput candidatePre candidate inputPre forgetPre
+    gateDenom forgetNorm inputNorm previous next
 
 {-# COMPILE AGDA2HS CellAct #-}
 {-# COMPILE AGDA2HS withCellAct #-}
 
+-- The recurrent transition is exactly the input-gated minLSTM equation:
+-- c' = f' * c + i' * g(Wx), where f' + i' = 1 in Q26.
+-- The input pair is used directly. No L2 normalization, output gate,
+-- or hidden-state normalization is part of this recurrence.
 stepCellFwd :
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-  Int -> Int -> Int -> Int -> Int -> Int ->
+  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   CellAct
-stepCellFwd q1 sA sB iv0 lnEps k0 k1 wi wig wfg wog c x0 x1 =
-  split5 q1 (\ q1b q1c q1d q1e0 q1g0 ->
+stepCellFwd q1 sA sB k0 k1 wi wig wfg c x0 x1 =
   split2 x0 (\ x0a x0b ->
   split2 x1 (\ x1a x1b ->
   withPair (whbfPairAff x0a x1a x0b x1b) (\ wx0 wx1 ->
+  split4 wx0 (\ x0Cand x0Gate x0Grad x0Unused ->
+  split2 wx1 (\ x1Cand x1Grad ->
   split3 sA (\ sA0 sA1 sA2 ->
-  split2 iv0 (\ iv0a iv0b ->
-  withAffPair (coupledL2PairAff sA0 iv0a wx0 wx1) (\ normalized _ ->
-  withPair normalized (\ nx0 nx1 ->
-  split2 nx0 (\ nx0a nx0b ->
-  split2 nx1 (\ nx1a nx1b ->
   split2 k0 (\ k0a k0b ->
   split2 k1 (\ k1a k1b ->
-  let f0 = qmulAff sA1 k1a (qmulAff sA2 k0a nx0a)
-      f1 = qmulAff sB  k1b (qmulAff 26  k0b nx1a)
-  in split6 f0 (\ f0a f0b f0c f0d f0e f0f ->
-     let candIn = hsShiftR (f0a - f1) 1
-     in split2 candIn (\ ci0 ci1 ->
-        let candPre = qmulAff 26 wi ci0
-        in split3 candPre (\ cp0 cp1 cp2 ->
-           let cCand = qtanhSame q1g0 cp0
-           in split2 cCand (\ cc0 cc1 ->
-              let igP = qmulAff 26 wig f0b
-                  fgP = qmulAff 26 wfg f0c
-                  ogP = qmulAff 26 wog f0d
-              in split3 igP (\ igP0 igP1 igP2 ->
-                 split3 fgP (\ fgP0 fgP1 fgP2 ->
-                 split3 ogP (\ ogP0 ogP1 ogP2 ->
-                 split3 lnEps (\ le0 le1 le2 ->
-                 split2 (hsMaxInt (qm4Same q1b igP0) le0) (\ igRa igRb ->
-                 split2 (hsMaxInt (qm4Same q1c fgP0) le1) (\ fgRa fgRb ->
-                 let gateSum = fgRa + igRa + le2
-                 in split3 gateSum (\ gs0 gs1 gs2 ->
-                    let fgNorm = libdivideS64ScaledAff fgRb 26 gs0
-                        igNorm = libdivideS64ScaledAff igRb 26 gs1
-                        ogAct  = qm4Same q1d ogP0
-                    in split2 fgNorm (\ fgNormForChad fgNormForMonoid ->
-                     split2 igNorm (\ igNa igNb ->
-                       split2 ogAct (\ ogAa ogAb ->
-                       split2 c (\ ca cb ->
-                       withPair (minLstmMonoidComposeAff 26 fgNormForMonoid (qmulAff 26 igNa cc0) 67108864 0) (\ aMon bMon ->
-                       let cNext = minLstmApplyMonoidAff 26 aMon bMon ca
-                       in split5 cNext (\ cn0 cn1 cn2 cn3 cn4 ->
-                          let zGeLU = qmulAff 26 ogAa cn0
-                          in split2 zGeLU (\ zg0 zg1 ->
-                             let hNext = qm4GeLUSame q1e0 26 zg0
-                             in withAffPair (coupledL2PairAff 26 iv0b hNext cn1) (\ normalized normalizerInv ->
-                                  withPair normalized (\ hnL2 hDrop ->
-                                  MkCellAct nx0b nx1b ci1 f0e f0f cp1 cp2 cc1 igP1 igP2 fgP1 fgP2 ogP1 ogP2 gs2 fgNormForChad igNb ogAb cb cn2 cn3 cn4 zg1 hnL2 hDrop normalizerInv))))))))))))))))))))))))))))))))
+    let f0 = qmulAff sA1 k1a (qmulAff sA2 k0a x0Cand)
+        f1 = qmulAff sB k1b (qmulAff 26 k0b x1Cand)
+    in split3 f0 (\ f0Candidate f0InputGate f0ForgetGate ->
+       let candidateInput = hsShiftR (f0Candidate - f1) 1
+       in split2 candidateInput (\ ci0 ci1 ->
+          let candidatePre = qmulAff 26 wi ci0
+          in split2 candidatePre (\ cp0 cp1 ->
+             let candidate = minLstmCandidateAff q1 cp0
+                 inputPre = qmulAff 26 wig f0InputGate
+                 forgetPre = qmulAff 26 wfg f0ForgetGate
+             in split2 inputPre (\ ig0 ig1 ->
+                split2 forgetPre (\ fg0 fg1 ->
+                  let inputRaw = qm4Same q1 ig0
+                      forgetRaw = qm4Same q1 fg0
+                      gateSum = inputRaw + forgetRaw
+                      gateDenom = hsMaxInt gateSum 1
+                  in split2 gateDenom (\ denomForDivide denomForCache ->
+                     let forgetNorm = libdivideS64ScaledAff forgetRaw 26 denomForDivide
+                         inputNorm = 67108864 - forgetNorm
+                     in split2 forgetNorm (\ forgetForStep forgetForCache ->
+                        split2 inputNorm (\ inputForStep inputForCache ->
+                          split2 c (\ previousForStep previousForCache ->
+                            let next = minLstmApplyMonoidAff 26 forgetForStep
+                                         (qmulAff 26 inputForStep candidate)
+                                         previousForStep
+                            in MkCellAct x0Grad x1Grad f0InputGate ci1 cp1 candidate
+                                 ig1 fg1 denomForCache forgetForCache inputForCache
+                                 previousForCache next))))))))))))))))
 
+{-# COMPILE AGDA2HS stepCellFwd #-}
+
+-- Pull back the exact minLSTM recurrence by the iterative cotangent worklist.
+-- The previous-state cotangent is returned for sequence-level CHAD accumulation.
 pullMinLstmCellAff :
   Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-  Int -> Int -> Int -> Int -> Int -> Int ->
   CellAct ->
-  AffPair (AffPair Int Int) (AffPair (AffPair Int (AffPair Int Int)) (AffPair Int (AffPair Int Int)))
-pullMinLstmCellAff q1g1 q1o q1t q1i q1f sF dHiqn k0 k1 wi wig wfg wog act =
-  withCellAct act (\ nx0 nx1 ci1 f0e f0f cp1 cp2 cc1 igP1 igP2 fgP1 fgP2 ogP1 ogP2 gs2 fgNorm igNb ogAb cb cn2 cn3 cn4 zg1 hnL2 hDrop invNorm ->
-  split2 hnL2 (\ hnBack hnOut ->
-  withPair (pullCoupledL2PairAff 26 dHiqn 0 hnBack hDrop invNorm) (\ dHidden dCellNorm ->
-  split2 q1o (\ q1o0 q1o1 ->
-  split2 q1t (\ q1t0 q1t1 ->
-  split2 q1i (\ q1i0 q1i1 ->
-  split2 q1f (\ q1f0 q1f1 ->
-  let dZg = qmulAff 26 dHidden (qm4GeLUDerivSame q1g1 26 zg1)
-  in split2 dZg (\ dZ0 dZ1 ->
-     split3 cn4 (\ cn4a cn4b cn4c ->
-     split2 gs2 (\ gs2a gs2b ->
-     let dOg = pullQm4Aff sF q1o0 q1o1 (qmulAff 26 dZ1 cn4a) ogP1 ogP2
-         dC  = qmulAff 26 dZ0 ogAb + dCellNorm
-     in withAffPair (minLstmStepCotangents 26 fgNorm cb igNb cc1 dC) (\ dGateNorms dCandidateSeed ->
-        withPair dGateNorms (\ dForgetNorm dInputNorm ->
-        let dCand = qmulAff 26 dCandidateSeed (pullTanh2Aff 26 q1t0 q1t1 67108864 cp1 cp2)
-            dIgRaw = libdivideS64ScaledAff
-              (qmulAff 26 dInputNorm (67108864 - igNb) - qmulAff 26 dForgetNorm igNb) 26 gs2a
-            dFgRaw = libdivideS64ScaledAff
-              (qmulAff 26 dForgetNorm (67108864 - fgNorm) - qmulAff 26 dInputNorm fgNorm) 26 gs2b
-            dIg = pullQm4Aff 26 q1i0 q1i1 dIgRaw igP1 igP2
-            dFg = pullQm4Aff 26 q1f0 q1f1 dFgRaw fgP1 fgP2
-        in split3 dCand (\ dCa dCb dCc ->
-           split2 dIg (\ dIg0 dIg1 ->
-           split2 dFg (\ dFg0 dFg1 ->
-           split2 dOg (\ dOg0 dOg1 ->
-           split2 wi (\ wi0 wi1 ->
-           let gWi  = pullMulArg0Aff 26 dCa ci1
-               gWig = pullMulArg0Aff 26 dIg0 f0e
-               gWfg = pullMulArg0Aff 26 dFg0 f0f
-               gWog = pullMulArg0Aff 26 dOg0 cn2
-               dF0  = hsShiftR (qmulAff 26 dCb wi0) 1 + qmulAff 26 dIg1 wig + qmulAff 26 dFg1 wfg + qmulAff 26 dOg1 wog
-               dF1  = 0 - hsShiftR (qmulAff 26 dCc wi1) 1
-           in split2 dF0 (\ dF0a dF0b ->
-              split2 dF1 (\ dF1a dF1b ->
-              split2 nx0 (\ nx0a nx0b ->
-              split2 nx1 (\ nx1a nx1b ->
-              split2 k0 (\ k0a k0b ->
-              split2 k1 (\ k1a k1b ->
-              let gK0 = qmulAff 26 dF0a (qmulAff 26 k1a nx0a) + qmulAff 26 dF1a (qmulAff 26 k1b nx1a)
-                  gK1 = qmulAff 26 dF0b (qmulAff 26 k0a nx0b) + qmulAff 26 dF1b (qmulAff 26 k0b nx1b)
-              in MkAffPair (MkAffPair cn3 hnOut) (MkAffPair (MkAffPair gK0 (MkAffPair gK1 gWi)) (MkAffPair gWig (MkAffPair gWfg gWog))))))))))))))))))))))))))
+  AffPair (Int × Int)
+    (AffPair (Int × Int) (AffPair Int (Int × Int)))
+pullMinLstmCellAff q1 dState k0 k1 wi wig wfg act =
+  withCellAct act
+    (\ x0 x1 f0 candidateInput candidatePre candidate inputPre forgetPre
+       gateDenom forgetNorm inputNorm previous next ->
+    withAffPair
+      (minLstmStepCotangents 26 forgetNorm previous inputNorm candidate dState)
+      (\ gateCotangents candidateCotangent ->
+       withPair gateCotangents (\ dForget rest0 ->
+       withPair rest0 (\ dPrevious dInput ->
+         let dInputRaw = libdivideS64ScaledAff
+               (qmulAff 26 dInput forgetNorm - qmulAff 26 dForget inputNorm)
+               26 gateDenom
+             dForgetRaw = libdivideS64ScaledAff
+               (qmulAff 26 dForget inputNorm - qmulAff 26 dInput forgetNorm)
+               26 gateDenom
+             dCandidatePre = minLstmCandidatePullAff q1 26 candidateCotangent candidatePre
+             dInputPre = pullQm4Aff 26 q1 q1 dInputRaw inputPre inputPre
+             dForgetPre = pullQm4Aff 26 q1 q1 dForgetRaw forgetPre forgetPre
+             dCandidateInput = qmulAff 26 dCandidatePre wi
+             gWi = qmulAff 26 dCandidatePre candidateInput
+             gWig = qmulAff 26 dInputPre f0
+             gWfg = qmulAff 26 dForgetPre f0
+             dF0 = hsShiftR dCandidateInput 1
+                   + qmulAff 26 dInputPre wig
+                   + qmulAff 26 dForgetPre wfg
+             dF1 = 0 - hsShiftR dCandidateInput 1
+         in split2 dF0 (\ dF0a dF0b ->
+            split2 dF1 (\ dF1a dF1b ->
+            split2 x0 (\ x0a x0b ->
+            split2 x1 (\ x1a x1b ->
+            split2 k0 (\ k0a k0b ->
+            split2 k1 (\ k1a k1b ->
+              let gK0 = qmulAff 26 dF0a (qmulAff 26 k1a x0a)
+                       + qmulAff 26 dF1a (qmulAff 26 k1b x1a)
+                  gK1 = qmulAff 26 dF0b (qmulAff 26 k0a x0b)
+                       + qmulAff 26 dF1b (qmulAff 26 k0b x1b)
+              in MkAffPair (next , dPrevious)
+                   (MkAffPair (gK0 , gK1) (MkAffPair gWi (gWig , gWfg)))))))))))))
 
 {-# COMPILE AGDA2HS eqIntAff #-}
 {-# COMPILE AGDA2HS absAff #-}
