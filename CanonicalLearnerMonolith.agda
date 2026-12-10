@@ -991,6 +991,12 @@ mlStepReady program input =
 
 -- The step primitive reduces to the first visible halting fuel, or remains
 -- neutral when inputs are open/non-normal or the bounded search finds none.
+mlStepKernelSearch : MLTTTerm -> MLTTTerm -> Nat -> Nat -> MLTTTerm
+mlStepKernelSearch program input n bound
+  with mlFindKleeneRun (mlEncode (mlErase program)) n bound
+... | mlSome run = mlNumeral (mlRunFuel run)
+... | mlNone = mlStep program input
+
 mlStepKernel : MLTTTerm -> MLTTTerm -> Nat -> MLTTTerm
 mlStepKernel program input bound
   with mlStepReady program input | mlViewNat input
@@ -998,26 +1004,20 @@ mlStepKernel program input bound
   mlStepKernelSearch program input n bound
 ... | _ | _ = mlStep program input
 
-mlStepKernelSearch : MLTTTerm -> MLTTTerm -> Nat -> Nat -> MLTTTerm
-mlStepKernelSearch program input n bound
-  with mlFindKleeneRun (mlEncode (mlErase program)) n bound
-... | mlSome run = mlNumeral (mlRunFuel run)
-... | mlNone = mlStep program input
-
 -- reflect returns the canonical MLTT trace term for the same first halting
 -- run that step reports. mlQEvalTerm is the syntax-level trace certificate.
+mlReflectKernelSearch : MLTTTerm -> MLTTTerm -> Nat -> Nat -> MLTTTerm
+mlReflectKernelSearch program input n bound
+  with mlFindKleeneRun (mlEncode (mlErase program)) n bound
+... | mlSome run = mlQEvalTerm (mlRunFuel run) (mlRunOutput run)
+... | mlNone = mlReflect program input
+
 mlReflectKernel : MLTTTerm -> MLTTTerm -> Nat -> MLTTTerm
 mlReflectKernel program input bound
   with mlStepReady program input | mlViewNat input
 ... | True | mlNumeralValue n =
   mlReflectKernelSearch program input n bound
 ... | _ | _ = mlReflect program input
-
-mlReflectKernelSearch : MLTTTerm -> MLTTTerm -> Nat -> Nat -> MLTTTerm
-mlReflectKernelSearch program input n bound
-  with mlFindKleeneRun (mlEncode (mlErase program)) n bound
-... | mlSome run = mlQEvalTerm (mlRunFuel run) (mlRunOutput run)
-... | mlNone = mlReflect program input
 
 record MLTTProgramRealizes (program : MLTTTerm) (f : Nat -> Nat) : Set where
   no-eta-equality
