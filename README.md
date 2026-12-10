@@ -9,7 +9,7 @@ The executable path uses signed Q26 fixed-point integers. Runtime arithmetic is 
 The recurrent implementation follows the MinGRU/PufferNet step used by PufferLib:
 
 - Linear input projections produce candidate, update-gate, and highway-gate preactivations.
-- Candidate is x + 1/2 for nonnegative preactivation and the integer Cephes-rational sigmoid for negative preactivation.
+- Candidate is x + 1/2 for nonnegative preactivation and the stable sigmoid derived from the Q26 exponential approximation for negative preactivation.
 - Update and highway gates use the same integer sigmoid approximation.
 - Recurrent state update is h' = h + z * (candidate - h).
 - Output is highway * h' + (1 - highway) * encodedInput.
@@ -66,13 +66,16 @@ This is an in-repository iterative reverse-cotangent evaluator over a fixed-poin
 ## Numeric policy
 
 - Runtime values are integers, booleans, lists, and products.
-- No floating-point or real-valued runtime types are admitted.
-- No transcendental functions are admitted.
-- Roots are replaced by an integer piecewise-linear approximation.
-- The only division path is the approved signed-64 libdivide implementation: one-time descriptor generation and branchfree multiply/shift quotient.
+- No `Float`, `Double`, `Rational`, or `Real` values cross the Agda2HS runtime boundary.
+- `exp`, `log`, and sigmoid are integer-Q26 approximations. No host `Floating` operation or trigonometric function is used at runtime.
+- The exponential uses a range-reduced Cephes-style polynomial. The logarithm uses a normalized atanh series through t^15. Sigmoid uses the stable exponential identity.
+- Rational trigonometry, including spread and quadrance, is not part of the learner's current numerical path. Those operations replace angle-based trigonometry in geometric problems; they do not supply exponential, logarithm, or sigmoid.
+- Roots use integer arithmetic. The factorized Gaussian transform uses the project's bounded integer square-root approximation.
+- The only general division path is the approved signed-64 libdivide implementation: one-time descriptor generation followed by a branchfree multiply/shift quotient.
+- `.ci/TranscendentalSmoke.hs` checks Q26 exponential, logarithm, and sigmoid errors against independent test-only Double calculations.
 - The CI workflow checks opaque Agda2HS host code and the reflected Agda runtime/rewrite manifests.
 
-The sigmoid uses a Cephes-style rational approximation with fixed integer coefficients and libdivide-backed rational evaluation. The coefficients and domain are part of this implementation; this is an approximation, not exact real sigmoid evaluation.
+The exponential uses a Cephes-style range-reduced polynomial with Q26 integer coefficients. The logarithm normalizes its positive input into [1, 2) and evaluates the atanh series through t^15, where t = (m - 1)/(m + 1). The stable sigmoid derives from exp(-abs(x)) and integer division. These kernels use signed Q26 integers at runtime. Their approximation tests use Double only as an independent CI oracle.
 
 ## Constructive theorem layer
 
@@ -101,6 +104,7 @@ This erased interface records the TypeTopology theorem statement; it is not a lo
 ### Randomness, neural libraries, and automatic differentiation
 
 - Hackage Random123: https://hackage.haskell.org/package/Random123
+- Hackage math-functions: https://hackage.haskell.org/package/math-functions
 - Haskell Random123 source: https://github.com/fjarri/haskell-random123
 - Stack extra-deps configuration: https://docs.haskellstack.org/en/stable/configure/yaml/project/#extra-deps
 - Lux.jl: https://lux.csail.mit.edu/
@@ -119,4 +123,8 @@ This repository uses Nix and does not depend on Random123 at runtime; the hand-w
 - Escardo, TypeTopology, DecidabilityOfNonContinuity: https://martinescardo.github.io/TypeTopology/TypeTopology.DecidabilityOfNonContinuity.html
 - Pedrot, Upon This Quote I Will Build My Church Thesis (LICS 2024): https://github.com/ppedrot/quote-mltt-lics24
 
-Pédrot's development is a distinct extension of MLTT with object-language quote/step/reflect constructors and a logical-relations proof of canonicity. Agda's existing reflection API is not itself that extension. This repository currently has no port of Pédrot's syntax, logical relation, or CT_E derivation; the reflection whitelist is a separate compile-time audit.
+The monolith now contains a one-universe `MLTTTerm` syntax with dependent products, Sigma, Nat, Empty, identity, and the `mlQuote`, `mlStep`, and `mlReflect` operators. `mlClosedn` and `mlIsNf` encode the closedness and DNF/neutral guards used by the quotation rules. `mlQuoteKernel` quotes closed normal terms after erasing binder annotations. `mlStepKernel` searches fuel in increasing order, and `mlReflectKernel` builds the corresponding `mlQEvalTerm` trace syntax.
+
+`CTSigma` is the computational form that exposes a program code and per-input fuel witnesses. `CTExists` is the proposition-valued truncated form. It hides the program witness and truncates each computation witness. `--prop` supplies proof-irrelevant `Prop`; `ctSigmaToCTExists` maps computational evidence into the truncated statement.
+
+This is a partial syntax and operator layer, not a complete port of Pédrot's development. The current kernels use the repository's abstract `qStep` interface. The monolith does not yet provide the universal MLTT evaluator, the full eta-contraction behavior of Pédrot's `erase`, a typing judgement for every MLTT constructor, or the logical-relations proof of canonicity and consistency. In particular, `mlStepKernel` and `mlReflectKernel` compute only when the abstract `qStep` equations expose a bounded halting trace. Agda's built-in reflection API remains a separate compile-time facility.
