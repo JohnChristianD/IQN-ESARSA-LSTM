@@ -17,7 +17,7 @@ open import CanonicalLearnerMonolith public
 -- monolith remains independent of learner behavior.
 
 -- The fixed-point implementation retains an exact monoid by representing a
--- sequence as a list of one-step maps. Composition is append. Applying the
+-- rolloutAt as a list of one-step maps. Composition is append. Applying the
 -- composed list executes each fixed-point step in chronological order.
 minLstmStepsAssoc :
   (xs ys zs : List MinLstmStep) ->
@@ -249,11 +249,11 @@ connectedRolloutCRNInvariantDC inv h key0 key1 episode noiseSite blockIndex anti
   where
     rollout = connectedRolloutCRNDC h key0 key1 episode noiseSite blockIndex anti
       counterAt x0 x1 r3 tau qIdx actIdx m0
-    sequence = Exists.val rollout
+    rolloutAt = Exists.val rollout
     stepWitness = AffPair.affSnd (Exists.prf rollout)
 
-    go : (n : Nat) -> inv n (sequence n)
+    go : (n : Nat) -> inv n (rolloutAt n)
     go zero = initOk
     go (suc n) with stepWitness n
-    ... | refl = stepOk n (sequence n) (go n)
+    ... | refl = stepOk n (rolloutAt n) (go n)
 
