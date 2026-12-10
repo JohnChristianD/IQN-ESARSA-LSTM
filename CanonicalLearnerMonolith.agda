@@ -2727,6 +2727,8 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.Eq._==_
       ∷ quote Haskell.Prelude.Ord._<_
       ∷ quote Haskell.Prelude.Ord._<=_
+      ∷ quote Agda.Builtin.Word.primWord64FromNat
+      ∷ quote Agda.Builtin.Word.primWord64ToNat
       ∷ quote Haskell.Prelude.iNumInt
       ∷ quote Haskell.Prelude.iNumberInt
       ∷ quote Haskell.Prelude.iEqInt
@@ -2836,7 +2838,7 @@ learnerBendManifest = record
       ∷ []
   ; runtimeDataTypes =
       quote Int
-      ∷ quote Word
+      ∷ quote Word64
       ∷ quote Bool
       ∷ quote Nat
       ∷ quote List
