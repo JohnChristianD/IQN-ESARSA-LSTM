@@ -1331,7 +1331,7 @@ iterativeChadQmulFanoutRegression sh =
           cotangentWorklist (CotFuelSuc (CotFuelSuc CotFuelZero)) (0 ∷ [])
             ((TapeVar CotIndexZero , qmulAff sh dy0 3)
              ∷ (TapeVar CotIndexZero , qmulAff sh dy1 3) ∷ []))
-      ≡ ((qmulAff sh 1 3 + qmulAff sh 1 3) ∷ []))
+      ≡ ((0 + qmulAff sh 1 3 + qmulAff sh 1 3) ∷ []))
     (eqSym (dupIntSpec 1))
     refl
 
