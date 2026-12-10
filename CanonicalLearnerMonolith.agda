@@ -139,7 +139,6 @@ postulate
   hsBangApp : ∀ {a b : Set} -> (a -> b) -> a -> b
   hsSeq     : ∀ {a b : Set} -> a -> b -> b
   dupInt    : Int -> (Int × Int)
-  dupNat    : Nat -> (Nat × Nat)
   dupBool   : Bool -> (Bool × Bool)
   hsSelectInt : Bool -> Int -> Int -> Int
   hsAbsInt : Int -> Int
@@ -148,8 +147,13 @@ postulate
   libdivideS64BranchfreeDo : Int -> Int × Int -> Int
 
   @0 dupIntSpec : ∀ x -> dupInt x ≡ (x , x)
-  @0 dupNatSpec : ∀ n -> dupNat n ≡ (n , n)
   @0 dupBoolSpec : ∀ b -> dupBool b ≡ (b , b)
+
+dupNat : Nat -> (Nat × Nat)
+dupNat n = (n , n)
+
+@0 dupNatSpec : ∀ n -> dupNat n ≡ (n , n)
+dupNatSpec n = refl
 
 {-# COMPILE AGDA2HS hsShiftR  existing-class #-}
 {-# COMPILE AGDA2HS hsShiftL  existing-class #-}
