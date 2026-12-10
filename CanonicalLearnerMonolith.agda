@@ -2435,7 +2435,7 @@ stepModelRaw h model key0 key1 episode stepIndex noiseSite
                              score qLogPi previousGradient params
                       else params
               in MkModel paramsNext historyNow qLogPi
-                   (if pending then score else 0) True action)))
+                   (if pending then score else 0) True action))))
 
 {-# COMPILE AGDA2HS stepModelRaw #-}
 
