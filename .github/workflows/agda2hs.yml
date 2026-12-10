@@ -92,7 +92,8 @@ jobs:
             /-- Branchfree quotient step/ { inside=0; print; next }
             !inside { print }
           ' <<<"$foreign")"
-          if grep -Eq 'RawPrelude[.](quot|quotRem|div|mod|rem)|(^|[^[:alnum:]_])(quot|div|mod|rem|modulo)([^[:alnum:]_]|$)|[[:space:]]/[[:space:]]' <<<"$hot"; then
+          hot_code="$(sed 's/--.*$//' <<<"$hot")"
+          if grep -Eq 'RawPrelude[.](quot|quotRem|div|mod|rem)|(^|[^[:alnum:]_])(quot|div|mod|rem|modulo)([^[:alnum:]_]|$)|[[:space:]]/[[:space:]]' <<<"$hot_code"; then
             echo "Raw division outside the libdivide setup routine" >&2
             exit 1
           fi
