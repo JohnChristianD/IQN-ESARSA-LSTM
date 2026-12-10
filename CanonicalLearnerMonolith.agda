@@ -1147,22 +1147,22 @@ philox4Q26 :
   Int -> Int -> Int -> Int -> Int -> Int ->
   Int × (Int × (Int × Int))
 centerPhiloxLane0 : Int × (Int × (Int × Int)) -> Int
-centerPhiloxLane0 words = centeredWordQ26 (fst words)
+centerPhiloxLane0 rawWords = centeredWordQ26 (fst rawWords)
 
 centerPhiloxLane1 : Int × (Int × (Int × Int)) -> Int
-centerPhiloxLane1 words = centeredWordQ26 (fst (snd words))
+centerPhiloxLane1 rawWords = centeredWordQ26 (fst (snd rawWords))
 
 centerPhiloxLane2 : Int × (Int × (Int × Int)) -> Int
-centerPhiloxLane2 words = centeredWordQ26 (fst (snd (snd words)))
+centerPhiloxLane2 rawWords = centeredWordQ26 (fst (snd (snd rawWords)))
 
 centerPhiloxLane3 : Int × (Int × (Int × Int)) -> Int
-centerPhiloxLane3 words = centeredWordQ26 (snd (snd (snd words)))
+centerPhiloxLane3 rawWords = centeredWordQ26 (snd (snd (snd rawWords)))
 
 centerPhilox4Q26 : Int × (Int × (Int × Int)) -> Int × (Int × (Int × Int))
-centerPhilox4Q26 words =
-  (centerPhiloxLane0 words,
-    (centerPhiloxLane1 words,
-      (centerPhiloxLane2 words, centerPhiloxLane3 words)))
+centerPhilox4Q26 rawWords =
+  (centerPhiloxLane0 rawWords,
+    (centerPhiloxLane1 rawWords,
+      (centerPhiloxLane2 rawWords, centerPhiloxLane3 rawWords)))
 
 {-# COMPILE AGDA2HS centerPhiloxLane0 #-}
 {-# COMPILE AGDA2HS centerPhiloxLane1 #-}
