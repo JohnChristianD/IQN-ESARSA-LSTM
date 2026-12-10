@@ -2007,64 +2007,176 @@ record BendCertificate : Set where
 learnerBendManifest : BendManifest
 learnerBendManifest = record
   { runtimeRoots =
-      quote stepModelConnected
+      quote initModel
       ∷ quote stepModelConnectedCRN
-      ∷ quote initModel
-      ∷ quote philox4Q26
-      ∷ quote splitNat2
-      ∷ quote splitBool2
-      ∷ quote iterativeCotangents
-      ∷ quote minLstmStepCotangents
-      ∷ quote minLstmSequenceCotangents
+      ∷ quote modelAction
       ∷ []
   ; runtimeWhitelist =
-      quote stepModelConnected
+      quote initModel
+      ∷ quote stepModelConnected
       ∷ quote stepModelConnectedCRN
+      ∷ quote stepModelRaw
+      ∷ quote modelAction
+      ∷ quote withModel
+      ∷ quote withHyper
+      ∷ quote withParam
+      ∷ quote withMinGruFrame
       ∷ quote philox4Q26
-      ∷ quote centerPhilox4Q26
       ∷ quote centeredWordQ26
-      ∷ quote philox4x32Ten
+      ∷ quote philoxSum4Q26
+      ∷ quote normal12Q26
+      ∷ quote sqrtUnitPwlQ26
+      ∷ quote signedSqrtNormalQ26
+      ∷ quote factorizedNoisePairQ26
+      ∷ quote actionNoiseListQ26
+      ∷ quote modelNoiseVectorQ26
+      ∷ quote optimizerNoiseListQ26
+      ∷ quote qmulAff
+      ∷ quote qdivAff
+      ∷ quote absAff
+      ∷ quote signAff
+      ∷ quote minIntAff
+      ∷ quote maxIntAff
+      ∷ quote appendList
+      ∷ quote listLengthInt
+      ∷ quote listZerosInt
+      ∷ quote listSumInt
+      ∷ quote listAtInt
+      ∷ quote listAddInt
+      ∷ quote listScaleInt
+      ∷ quote sigmoidCephesAff
+      ∷ quote pufferCandidateAff
+      ∷ quote polyEvalQ26
+      ∷ quote qlogUnitAff
+      ∷ quote clippedKellyScoreAff
+      ∷ quote clippedKellyLossAff
+      ∷ quote cotIndexOfInt
+      ∷ quote cotTape
+      ∷ quote cotZeros
+      ∷ quote cotangentAccumulate
+      ∷ quote cotangentWorklist
+      ∷ quote iterativeCotangents
+      ∷ quote cotIndexAtParam
+      ∷ quote cotParamValue
+      ∷ quote paramWeights
+      ∷ quote cotNoisyWeight
+      ∷ quote cotFrameNoise
+      ∷ quote cotEncoderExpr
+      ∷ quote cotMinGruStateStepExpr
+      ∷ quote minGruSequenceStateFrom
+      ∷ quote minGruSequenceStateExpr
+      ∷ quote splitLastMinGruFrame
+      ∷ quote minGruSequenceOutputExpr
+      ∷ quote minGruSequenceQExpr
+      ∷ quote evalCotExpr
+      ∷ quote minGruSequenceQValue
+      ∷ quote minGruSequenceQValues
+      ∷ quote minGruSequenceCotangents
+      ∷ quote sortInsertDesc
+      ∷ quote sortDescInt
+      ∷ quote sparseThresholdDesc
+      ∷ quote sparseRawProbs
+      ∷ quote normalizeSparseProbs
+      ∷ quote scaleSparseProbs
+      ∷ quote addSparseResidual
+      ∷ quote sparsemaxProbsAff
+      ∷ quote sampleSparseGo
+      ∷ quote sampleSparsemaxAff
+      ∷ quote withSparseAction
+      ∷ quote paramPairCount
+      ∷ quote scaleSparseScores
+      ∷ quote initialParamStates
+      ∷ quote ensureActionWeights
+      ∷ quote initialBaseWeight
+      ∷ quote initialBaseWeights
+      ∷ quote effectiveWeightsQ26
+      ∷ quote sumTraceDot
+      ∷ quote dutchTraceParams
+      ∷ quote trueOnlineCorrectedGrad
+      ∷ quote stoSignUpdateList
+      ∷ quote clearDutchTraces
+      ∷ quote updateTrueOnlineTransition
+      ∷ quote minGruQActionCount
+      ∷ quote uniformForPolicy
+      ∷ quote minGruApplyStep
+      ∷ quote minGruApplySteps
+      ∷ quote appendMinGruSteps
+      ∷ quote qOne
+      ∷ quote qShift
+      ∷ quote Hyper
+      ∷ quote ParamState
+      ∷ quote Model
+      ∷ quote MinGruFrame
+      ∷ quote MinGruStep
+      ∷ quote SparseAction
+      ∷ quote CotIndex
+      ∷ quote CotExpr
+      ∷ quote CotTape
+      ∷ quote CotFuel
+      ∷ quote CotTapeResult
+      ∷ quote Int
+      ∷ quote Bool
+      ∷ quote Nat
+      ∷ quote List
+      ∷ quote _×_
+      ∷ quote AffPair
+      ∷ quote Agda.Primitive.Level
+      ∷ quote IsTrue
+      ∷ quote IsFalse
+      ∷ quote ⊤
+      ∷ quote True
+      ∷ quote False
+      ∷ quote zero
+      ∷ quote suc
+      ∷ quote tt
+      ∷ quote []
+      ∷ quote _∷_
+      ∷ quote _,_
+      ∷ quote MkHyper
+      ∷ quote MkParam
+      ∷ quote MkModel
+      ∷ quote MkMinGruFrame
+      ∷ quote MkMinGruStep
+      ∷ quote MkSparseAction
+      ∷ quote CotIndexZero
+      ∷ quote CotIndexSuc
+      ∷ quote CotConst
+      ∷ quote CotVar
+      ∷ quote CotAdd
+      ∷ quote CotNeg
+      ∷ quote CotQmul
+      ∷ quote CotSigmoid
+      ∷ quote CotPufferCandidate
+      ∷ quote TapeConst
+      ∷ quote TapeVar
+      ∷ quote TapeAdd
+      ∷ quote TapeNeg
+      ∷ quote TapeQmul
+      ∷ quote TapeSigmoid
+      ∷ quote TapePufferCandidate
+      ∷ quote CotFuelZero
+      ∷ quote CotFuelSuc
+      ∷ quote MkCotTapeResult
+      ∷ quote withCotTapeResult
+      ∷ quote withPair
+      ∷ quote split2
       ∷ quote dupInt
-      ∷ quote dupNat
-      ∷ quote dupBool
       ∷ quote hsShiftR
       ∷ quote hsShiftL
       ∷ quote hsCountLeadingZeros
       ∷ quote hsBangApp
       ∷ quote hsSeq
-      ∷ quote Number.fromNat
+      ∷ quote hsSelectInt
+      ∷ quote hsAbsInt
+      ∷ quote hsMaxInt
+      ∷ quote libdivideS64BranchfreeGen
+      ∷ quote libdivideS64BranchfreeDo
       ∷ quote Haskell.Prelude.Num._+_
       ∷ quote Haskell.Prelude.Num._-_
       ∷ quote Haskell.Prelude.Num._*_
       ∷ quote Haskell.Prelude.Eq._==_
       ∷ quote Haskell.Prelude.Ord._<_
       ∷ quote Haskell.Prelude.Ord._<=_
-      ∷ quote Int
-      ∷ quote Bool
-      ∷ quote Nat
-      ∷ quote IsTrue
-      ∷ quote IsFalse
-      ∷ quote ⊤
-      ∷ quote List
-      ∷ quote _×_
-      ∷ quote AffPair
-      ∷ quote Agda.Primitive.Level
-      ∷ quote True
-      ∷ quote False
-      ∷ quote zero
-      ∷ quote suc
-      ∷ quote IsTrue.itsTrue
-      ∷ quote IsFalse.itsFalse
-      ∷ quote tt
-      ∷ quote []
-      ∷ quote _∷_
-      ∷ quote _,_
-      ∷ quote MkAffPair
-      ∷ quote MkHyper
-      ∷ quote MkParam
-      ∷ quote MkDuelingRes
-      ∷ quote MkCellAct
-      ∷ quote MkModel
       ∷ quote Haskell.Prelude.iNumInt
       ∷ quote Haskell.Prelude.iNumberInt
       ∷ quote Haskell.Prelude.iEqInt
@@ -2072,151 +2184,60 @@ learnerBendManifest = record
       ∷ quote Agda.Primitive.lzero
       ∷ quote Agda.Primitive.lsuc
       ∷ quote Agda.Primitive._⊔_
-      ∷ quote Hyper
-      ∷ quote ParamState
-      ∷ quote Model
-      ∷ quote withPair
-      ∷ quote split2
-      ∷ quote withNatPair
-      ∷ quote splitNat2
-      ∷ quote withBoolPair
-      ∷ quote splitBool2
-      ∷ quote withParam
-      ∷ quote withHyper
-      ∷ quote withDuelingRes
-      ∷ quote withAffPair
-      ∷ quote withCellAct
-      ∷ quote withMinLstmCotangents
-      ∷ quote DuelingRes
-      ∷ quote CellAct
-      ∷ quote hsSelectInt
-      ∷ quote hsAbsInt
-      ∷ quote hsMaxInt
-      ∷ quote split3
-      ∷ quote split4
-      ∷ quote split5
-      ∷ quote split6
-      ∷ quote split7
-      ∷ quote split8
-      ∷ quote eqIntAff
-      ∷ quote absAff
-      ∷ quote monusAff
-      ∷ quote reluAff
-      ∷ quote qmulAff
-      ∷ quote whbfPairAff
-      ∷ quote qm4Aff
-      ∷ quote bitLenPos62Aff
-      ∷ quote libdivideS64BranchfreeGen
-      ∷ quote libdivideS64BranchfreeDo
-      ∷ quote libdivideS64ScaledAff
-      ∷ quote qm4Same
-      ∷ quote qtanhSame
-      ∷ quote qcosPiAff
-      ∷ quote qlogUnitAff
-      ∷ quote listMaxAff
-      ∷ quote quantmoid4UnnormPairsAff
-      ∷ quote quantmoid4SoftStepAff
-      ∷ quote quantmoid4SoftEvalAff
-      ∷ quote duelingAdvSumAff
-      ∷ quote duelingCenterAff
-      ∷ quote stepActionHeadsAff
-
-      ∷ quote minLstmApplyMonoidAff
-      ∷ quote pullQm4Aff
-      ∷ quote pullHuberPinAff
-      ∷ quote pullMinLstmCellAff
-      ∷ quote munchBonusAff
-      ∷ quote streamStepParamAff
-      ∷ quote stepCellFwd
-      ∷ quote CotIndex
-      ∷ quote CotIndexZero
-      ∷ quote CotIndexSuc
-      ∷ quote CotExpr
-      ∷ quote CotVar
-      ∷ quote CotAdd
-      ∷ quote CotMul
-      ∷ quote CotQmul
-      ∷ quote CotTape
-      ∷ quote TapeVar
-      ∷ quote TapeAdd
-      ∷ quote TapeMul
-      ∷ quote TapeQmul
-      ∷ quote CotFuel
-      ∷ quote CotFuelZero
-      ∷ quote CotFuelSuc
-      ∷ quote cotFuelAdd
-      ∷ quote CotTapeResult
-      ∷ quote MkCotTapeResult
-      ∷ quote withCotTapeResult
-      ∷ quote cotTape
-      ∷ quote cotZeros
-      ∷ quote cotangentAccumulate
-      ∷ quote cotangentWorklist
-      ∷ quote iterativeCotangents
-      ∷ quote cotangentFour
-      ∷ quote withCotangentFour
-      ∷ quote minLstmStepCotangents
-      ∷ quote MinLstmStep
-      ∷ quote MkMinLstmStep
-      ∷ quote cotIndexForget
-      ∷ quote cotIndexInput
-      ∷ quote cotIndexCandidate
-      ∷ quote cotStepCount
-      ∷ quote cotSequenceShape
-      ∷ quote minLstmSequenceExpr
-      ∷ quote minLstmSequenceCotangents
-      ∷ quote appendMinLstmSteps
-      ∷ quote applyMinLstmStep
-      ∷ quote applyMinLstmSteps
-      ∷ quote initActionHeads
-      ∷ quote initModel
-      ∷ quote stepModelRaw
-      ∷ quote sequenceModel
-      ∷ quote champHyper
       ∷ []
   ; chadRoots =
-      quote minLstmStepCotangents
-      ∷ quote minLstmSequenceCotangents
+      quote minGruSequenceCotangents
+      ∷ quote minGruSequenceQExpr
       ∷ []
   ; chadWhitelist =
-      quote minLstmStepCotangents
-      ∷ quote minLstmSequenceCotangents
-      ∷ quote minLstmSequenceExpr
-      ∷ quote cotIndexForget
-      ∷ quote cotIndexInput
-      ∷ quote cotIndexCandidate
-      ∷ quote cotStepCount
-      ∷ quote cotSequenceShape
-      ∷ quote iterativeCotangents
+      quote minGruSequenceCotangents
+      ∷ quote minGruSequenceQExpr
+      ∷ quote minGruSequenceStateExpr
+      ∷ quote minGruSequenceStateFrom
+      ∷ quote minGruSequenceOutputExpr
+      ∷ quote cotMinGruStateStepExpr
+      ∷ quote cotEncoderExpr
+      ∷ quote cotNoisyWeight
+      ∷ quote cotFrameNoise
+      ∷ quote cotIndexAtParam
+      ∷ quote cotParamValue
+      ∷ quote paramWeights
       ∷ quote cotTape
       ∷ quote cotFuelAdd
       ∷ quote withCotTapeResult
       ∷ quote cotZeros
       ∷ quote cotangentAccumulate
       ∷ quote cotangentWorklist
-      ∷ quote cotangentFour
-      ∷ quote withCotangentFour
+      ∷ quote iterativeCotangents
       ∷ quote CotIndex
       ∷ quote CotExpr
       ∷ quote CotTape
       ∷ quote CotFuel
       ∷ quote CotTapeResult
-      ∷ quote MinLstmStep
-      ∷ quote CotIndexZero
-      ∷ quote CotIndexSuc
+      ∷ quote CotConst
       ∷ quote CotVar
       ∷ quote CotAdd
-      ∷ quote CotMul
+      ∷ quote CotNeg
       ∷ quote CotQmul
+      ∷ quote CotSigmoid
+      ∷ quote CotPufferCandidate
+      ∷ quote TapeConst
       ∷ quote TapeVar
       ∷ quote TapeAdd
-      ∷ quote TapeMul
+      ∷ quote TapeNeg
       ∷ quote TapeQmul
+      ∷ quote TapeSigmoid
+      ∷ quote TapePufferCandidate
       ∷ quote CotFuelZero
       ∷ quote CotFuelSuc
       ∷ quote MkCotTapeResult
-      ∷ quote MkMinLstmStep
       ∷ quote qmulAff
+      ∷ quote qdivAff
+      ∷ quote sigmoidCephesAff
+      ∷ quote pufferCandidateAff
+      ∷ quote polyEvalQ26
+      ∷ quote listAtInt
+      ∷ quote listLengthInt
       ∷ quote split2
       ∷ quote withPair
       ∷ quote dupInt
@@ -2225,11 +2246,8 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.Num._-_
       ∷ quote Haskell.Prelude.Num._*_
       ∷ quote Int
-      ∷ quote Nat
       ∷ quote List
       ∷ quote _×_
-      ∷ quote AffPair
-      ∷ quote MkAffPair
       ∷ quote zero
       ∷ quote suc
       ∷ quote []
@@ -2250,8 +2268,7 @@ learnerBendManifest = record
       ∷ quote philox4x32Ten
       ∷ []
   ; trustedPrimitives =
-      quote Number.fromNat
-      ∷ quote Haskell.Prelude.Num._+_
+      quote Haskell.Prelude.Num._+_
       ∷ quote Haskell.Prelude.Num._-_
       ∷ quote Haskell.Prelude.Num._*_
       ∷ quote Haskell.Prelude.Eq._==_
@@ -2266,7 +2283,6 @@ learnerBendManifest = record
       ∷ quote _×_
       ∷ quote Agda.Primitive.Level
       ∷ []
-
   ; runtimeDataTypes =
       quote Int
       ∷ quote Bool
@@ -2280,17 +2296,16 @@ learnerBendManifest = record
       ∷ quote AffPair
       ∷ quote Hyper
       ∷ quote ParamState
-      ∷ quote DuelingRes
-      ∷ quote CellAct
       ∷ quote Model
+      ∷ quote MinGruFrame
+      ∷ quote MinGruStep
+      ∷ quote SparseAction
       ∷ quote CotIndex
       ∷ quote CotExpr
       ∷ quote CotTape
       ∷ quote CotFuel
       ∷ quote CotTapeResult
-      ∷ quote MinLstmStep
       ∷ []
-
   ; dataConstructors =
       quote True
       ∷ quote False
@@ -2305,27 +2320,32 @@ learnerBendManifest = record
       ∷ quote MkAffPair
       ∷ quote MkHyper
       ∷ quote MkParam
-      ∷ quote MkDuelingRes
-      ∷ quote MkCellAct
       ∷ quote MkModel
+      ∷ quote MkMinGruFrame
+      ∷ quote MkMinGruStep
+      ∷ quote MkSparseAction
       ∷ quote CotIndexZero
       ∷ quote CotIndexSuc
+      ∷ quote CotConst
       ∷ quote CotVar
       ∷ quote CotAdd
-      ∷ quote CotMul
+      ∷ quote CotNeg
       ∷ quote CotQmul
+      ∷ quote CotSigmoid
+      ∷ quote CotPufferCandidate
+      ∷ quote TapeConst
       ∷ quote TapeVar
       ∷ quote TapeAdd
-      ∷ quote TapeMul
+      ∷ quote TapeNeg
       ∷ quote TapeQmul
+      ∷ quote TapeSigmoid
+      ∷ quote TapePufferCandidate
       ∷ quote CotFuelZero
       ∷ quote CotFuelSuc
       ∷ quote MkCotTapeResult
-      ∷ quote MkMinLstmStep
       ∷ []
   ; trustedInstances =
-      quote Haskell.Prelude.iNumberNat
-      ∷ quote Haskell.Prelude.iNumNat
+      quote Haskell.Prelude.iNumNat
       ∷ quote Haskell.Prelude.iEqNat
       ∷ quote Haskell.Prelude.iOrdNat
       ∷ quote Haskell.Prelude.iNumInt
@@ -2371,7 +2391,6 @@ learnerBendManifest = record
       ∷ quote withBoolPair
       ∷ []
   }
-
 -- ============================================================================
 -- PART IV. PURE WHITELIST STRICT-AFFINE + BEND2 + REWRITE + SMN/DDC + CHAD
 -- ============================================================================
