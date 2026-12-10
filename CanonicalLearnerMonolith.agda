@@ -866,6 +866,86 @@ canonicalLearnerSemantics =
   mkCanonicalLearnerSemantics qStepStationary qStepSmn
 
 
+-- Affine copy combinators and their equations belong to Section I.
+withPair : ∀ {a : Set} -> (Int × Int) -> (Int -> Int -> a) -> a
+withPair (x , y) k = k x y
+
+split2 : ∀ {a : Set} -> Int -> (Int -> Int -> a) -> a
+split2 x k = withPair (dupInt x) k
+
+withNatPair : ∀ {a : Set} -> (Nat × Nat) -> (Nat -> Nat -> a) -> a
+withNatPair (x , y) k = k x y
+
+splitNat2 : ∀ {a : Set} -> Nat -> (Nat -> Nat -> a) -> a
+splitNat2 x k = withNatPair (dupNat x) k
+
+withBoolPair : ∀ {a : Set} -> (Bool × Bool) -> (Bool -> Bool -> a) -> a
+withBoolPair (x , y) k = k x y
+
+splitBool2 : ∀ {a : Set} -> Bool -> (Bool -> Bool -> a) -> a
+splitBool2 x k = withBoolPair (dupBool x) k
+
+{-# COMPILE AGDA2HS withNatPair #-}
+{-# COMPILE AGDA2HS splitNat2 #-}
+{-# COMPILE AGDA2HS withBoolPair #-}
+{-# COMPILE AGDA2HS splitBool2 #-}
+
+split3 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> a) -> a
+split3 x k =
+  split2 x (\ x0 x12 ->
+    split2 x12 (\ x1 x2 -> k x0 x1 x2))
+
+split4 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> a) -> a
+split4 x k =
+  split2 x (\ x01 x23 ->
+    split2 x01 (\ x0 x1 ->
+      split2 x23 (\ x2 x3 -> k x0 x1 x2 x3)))
+
+split5 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> a) -> a
+split5 x k =
+  split2 x (\ x01 x24 ->
+    split2 x01 (\ x0 x1 ->
+      split3 x24 (\ x2 x3 x4 -> k x0 x1 x2 x3 x4)))
+
+split6 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
+split6 x k =
+  split2 x (\ x02 x35 ->
+    split3 x02 (\ x0 x1 x2 ->
+      split3 x35 (\ x3 x4 x5 -> k x0 x1 x2 x3 x4 x5)))
+
+split7 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
+split7 x k =
+  split2 x (\ x02 x36 ->
+    split3 x02 (\ x0 x1 x2 ->
+      split4 x36 (\ x3 x4 x5 x6 -> k x0 x1 x2 x3 x4 x5 x6)))
+
+split8 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
+split8 x k =
+  split2 x (\ x03 x47 ->
+    split4 x03 (\ x0 x1 x2 x3 ->
+      split4 x47 (\ x4 x5 x6 x7 -> k x0 x1 x2 x3 x4 x5 x6 x7)))
+
+@0 split2Spec : ∀ {@0 a : Set} (x : Int) (k : Int -> Int -> a) -> split2 x k ≡ k x x
+split2Spec x k = bendRwt (\ p -> withPair p k ≡ k x x) (eqSym (dupIntSpec x)) refl
+
+@0 splitNat2Spec : ∀ {@0 a : Set} (x : Nat) (k : Nat -> Nat -> a) -> splitNat2 x k ≡ k x x
+splitNat2Spec x k =
+  bendRwt (\ p -> withNatPair p k ≡ k x x) (eqSym (dupNatSpec x)) refl
+
+@0 splitBool2Spec : ∀ {@0 a : Set} (x : Bool) (k : Bool -> Bool -> a) -> splitBool2 x k ≡ k x x
+splitBool2Spec x k =
+  bendRwt (\ p -> withBoolPair p k ≡ k x x) (eqSym (dupBoolSpec x)) refl
+
+{-# COMPILE AGDA2HS withPair #-}
+{-# COMPILE AGDA2HS split2 #-}
+{-# COMPILE AGDA2HS split3 #-}
+{-# COMPILE AGDA2HS split4 #-}
+{-# COMPILE AGDA2HS split5 #-}
+{-# COMPILE AGDA2HS split6 #-}
+{-# COMPILE AGDA2HS split7 #-}
+{-# COMPILE AGDA2HS split8 #-}
+
+
 -- ============================================================================
 -- SECTION II. PHILOX4X32-10
 --
@@ -1058,83 +1138,6 @@ philoxSum4Q26 (word0 , (word1 , (word2 , word3))) =
 -- RNN runtime helpers and learner implementation continue below.
 -- ============================================================================
 
-withPair : ∀ {a : Set} -> (Int × Int) -> (Int -> Int -> a) -> a
-withPair (x , y) k = k x y
-
-split2 : ∀ {a : Set} -> Int -> (Int -> Int -> a) -> a
-split2 x k = withPair (dupInt x) k
-
-withNatPair : ∀ {a : Set} -> (Nat × Nat) -> (Nat -> Nat -> a) -> a
-withNatPair (x , y) k = k x y
-
-splitNat2 : ∀ {a : Set} -> Nat -> (Nat -> Nat -> a) -> a
-splitNat2 x k = withNatPair (dupNat x) k
-
-withBoolPair : ∀ {a : Set} -> (Bool × Bool) -> (Bool -> Bool -> a) -> a
-withBoolPair (x , y) k = k x y
-
-splitBool2 : ∀ {a : Set} -> Bool -> (Bool -> Bool -> a) -> a
-splitBool2 x k = withBoolPair (dupBool x) k
-
-{-# COMPILE AGDA2HS withNatPair #-}
-{-# COMPILE AGDA2HS splitNat2 #-}
-{-# COMPILE AGDA2HS withBoolPair #-}
-{-# COMPILE AGDA2HS splitBool2 #-}
-
-split3 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> a) -> a
-split3 x k =
-  split2 x (\ x0 x12 ->
-    split2 x12 (\ x1 x2 -> k x0 x1 x2))
-
-split4 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> a) -> a
-split4 x k =
-  split2 x (\ x01 x23 ->
-    split2 x01 (\ x0 x1 ->
-      split2 x23 (\ x2 x3 -> k x0 x1 x2 x3)))
-
-split5 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> a) -> a
-split5 x k =
-  split2 x (\ x01 x24 ->
-    split2 x01 (\ x0 x1 ->
-      split3 x24 (\ x2 x3 x4 -> k x0 x1 x2 x3 x4)))
-
-split6 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
-split6 x k =
-  split2 x (\ x02 x35 ->
-    split3 x02 (\ x0 x1 x2 ->
-      split3 x35 (\ x3 x4 x5 -> k x0 x1 x2 x3 x4 x5)))
-
-split7 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
-split7 x k =
-  split2 x (\ x02 x36 ->
-    split3 x02 (\ x0 x1 x2 ->
-      split4 x36 (\ x3 x4 x5 x6 -> k x0 x1 x2 x3 x4 x5 x6)))
-
-split8 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
-split8 x k =
-  split2 x (\ x03 x47 ->
-    split4 x03 (\ x0 x1 x2 x3 ->
-      split4 x47 (\ x4 x5 x6 x7 -> k x0 x1 x2 x3 x4 x5 x6 x7)))
-
-@0 split2Spec : ∀ {@0 a : Set} (x : Int) (k : Int -> Int -> a) -> split2 x k ≡ k x x
-split2Spec x k = bendRwt (\ p -> withPair p k ≡ k x x) (eqSym (dupIntSpec x)) refl
-
-@0 splitNat2Spec : ∀ {@0 a : Set} (x : Nat) (k : Nat -> Nat -> a) -> splitNat2 x k ≡ k x x
-splitNat2Spec x k =
-  bendRwt (\ p -> withNatPair p k ≡ k x x) (eqSym (dupNatSpec x)) refl
-
-@0 splitBool2Spec : ∀ {@0 a : Set} (x : Bool) (k : Bool -> Bool -> a) -> splitBool2 x k ≡ k x x
-splitBool2Spec x k =
-  bendRwt (\ p -> withBoolPair p k ≡ k x x) (eqSym (dupBoolSpec x)) refl
-
-{-# COMPILE AGDA2HS withPair #-}
-{-# COMPILE AGDA2HS split2 #-}
-{-# COMPILE AGDA2HS split3 #-}
-{-# COMPILE AGDA2HS split4 #-}
-{-# COMPILE AGDA2HS split5 #-}
-{-# COMPILE AGDA2HS split6 #-}
-{-# COMPILE AGDA2HS split7 #-}
-{-# COMPILE AGDA2HS split8 #-}
 
 qmulAff : Int -> Int -> Int -> Int
 qmulAff sh a b = hsShiftR (a * b) sh
