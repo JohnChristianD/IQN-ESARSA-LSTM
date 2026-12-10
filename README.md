@@ -35,7 +35,7 @@ The scalar TD error includes the Munchausen log-policy terms. The learner sends 
 
 ## NoisyNet and common random numbers
 
-Noise is generated from counter-addressed Philox4x32-10. The host implementation uses only the existing Word32/Word64 and bit-operation imports. It does not add Hackage Random123 as a runtime dependency. The Hackage package and its Haskell source are algorithm references and cross-checks for round constants, key scheduling, and counter layout.
+Noise is generated from counter-addressed Philox4x32-10, implemented as a pure Agda `Nat` core in the Philox section. Each intermediate word is explicitly reduced modulo 2^32, and the ten-round key schedule, multiply-high/low steps, and XOR operations are reducible by Agda. The extraction uses this same Agda definition; it does not carry a second Haskell Philox implementation or a Hackage Random123 runtime dependency. The implementation is checked against Random123 v1.07 / Hackage zero and nonzero 4x32 reference vectors.
 
 The counter is addressed by key words plus episode, step, noise-site, and block coordinates. Identical keys and coordinates reproduce the same noise independent of iteration order, allowing paired policies and evaluation runs to share common random numbers. Antithetic mode negates selected centered noise lanes. Factorized Gaussian weight noise uses the Fortunato transform f(x)=sign(x)*sqrt(abs(x)), approximated by a bounded piecewise-linear integer square-root map. Its Gaussian-like input is a twelve-uniform sum, centered and scaled in Q26.
 
@@ -45,7 +45,7 @@ CI executes .ci/PhiloxSmoke.hs against the published zero-key, zero-counter Phil
 
 All mean and noise-scale parameters share one global optimizer. Momentum is absent (beta1=0). The per-parameter envelope is updated by a decaying maximum of absolute gradient magnitude; the perturbation vector is counter-based; the update uses the sign of gradient plus envelope-scaled noise. Decoupled L2 weight decay is applied uniformly to every parameter.
 
-This is the StoSignSGD-v2 update family: momentum-smoothed gradient, a beta2-damped coordinatewise maximum envelope, independent uniform structural noise, stochastic sign, and decoupled weight decay. With beta1=0, the momentum state reduces to the current gradient. The project deliberately uses a single global beta2/decay/learning-rate configuration.
+The update kernel is the beta1=0 specialization of the StoSignSGD-v2 equation: the supplied gradient is used directly, the coordinatewise envelope is updated by a beta2-damped maximum, Philox supplies the signed Q26 perturbation, and decoupled L2 decay is applied. The supplied gradient is the learner's robust-score-weighted True-Online SARSA/Dutch-trace correction, not a minibatch gradient. Its finite Q26 noise lies on [-1,1), and signAff returns zero on an exact tie; the paper's continuous-uniform unbiasedness identity therefore remains a separate proof obligation for this discrete implementation.
 
 The robust score is the derivative of the project-defined Kelly log-quadratic loss
 
@@ -58,6 +58,10 @@ with its score clipped to a bounded interval. The integer implementation uses an
 The recurrent Q expression is assembled across stored episode frames as one cotangent AST with shared parameter variables. cotTape constructs a reverse tape and exact worklist fuel; cotangentWorklist accumulates cotangents iteratively. The CHAD root and whitelist enumerate this AST, constructors, tape rules, and evaluator dependencies. There is no handwritten BPTT recursion.
 
 This is an in-repository iterative reverse-cotangent evaluator over a fixed-point computational graph. Its Q26 multiply rule is a straight-through fixed-point cotangent rule; it is not a claim that a discontinuous rounded integer function has an ordinary derivative over the integers. The episode frame tape grows with episode length. The current design trades memory for replaying the complete recurrent expression under the current parameter values.
+
+## Source organization
+
+`CanonicalLearnerMonolith.agda` has three domain sections: Section I contains metatheory and metaprogramming (including the reflection/manifest closure at the end, where the quoted runtime declarations are already in scope); Section II contains the pure Philox4x32-10 specification and Q26 adapters; Section III contains the RNN learner and iterative CHAD runtime. Shared Agda2HS primitives remain in a short host prelude. No additional Agda module is required.
 
 ## Numeric policy
 
