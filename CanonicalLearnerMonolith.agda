@@ -1154,6 +1154,15 @@ philox4Q26 key0 key1 episode stepIndex site block
 {-# COMPILE AGDA2HS centeredWordQ26 #-}
 {-# COMPILE AGDA2HS philox4Q26 #-}
 
+philoxFirstQ26 : Int × (Int × (Int × Int)) -> Int
+philoxFirstQ26 (first , _) = first
+
+philoxSecondQ26 : Int × (Int × (Int × Int)) -> Int
+philoxSecondQ26 (_ , (second , _)) = second
+
+{-# COMPILE AGDA2HS philoxFirstQ26 #-}
+{-# COMPILE AGDA2HS philoxSecondQ26 #-}
+
 philoxSum4Q26 : Int × (Int × (Int × Int)) -> Int
 philoxSum4Q26 (a , (b , (c , d))) = a + b + c + d
 
@@ -1734,37 +1743,89 @@ paramPairCount [] = 0
 paramPairCount (_ ∷ _ ∷ rest) = 1 + paramPairCount rest
 paramPairCount _ = 0
 
+minGruQActionCount : List ParamState -> Int
+minGruQActionCount params =
+  hsMaxInt 1 (intDivAff (paramPairCount params - 9) 2)
+
 scaleSparseScores : Int -> List Int -> List Int
 scaleSparseScores _ [] = []
 scaleSparseScores tau (q ∷ qs) =
   qdivAff 26 q (hsMaxInt tau 1) ∷ scaleSparseScores tau qs
 
-initialParamStates : Int -> List Int -> List ParamState
-initialParamStates _ [] = []
-initialParamStates sigma (w ∷ ws) =
-  MkParam w 0 0 ∷ MkParam sigma 0 0 ∷ initialParamStates sigma ws
+initialParamStates : List Int -> List Int -> List ParamState
+initialParamStates [] [] = []
+initialParamStates (mean ∷ means) (sigma ∷ sigmas) =
+  MkParam mean 0 0 ∷ MkParam sigma 0 0 ∷
+  initialParamStates means sigmas
+initialParamStates _ _ = []
 
 ensureActionWeights : List Int -> List Int
 ensureActionWeights [] = 0 ∷ []
 ensureActionWeights xs = xs
 
-initialBaseWeight : Int -> Int -> Int
-initialBaseWeight seed index =
-  withPair (philox4Q26 seed (seed + 2654435769) 0 0 77 index)
-    (\ first _ -> first)
+uniformInitValue : Int -> Int -> Int -> Int
+uniformInitValue seed index fanIn =
+  let raw = philox4Q26 seed (seed + 2654435769) 0 0 701 index
+      centered = philoxSecondQ26 raw
+  in qmulAff 26 centered (invSqrtQ26 fanIn)
 
-initialBaseWeights : Int -> List Int
-initialBaseWeights seed =
-  initialBaseWeight seed 0 ∷ initialBaseWeight seed 1 ∷
-  initialBaseWeight seed 2 ∷ initialBaseWeight seed 3 ∷
-  initialBaseWeight seed 4 ∷ []
+sparseMaskInitial : Int -> Int -> Int -> Int
+sparseMaskInitial seed index value =
+  let raw = philox4Q26 seed (seed + 2654435769) 0 0 702 index
+      mask = philoxFirstQ26 raw
+  in if absAff mask < 63753421 then 0 else value
+
+sparseInitMean : Int -> Int -> Int -> Int
+sparseInitMean seed index fanIn =
+  sparseMaskInitial seed index (uniformInitValue seed (index + 1000) fanIn)
+
+actionMeanValues : Int -> Int -> List Int -> List Int
+actionMeanValues _ _ [] = []
+actionMeanValues seed index (weight ∷ weights) =
+  sparseMaskInitial seed index weight ∷
+  uniformInitValue seed (index + 1) 1 ∷
+  actionMeanValues seed (index + 2) weights
+
+actionSigmaValues : Int -> Int -> List Int
+actionSigmaValues stdInit actionCount =
+  let biasSigma = qmulAff 26 stdInit (invSqrtQ26 actionCount)
+  in stdInit ∷ biasSigma ∷ actionSigmaValuesTail stdInit biasSigma actionCount
+
+actionSigmaValuesTail : Int -> Int -> Int -> List Int
+actionSigmaValuesTail _ _ count | count <= 0 = []
+actionSigmaValuesTail weightSigma biasSigma count =
+  weightSigma ∷ biasSigma ∷
+  actionSigmaValuesTail weightSigma biasSigma (count - 1)
+
+networkMeanValues : Int -> List Int -> List Int
+networkMeanValues seed actions =
+  sparseInitMean seed 0 2 ∷
+  sparseInitMean seed 1 2 ∷
+  uniformInitValue seed 2 2 ∷
+  sparseInitMean seed 3 1 ∷
+  uniformInitValue seed 4 1 ∷
+  sparseInitMean seed 5 1 ∷
+  uniformInitValue seed 6 1 ∷
+  sparseInitMean seed 7 1 ∷
+  uniformInitValue seed 8 1 ∷
+  actionMeanValues seed 9 actions
+
+networkSigmaValues : Int -> Int -> List Int
+networkSigmaValues stdInit actionCount =
+  let encoderSigma = qmulAff 26 stdInit (invSqrtQ26 2)
+  in encoderSigma ∷ encoderSigma ∷ stdInit ∷
+     stdInit ∷ stdInit ∷ stdInit ∷ stdInit ∷ stdInit ∷ stdInit ∷
+     actionSigmaValuesTail stdInit
+       (qmulAff 26 stdInit (invSqrtQ26 actionCount)) actionCount
 
 initModel : Hyper -> Int -> List Int -> Model
 initModel h seed actionWeights =
-  withHyper h (\ qOne _ _ _ _ _ _ _ _ _ noiseScale _ ->
-    let baseWeights = initialBaseWeights seed
-        allWeights = appendList baseWeights (ensureActionWeights actionWeights)
-        params = initialParamStates noiseScale allWeights
+  withHyper h (\ _ _ _ _ _ _ _ _ _ _ noiseScale _ ->
+    let actions = ensureActionWeights actionWeights
+        actionCount = listLengthInt actions
+        means = networkMeanValues seed actions
+        sigmas = networkSigmaValues noiseScale actionCount
+        params = initialParamStates means sigmas
     in MkModel params [] 0 0 False 0)
 
 {-# COMPILE AGDA2HS initModel #-}
@@ -1834,9 +1895,8 @@ optimizerUniformList key0 key1 episode stepIndex site anti count =
     go index remaining =
       if remaining <= 0 then []
       else
-        let uniform = withPair
+        let uniform = philoxFirstQ26
               (philox4Q26 key0 key1 episode stepIndex site index)
-              (\ first _ -> first)
             noise = hsSelectInt anti (0 - uniform) uniform
         in noise ∷ go (index + 1) (remaining - 1)
 
@@ -1874,9 +1934,8 @@ minGruQActionCount params = hsMaxInt 1 (paramPairCount params - 5)
 
 uniformForPolicy : Int -> Int -> Int -> Int -> Int -> Bool -> Int
 uniformForPolicy key0 key1 episode stepIndex site anti =
-  let raw = withPair
+  let raw = philoxFirstQ26
         (philox4Q26 key0 key1 episode stepIndex (site + 99) 0)
-        (\ first _ -> first)
       positive = hsSelectInt (raw < 0) (raw + 67108864) raw
   in hsSelectInt anti (67108863 - positive) positive
 
