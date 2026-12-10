@@ -942,7 +942,7 @@ philoxRound32 key0 key1 round (c0 , (c1 , (c2 , c3))) =
        withNatPair (philoxMulHiLo32 c2 3449720151) (\ hi1 lo1 ->
          (xorWord32 (xorWord32 hi1 c1) roundKey0 ,
            (lo1 ,
-             (xorWord32 (xorWord32 hi0 c3) roundKey1 , lo0)))))
+             (xorWord32 (xorWord32 hi0 c3) roundKey1 , lo0))))))
 
 philoxRounds32 :
   Nat -> Nat -> Nat -> Nat ->
