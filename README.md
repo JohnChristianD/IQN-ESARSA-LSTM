@@ -75,8 +75,6 @@ This is an in-repository iterative reverse-cotangent evaluator over a fixed-poin
 - `.ci/TranscendentalSmoke.hs` checks Q26 exponential, logarithm, and sigmoid errors against independent test-only Double calculations.
 - The CI workflow checks opaque Agda2HS host code and the reflected Agda runtime/rewrite manifests.
 
-The exponential uses a Cephes-style range-reduced polynomial with Q26 integer coefficients. The logarithm normalizes its positive input into [1, 2) and evaluates the atanh series through t^15, where t = (m - 1)/(m + 1). The stable sigmoid derives from exp(-abs(x)) and integer division. These kernels use signed Q26 integers at runtime. Their approximation tests use Double only as an independent CI oracle.
-
 ## Constructive theorem layer
 
 All neural-network-specific statements are in CanonicalLearnerTheorems.agda; TheoremsMonolith.agda remains the general logic/metatheory layer. The theorem module proves MinGRU sequence-monoid laws and constructive dependent-choice rollout/invariant statements.
@@ -104,7 +102,7 @@ This erased interface records the TypeTopology theorem statement; it is not a lo
 ### Randomness, neural libraries, and automatic differentiation
 
 - Hackage Random123: https://hackage.haskell.org/package/Random123
-- Hackage math-functions: https://hackage.haskell.org/package/math-functions
+- Hackage math-functions (algorithm/API comparison only; not imported): https://hackage.haskell.org/package/math-functions
 - Haskell Random123 source: https://github.com/fjarri/haskell-random123
 - Stack extra-deps configuration: https://docs.haskellstack.org/en/stable/configure/yaml/project/#extra-deps
 - Lux.jl: https://lux.csail.mit.edu/
