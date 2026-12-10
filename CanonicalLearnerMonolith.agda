@@ -1880,10 +1880,6 @@ paramPairCount [] = 0
 paramPairCount (_ ∷ _ ∷ rest) = 1 + paramPairCount rest
 paramPairCount _ = 0
 
-minGruQActionCount : List ParamState -> Int
-minGruQActionCount params =
-  hsMaxInt 1 (intDivAff (paramPairCount params - 9) 2)
-
 scaleSparseScores : Int -> List Int -> List Int
 scaleSparseScores _ [] = []
 scaleSparseScores tau (q ∷ qs) =
