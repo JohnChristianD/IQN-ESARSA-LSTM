@@ -1423,7 +1423,7 @@ withCotTapeResult (MkCotTapeResult tape fuel value) k = k tape fuel value
 {-# COMPILE AGDA2HS withCotTapeResult #-}
 
 cotTape : CotExpr -> CotTapeResult
-cotTape (CotConst _) = MkCotTapeResult TapeConst (CotFuelSuc CotFuelZero) 0
+cotTape (CotConst value) = MkCotTapeResult TapeConst (CotFuelSuc CotFuelZero) value
 cotTape (CotVar index value) =
   MkCotTapeResult (TapeVar index) (CotFuelSuc CotFuelZero) value
 cotTape (CotAdd left right) =
