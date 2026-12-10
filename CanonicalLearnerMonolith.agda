@@ -1148,16 +1148,28 @@ centeredWordQ26 word = hsShiftR (word - 2147483648) 5
 philox4Q26 :
   Int -> Int -> Int -> Int -> Int -> Int ->
   Int × (Int × (Int × Int))
+centerPhiloxLane0 : Int × (Int × (Int × Int)) -> Int
+centerPhiloxLane0 words = centeredWordQ26 (fst words)
+
+centerPhiloxLane1 : Int × (Int × (Int × Int)) -> Int
+centerPhiloxLane1 words = centeredWordQ26 (fst (snd words))
+
+centerPhiloxLane2 : Int × (Int × (Int × Int)) -> Int
+centerPhiloxLane2 words = centeredWordQ26 (fst (snd (snd words)))
+
+centerPhiloxLane3 : Int × (Int × (Int × Int)) -> Int
+centerPhiloxLane3 words = centeredWordQ26 (snd (snd (snd words)))
+
 centerPhilox4Q26 : Int × (Int × (Int × Int)) -> Int × (Int × (Int × Int))
 centerPhilox4Q26 words =
-  let r0 = fst words
-      rest0 = snd words
-      r1 = fst rest0
-      rest1 = snd rest0
-      r2 = fst rest1
-      r3 = snd rest1
-  in (centeredWordQ26 r0,
-       (centeredWordQ26 r1, (centeredWordQ26 r2, centeredWordQ26 r3)))
+  (centerPhiloxLane0 words,
+    (centerPhiloxLane1 words,
+      (centerPhiloxLane2 words, centerPhiloxLane3 words)))
+
+{-# COMPILE AGDA2HS centerPhiloxLane0 #-}
+{-# COMPILE AGDA2HS centerPhiloxLane1 #-}
+{-# COMPILE AGDA2HS centerPhiloxLane2 #-}
+{-# COMPILE AGDA2HS centerPhiloxLane3 #-}
 
 philox4Q26 key0 key1 episode stepIndex site block =
   centerPhilox4Q26
@@ -2079,6 +2091,10 @@ learnerBendManifest = record
       ∷ quote philox4Q26
       ∷ quote centeredWordQ26
       ∷ quote centerPhilox4Q26
+      ∷ quote centerPhiloxLane0
+      ∷ quote centerPhiloxLane1
+      ∷ quote centerPhiloxLane2
+      ∷ quote centerPhiloxLane3
       ∷ quote philoxFirstQ26
       ∷ quote philoxSecondQ26
       ∷ quote philoxSum4Q26
