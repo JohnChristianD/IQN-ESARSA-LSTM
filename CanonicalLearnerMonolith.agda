@@ -1749,8 +1749,8 @@ stepCellFwd q1 sA sB k0 k1 wi wig wfg c x0 x1 =
        in split2 candidateInput (\ ci0 ciCache ->
           let candidatePre = qmulAff 26 wi ci0
           in split2 candidatePre (\ cp0 cpCache ->
-             split2 q1 (\ qSigInput qSigForget ->
-               let candidate = minLstmCandidateAff q1 cp0
+             split3 q1 (\ qCandidate qSigInput qSigForget ->
+               let candidate = minLstmCandidateAff qCandidate cp0
                    inputPre = qmulAff 26 wig f0InputGate
                    forgetPre = qmulAff 26 wfg f0ForgetGate
                in split2 inputPre (\ ig0 igCache ->
@@ -1788,81 +1788,46 @@ pullMinLstmCellAff q1 dState k0 k1 wi wig wfg act =
     (\ x0 x1 f0 candidateInput candidatePre candidate inputPre forgetPre
        gateDenom forgetNorm inputNorm previous ->
     split3 q1 (\ qCandidate qInput qForget ->
+    split2 forgetNorm (\ forgetForChad forgetForRaw ->
+    split2 inputNorm (\ inputForChad inputForRaw ->
     withAffPair
-      (minLstmStepCotangents 26 forgetNorm previous inputNorm candidate dState)
+      (minLstmStepCotangents 26 forgetForChad previous inputForChad candidate dState)
       (\ gateCotangents candidateCotangent ->
        withPair gateCotangents (\ dForget rest0 ->
        withPair rest0 (\ dPrevious dInput ->
-       let dCandidatePre = minLstmCandidatePullAff qCandidate 26 candidateCotangent candidatePre
-           dInputRaw = libdivideS64ScaledAff
-             (qmulAff 26 dInput forgetNorm - qmulAff 26 dForget inputNorm)
-             26 gateDenom
-           dForgetRaw = libdivideS64ScaledAff
-             (qmulAff 26 dForget inputNorm - qmulAff 26 dInput forgetNorm)
-             26 gateDenom
-       in split2 candidateInput (\ ciForGrad _ ->
-          split2 f0 (\ f0ForInputGrad f0ForForgetGrad ->
-          split2 wig (\ wigForGrad wigForInput ->
-          split2 wfg (\ wfgForGrad wfgForInput ->
-          split2 wi (\ wiForGrad wiForInput ->
-          let dInputPre = pullMinLstmGateAff qInput 26 dInputRaw inputPre
-              dForgetPre = pullMinLstmGateAff qForget 26 dForgetRaw forgetPre
-              gWi = qmulAff 26 dCandidatePre ciForGrad
-              gWig = qmulAff 26 dInputPre f0ForInputGrad
-              gWfg = qmulAff 26 dForgetPre f0ForForgetGrad
-              dCandidateInput = qmulAff 26 dCandidatePre wiForInput
-              dF0 = hsShiftR dCandidateInput 1
-                    + qmulAff 26 dInputPre wigForInput
-                    + qmulAff 26 dForgetPre wfgForInput
-              dF1 = 0 - hsShiftR dCandidateInput 1
-          in split2 dF0 (\ dF0a dF0b ->
-             split2 dF1 (\ dF1a dF1b ->
-             split2 x0 (\ x0a x0b ->
-             split2 x1 (\ x1a x1b ->
-             split2 k0 (\ k0a k0b ->
-             split2 k1 (\ k1a k1b ->
-               let gK0 = qmulAff 26 dF0a (qmulAff 26 k1a x0a)
-                        + qmulAff 26 dF1a (qmulAff 26 k1b x1a)
-                   gK1 = qmulAff 26 dF0b (qmulAff 26 k0a x0b)
-                        + qmulAff 26 dF1b (qmulAff 26 k0b x1b)
-               in MkAffPair dPrevious
-                    (MkAffPair (gK0 , gK1) (MkAffPair gWi (gWig , gWfg)))))))))))))))
-
-{-# COMPILE AGDA2HS eqIntAff #-}
-{-# COMPILE AGDA2HS absAff #-}
-{-# COMPILE AGDA2HS monusAff #-}
-{-# COMPILE AGDA2HS reluAff #-}
-{-# COMPILE AGDA2HS qmulAff #-}
-{-# COMPILE AGDA2HS whbfPairAff #-}
-{-# COMPILE AGDA2HS qm4Aff #-}
-{-# COMPILE AGDA2HS qm4GeLUAff #-}
-{-# COMPILE AGDA2HS qm4GeLUDerivSame #-}
-{-# COMPILE AGDA2HS bitLenPos62Aff #-}
-{-# COMPILE AGDA2HS libdivideS64ScaledAff #-}
-{-# COMPILE AGDA2HS invSqrtStep30Aff #-}
-{-# COMPILE AGDA2HS invSqrtClzNrAff #-}
-{-# COMPILE AGDA2HS qm4Same #-}
-{-# COMPILE AGDA2HS qtanhSame #-}
-{-# COMPILE AGDA2HS qm4GeLUSame #-}
-{-# COMPILE AGDA2HS qcosPiAff #-}
-{-# COMPILE AGDA2HS coupledL2PairAff #-}
-{-# COMPILE AGDA2HS qlogUnitAff #-}
-{-# COMPILE AGDA2HS listMaxAff #-}
-{-# COMPILE AGDA2HS quantmoid4UnnormPairsAff #-}
-{-# COMPILE AGDA2HS quantmoid4SoftStepAff #-}
-{-# COMPILE AGDA2HS quantmoid4SoftEvalAff #-}
-{-# COMPILE AGDA2HS duelingAdvSumAff #-}
-{-# COMPILE AGDA2HS duelingCenterAff #-}
-{-# COMPILE AGDA2HS stepActionHeadsAff #-}
-
-{-# COMPILE AGDA2HS minLstmMonoidComposeAff #-}
-{-# COMPILE AGDA2HS minLstmApplyMonoidAff #-}
-{-# COMPILE AGDA2HS pullMulAff #-}
-{-# COMPILE AGDA2HS pullQm4Aff #-}
-{-# COMPILE AGDA2HS pullTanh2Aff #-}
-{-# COMPILE AGDA2HS pullCoupledL2PairAff #-}
-{-# COMPILE AGDA2HS pullHuberPinAff #-}
-{-# COMPILE AGDA2HS pullMinLstmCellAff #-}
+       let dRaw = qmulAff 26 dInput forgetForRaw - qmulAff 26 dForget inputForRaw
+       in split2 dRaw (\ dInputNumer dForgetNumer ->
+          split2 gateDenom (\ denomForInput denomForForget ->
+            let dInputRaw = libdivideS64ScaledAff dInputNumer 26 denomForInput
+                dForgetRaw = libdivideS64ScaledAff (0 - dForgetNumer) 26 denomForForget
+            in let dCandidatePre = minLstmCandidatePullAff qCandidate 26 candidateCotangent candidatePre
+               in let dInputPre = pullMinLstmGateAff qInput 26 dInputRaw inputPre
+                      dForgetPre = pullMinLstmGateAff qForget 26 dForgetRaw forgetPre
+                  in split2 dCandidatePre (\ dCandidateForWeight dCandidateForInput ->
+                     split2 dInputPre (\ dInputForWeight dInputForF0 ->
+                     split2 dForgetPre (\ dForgetForWeight dForgetForF0 ->
+                     split2 f0 (\ f0ForInputGrad f0ForForgetGrad ->
+                       let gWi = qmulAff 26 dCandidateForWeight candidateInput
+                           gWig = qmulAff 26 dInputForWeight f0ForInputGrad
+                           gWfg = qmulAff 26 dForgetForWeight f0ForForgetGrad
+                           dCandidateInput = qmulAff 26 dCandidateForInput wi
+                       in split2 dCandidateInput (\ dCandidateForF0 dCandidateForF1 ->
+                          let dF0 = hsShiftR dCandidateForF0 1
+                                    + qmulAff 26 dInputForF0 wig
+                                    + qmulAff 26 dForgetForF0 wfg
+                              dF1 = 0 - hsShiftR dCandidateForF1 1
+                          in split2 dF0 (\ dF0a dF0b ->
+                             split2 dF1 (\ dF1a dF1b ->
+                             split2 x0 (\ x0a x0b ->
+                             split2 x1 (\ x1a x1b ->
+                             split2 k0 (\ k0a k0b ->
+                             split2 k1 (\ k1a k1b ->
+                               let gK0 = qmulAff 26 dF0a (qmulAff 26 k1a x0a)
+                                        + qmulAff 26 dF1a (qmulAff 26 k1b x1a)
+                                   gK1 = qmulAff 26 dF0b (qmulAff 26 k0a x0b)
+                                        + qmulAff 26 dF1b (qmulAff 26 k0b x1b)
+                               in MkAffPair dPrevious
+                                    (MkAffPair (gK0 , gK1) (MkAffPair gWi (gWig , gWfg)))))))))))))))))))))){-# COMPILE AGDA2HS pullMinLstmCellAff #-}
 {-# COMPILE AGDA2HS munchBonusAff #-}
 {-# COMPILE AGDA2HS streamStepParamAff #-}
 {-# COMPILE AGDA2HS stepCellFwd #-}
