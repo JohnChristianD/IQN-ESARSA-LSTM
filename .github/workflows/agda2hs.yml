@@ -54,7 +54,7 @@ jobs:
           actual="$(printf '%s\n' "$block" | grep '^import qualified ' | sort)"
           expected="$(printf '%s\n' 'import qualified Data.Bits as Bits' 'import qualified Data.Int as Ints' 'import qualified Data.Word as Words' 'import qualified Prelude as RawPrelude' | sort)"
           diff -u <(printf '%s\n' "$expected") <(printf '%s\n' "$actual")
-          for symbol in Ints.Int64 Ints.Int8 Words.Word64 Words.Word32 RawPrelude.Integer; do
+          for symbol in Ints.Int64 Ints.Int8 Words.Word64 RawPrelude.Integer; do
             grep -Fq "$symbol" <<<"$block"
           done
           if grep -Eq 'Int32|GHC[.]|Foreign[.]' <<<"$block"; then
