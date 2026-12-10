@@ -24,11 +24,11 @@ main = do
         (Learner.qlogUnitAff qOne p 1)
         (P.log (P.fromIntegral p P./ P.fromIntegral qOne) P.* P.fromIntegral qOne)
         20)
-    [ qOne P.* 5 P.`P.div` 4
-    , qOne P.* 3 P.`P.div` 2
-    , qOne P.* 7 P.`P.div` 4
-    , qOne P.* 199 P.`P.div` 100
-    , qOne P.* 5 P.`P.div` 2
+    [ P.div (qOne P.* 5) 4
+    , P.div (qOne P.* 3) 2
+    , P.div (qOne P.* 7) 4
+    , P.div (qOne P.* 199) 100
+    , P.div (qOne P.* 5) 2
     , qOne P.* 3
     ]
 
@@ -36,7 +36,7 @@ main = do
   -- Double oracle in tests only; production remains signed Q26 Int arithmetic.
   P.mapM_
     (\i ->
-      let magnitude = qOne P.* i P.`P.div` 32
+      let magnitude = P.div (qOne P.* i) 32
       in checkQ26
            "expNegCephesAff exceeds 128 Q26 units"
            (Learner.expNegCephesAff qOne magnitude)
@@ -47,7 +47,7 @@ main = do
 
   P.mapM_
     (\i ->
-      let x = qOne P.* i P.`P.div` 16
+      let x = P.div (qOne P.* i) 16
           expected = 1 P./ (1 P.+ P.exp (P.negate (P.fromIntegral x P./ P.fromIntegral qOne)))
       in checkQ26
            "sigmoidCephesAff exceeds 128 Q26 units"
