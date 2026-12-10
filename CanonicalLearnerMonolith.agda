@@ -1149,9 +1149,12 @@ philox4Q26 :
   Int -> Int -> Int -> Int -> Int -> Int ->
   Int × (Int × (Int × Int))
 centerPhilox4Q26 : Int × (Int × (Int × Int)) -> Int × (Int × (Int × Int))
-centerPhilox4Q26 (r0 , (r1 , (r2 , r3))) =
-  (centeredWordQ26 r0,
-    (centeredWordQ26 r1, (centeredWordQ26 r2, centeredWordQ26 r3)))
+centerPhilox4Q26 words =
+  withPair words (\ r0 rest0 ->
+    withPair rest0 (\ r1 rest1 ->
+      withPair rest1 (\ r2 r3 ->
+        (centeredWordQ26 r0,
+          (centeredWordQ26 r1, (centeredWordQ26 r2, centeredWordQ26 r3))))))
 
 philox4Q26 key0 key1 episode stepIndex site block =
   centerPhilox4Q26
@@ -1161,16 +1164,20 @@ philox4Q26 key0 key1 episode stepIndex site block =
 {-# COMPILE AGDA2HS philox4Q26 #-}
 
 philoxFirstQ26 : Int × (Int × (Int × Int)) -> Int
-philoxFirstQ26 (first , _) = first
+philoxFirstQ26 words = withPair words (\ first _ -> first)
 
 philoxSecondQ26 : Int × (Int × (Int × Int)) -> Int
-philoxSecondQ26 (_ , (second , _)) = second
+philoxSecondQ26 words =
+  withPair words (\ _ rest -> withPair rest (\ second _ -> second))
 
 {-# COMPILE AGDA2HS philoxFirstQ26 #-}
 {-# COMPILE AGDA2HS philoxSecondQ26 #-}
 
 philoxSum4Q26 : Int × (Int × (Int × Int)) -> Int
-philoxSum4Q26 (a , (b , (c , d))) = a + b + c + d
+philoxSum4Q26 words =
+  withPair words (\ a rest0 ->
+    withPair rest0 (\ b rest1 ->
+      withPair rest1 (\ c d -> a + b + c + d)))
 
 normal12Q26 : Int -> Int -> Int -> Int -> Int -> Int -> Int
 normal12Q26 key0 key1 episode stepIndex site block =
