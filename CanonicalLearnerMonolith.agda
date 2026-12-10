@@ -1922,10 +1922,11 @@ stepModelConnectedCRN :
 stepModelConnectedCRN _ h key0 key1 episode stepIndex noiseSite blockIndex anti
   x0 x1 r3 tau qIdx actIdx m =
   withPair (philox4Q26 key0 key1 episode stepIndex noiseSite blockIndex)
-    (\ eIn noiseRest ->
-      withPair noiseRest (\ eOut _ ->
-        let pairedNoise = hsSelectInt anti (0 - eOut) eOut
-        in stepModelRaw h m x0 x1 eIn pairedNoise r3 tau qIdx actIdx))
+    (\ eIn noiseRest0 ->
+      withPair noiseRest0 (\ eOut noiseRest1 ->
+        withPair noiseRest1 (\ _ _ ->
+          let pairedNoise = hsSelectInt anti (0 - eOut) eOut
+          in stepModelRaw h m x0 x1 eIn pairedNoise r3 tau qIdx actIdx)))
 
 {-# COMPILE AGDA2HS centeredWordQ26 #-}
 {-# COMPILE AGDA2HS centerPhilox4Q26 #-}
