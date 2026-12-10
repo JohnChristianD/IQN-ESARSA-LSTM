@@ -14,8 +14,8 @@ checkQ26 label actual expected tolerance =
 
 main :: P.IO ()
 main = do
-  -- Exercise mantissas near the upper end of [1, 2), where the old t^5
-  -- atanh truncation had its largest error.
+  -- Exercise mantissas near the upper end of [1, 2), where the atanh
+  -- parameter is largest and fixed-point truncation is most demanding.
   P.mapM_
     (\p ->
       checkQ26
