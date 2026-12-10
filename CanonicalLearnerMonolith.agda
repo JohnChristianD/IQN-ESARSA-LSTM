@@ -47,8 +47,6 @@ module ReflectionAPI where
 -- https://martinescardo.github.io/TypeTopology/TypeTopology.DecidabilityOfNonContinuity.html
 --
 -- The theorem is (f : ℕ∞ → ℕ) → ¬ continuous f + ¬¬ continuous f.
--- It does not assume ¬WLPO. The TypeTopology file studies the relationship
--- between ¬WLPO and global ¬¬-continuity separately; they are not conflated.
 -- The erased declaration below records the external theorem interface. It is
 -- not claimed as a local proof of the full TypeTopology development.
 -- ============================================================================
@@ -1377,11 +1375,11 @@ clippedKellyLossAff qOne delta kappa lnEps =
 sparsemaxQLogDualZeroAff : Int -> Int -> Int
 sparsemaxQLogDualZeroAff qOne probability = probability - qOne
 
-@0 qLogTwoZero : sparsemaxQLogDualZeroAff 67108864 0 ≡ (0 - 67108864)
-qLogTwoZero = refl
+@0 sparsemaxQLogDualZeroAtZero : sparsemaxQLogDualZeroAff 67108864 0 ≡ (0 - 67108864)
+sparsemaxQLogDualZeroAtZero = refl
 
-@0 qLogTwoOne : sparsemaxQLogDualZeroAff 67108864 67108864 ≡ 0
-qLogTwoOne = refl
+@0 sparsemaxQLogDualZeroAtOne : sparsemaxQLogDualZeroAff 67108864 67108864 ≡ 0
+sparsemaxQLogDualZeroAtOne = refl
 
 {-# COMPILE AGDA2HS sparsemaxQLogDualZeroAff #-}
 
