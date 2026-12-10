@@ -620,9 +620,8 @@ CT f =
     (Σ Nat
       (λ program ->
         (n : Nat) ->
-        Squash
-          (Σ Nat
-            (λ fuel -> KleeneTrace program n fuel (f n)))))
+        Σ Nat
+          (λ fuel -> KleeneTrace program n fuel (f n))))
 
 -- The MLTT term grammar mirrors Pédrot's one-universe fragment, including
 -- the three quotation primitives. Binders use de Bruijn indices.
