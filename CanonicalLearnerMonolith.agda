@@ -1956,7 +1956,7 @@ centeredWordQ26 word = hsShiftR (word - 2147483648) 5
 centerPhilox4Q26 : Int × (Int × (Int × Int)) -> Int × (Int × (Int × Int))
 centerPhilox4Q26 (r0 , (r1 , (r2 , r3))) =
   ( centeredWordQ26 r0
-  , (centeredWordQ26 r1, (centeredWordQ26 r2, centeredWordQ26 r3))
+  , (centeredWordQ26 r1 , (centeredWordQ26 r2 , centeredWordQ26 r3))
   )
 
 philox4Q26 :
