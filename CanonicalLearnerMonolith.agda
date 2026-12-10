@@ -1145,9 +1145,6 @@ appendMinGruSteps (x ∷ xs) ys = x ∷ appendMinGruSteps xs ys
 centeredWordQ26 : Int -> Int
 centeredWordQ26 word = hsShiftR (word - 2147483648) 5
 
-philox4Q26 :
-  Int -> Int -> Int -> Int -> Int -> Int ->
-  Int × (Int × (Int × Int))
 centerPhiloxLane0 : Int × (Int × (Int × Int)) -> Int
 centerPhiloxLane0 rawWords = centeredWordQ26 (fst rawWords)
 
@@ -1171,6 +1168,9 @@ centerPhilox4Q26 rawWords =
 {-# COMPILE AGDA2HS centerPhiloxLane2 #-}
 {-# COMPILE AGDA2HS centerPhiloxLane3 #-}
 
+philox4Q26 :
+  Int -> Int -> Int -> Int -> Int -> Int ->
+  Int × (Int × (Int × Int))
 philox4Q26 key0 key1 episode stepIndex site block =
   centerPhilox4Q26
     (philox4x32Ten key0 key1 episode stepIndex site block)
