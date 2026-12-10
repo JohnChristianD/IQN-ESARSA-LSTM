@@ -917,9 +917,9 @@ mlFindKleeneRun program input zero = mlNone
 mlFindKleeneRun program input (suc bound)
   with mlFindKleeneRun program input bound
 ... | mlSome run = mlSome run
-... | mlNone with qStep program input bound
+... | mlNone with qStep program input bound in stepEq
 ...   | pending = mlNone
-...   | halt output = mlSome (mkMLTTKleeneRun bound output refl)
+...   | halt output = mlSome (mkMLTTKleeneRun bound output stepEq)
 
 mlNoRunBeforeFirstStep :
   (program input : Nat) ->
