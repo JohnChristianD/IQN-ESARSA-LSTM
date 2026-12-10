@@ -1064,7 +1064,7 @@ withHyper
 champHyper : Hyper
 champHyper =
   MkHyper 67108864 26 66437775 63753421 67108864 67108864
-    67109 66437775 6711 134217728 33554432 67
+    67109 67105509 6711 134217728 33554432 67
 
 {-# COMPILE AGDA2HS champHyper #-}
 
@@ -1792,10 +1792,10 @@ actionSigmaValues stdInit actionCount =
   in actionSigmaValuesTail stdInit biasSigma actionCount
 
 actionSigmaValuesTail : Int -> Int -> Int -> List Int
-actionSigmaValuesTail _ _ count | count <= 0 = []
 actionSigmaValuesTail weightSigma biasSigma count =
-  weightSigma ∷ biasSigma ∷
-  actionSigmaValuesTail weightSigma biasSigma (count - 1)
+  if count <= 0 then []
+  else weightSigma ∷ biasSigma ∷
+       actionSigmaValuesTail weightSigma biasSigma (count - 1)
 
 networkMeanValues : Int -> List Int -> List Int
 networkMeanValues seed actions =
@@ -1979,7 +1979,7 @@ stepModelRaw h model key0 key1 episode stepIndex noiseSite
                        reward previousCurrentQ previousLogP qOld score qLogPi
                        previousGradient params
                    else params
-             in MkModel paramsNext historyNow qLogPi score True action)))
+             in MkModel paramsNext historyNow qLogPi (if pending then score else 0) True action)))
 
 {-# COMPILE AGDA2HS stepModelRaw #-}
 
@@ -2092,7 +2092,6 @@ learnerBendManifest = record
       ∷ quote listSumInt
       ∷ quote listAtInt
       ∷ quote sigmoidCephesAff
-      ∷ quote expNegCephesAff
       ∷ quote pufferCandidateAff
       ∷ quote polyEvalQ26
       ∷ quote qLogTwoAff
