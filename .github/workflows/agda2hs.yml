@@ -161,6 +161,11 @@ jobs:
       - name: Compile extracted Haskell with native GHC (-O0 -fasm)
         run: nix develop -L .#agda-ci -c ghc -fforce-recomp -i./build/agda2hs -odir build/ghc -hidir build/ghc -c build/agda2hs/CanonicalLearnerMonolith.hs
 
+      - name: Run Philox4x32-10 reference vector
+        run: |
+          nix develop -L .#agda-ci -c ghc -fforce-recomp -i./build/agda2hs -odir build/ghc -hidir build/ghc .ci/PhiloxSmoke.hs -o build/philox-smoke
+          ./build/philox-smoke
+
       - name: Save Nix store
         if: always() && steps.nix-store-cache.outcome == 'success' && steps.nix-store-cache.outputs.hit-primary-key != 'true'
         uses: nix-community/cache-nix-action/save@b16f249a0248efec86dd9d4224cb75f1ffa48bcc
