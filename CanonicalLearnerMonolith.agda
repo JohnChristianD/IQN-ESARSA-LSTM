@@ -1780,9 +1780,9 @@ stepModelRaw
             let cosT = qcosPiAff q1f tau0 qIdx
             in split2 cosT (\ cosTa cosTb ->
               let cosM = 67108864 + reluAff cosTa cosTb
-              in let noisyTerm = hsShiftR (qmulAff 26 hIqn1 (qmulAff 26 eIn eOut)) noisySh
+                  noisyTerm = hsShiftR (qmulAff 26 hIqn1 (qmulAff 26 eIn eOut)) noisySh
                     vEst = qmulAff 26 vwa hIqn0 + noisyTerm
-                in split3 actIdx (\ actA actB actC ->
+              in split3 actIdx (\ actA actB actC ->
              withDuelingRes (duelingAdvSumAff 0 actA hIqn1 aws)
                (\ totCnt totSum wSum awAct rawAdvList aws1 ->
                  split3 totCnt (\ tc0 tc1 tc2 ->
