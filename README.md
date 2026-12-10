@@ -22,7 +22,7 @@ The concrete rounded state transition is an endomorphism on the Q26 state type. 
 
 ## Policy and learning rule
 
-The policy computes scalar action values for the current recurrent state and chooses an action by sparsemax probabilities and inverse-CDF sampling. It does not use argmax or epsilon-greedy. Temperature tau is used in score scaling; the Munchausen term uses the same tau symmetrically as alpha*tau*log(pi(a|s)) in the current and next-state pieces of the SARSA target.
+The policy computes scalar action values for the current recurrent state and chooses an action by sparsemax probabilities and inverse-CDF sampling. It does not use argmax or epsilon-greedy. Sparsemax is the Tsallis-entropy q=2 policy. Its matching Munchausen term uses the dual q-log index q*=2-q=0, for which ln_0(p)=p-1 exactly. Thus the correction is alpha*tau*(pi(a|s)-1), with the next-state correction carrying the opposite sign. No natural-log approximation is used in this sparsemax Munchausen term.
 
 The transition is on-policy scalar SARSA(lambda). The model stores the pending action, value, and log policy probability. When the next observation and sampled next action arrive, the previous transition is updated using that sampled action's value. Terminal transitions bootstrap from zero and clear Dutch traces.
 
@@ -39,7 +39,7 @@ Noise is generated from counter-addressed Philox4x32-10. The host implementation
 
 The counter is addressed by key words plus episode, step, noise-site, and block coordinates. Identical keys and coordinates reproduce the same noise independent of iteration order, allowing paired policies and evaluation runs to share common random numbers. Antithetic mode negates selected centered noise lanes. Factorized Gaussian weight noise uses the Fortunato transform f(x)=sign(x)*sqrt(abs(x)), approximated by a bounded piecewise-linear integer square-root map. Its Gaussian-like input is a twelve-uniform sum, centered and scaled in Q26.
 
-The manually implemented Philox4x32-10 was checked against the published zero-key, zero-counter reference vector: 6627e8d5, e169c58d, bc57ac4c, 9b00dbd8.
+CI executes .ci/PhiloxSmoke.hs against the published zero-key, zero-counter Philox4x32-10 reference vector: 6627e8d5, e169c58d, bc57ac4c, 9b00dbd8.
 
 ## Global optimizer and robust TD score
 
@@ -78,7 +78,7 @@ The TypeTopology interface retained in the monolith is the decidability-of-non-c
 
     not continuous(f)  +  not-not continuous(f)
 
-This interface does not assume not-WLPO. The source theorem is referenced explicitly; the erased interface is not represented as a local proof of the full TypeTopology development. No claim is made that function extensionality alone implies not-WLPO.
+This erased interface records the TypeTopology theorem statement; it is not a local proof of the full TypeTopology development. The upstream module is parameterized by function extensionality. It does not establish not-WLPO as a corollary of MLTT plus funext.
 
 ## References
 
@@ -115,4 +115,4 @@ This repository uses Nix and does not depend on Random123 at runtime; the hand-w
 - Escardo, TypeTopology, DecidabilityOfNonContinuity: https://martinescardo.github.io/TypeTopology/TypeTopology.DecidabilityOfNonContinuity.html
 - Pedrot, Upon This Quote I Will Build My Church Thesis (LICS 2024): https://github.com/ppedrot/quote-mltt-lics24
 
-The Pédrot development is a distinct extension of MLTT with quotation primitives and a metatheoretic consistency/canonicity argument. Agda's existing reflection API is not itself that extension; this repository does not claim a completed CTΣ construction.
+Pédrot's development is a distinct extension of MLTT with object-language quote/step/reflect constructors and a logical-relations proof of canonicity. Agda's existing reflection API is not itself that extension. This repository currently has no port of Pédrot's syntax, logical relation, or CT_E derivation; the reflection whitelist is a separate compile-time audit.
