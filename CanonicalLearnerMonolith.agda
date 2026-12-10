@@ -1522,6 +1522,18 @@ pullQm4Aff sh q1a q1b dy z0 z1 =
 
 
 -- minLSTM candidate is the unbounded linear projection; tanh is removed.
+-- Official minLSTM candidate: g(x) = x + 1/2 for x >= 0,
+-- and sigmoid(x) otherwise. sigmoid is evaluated by Q26 quantmoid4.
+minLstmCandidateAff : Int -> Int -> Int
+minLstmCandidateAff q1 x =
+  hsSelectInt (x < 0) (qm4Same q1 x) (x + 33554432)
+
+minLstmCandidatePullAff : Int -> Int -> Int -> Int -> Int
+minLstmCandidatePullAff q1 sh dy x =
+  split2 q1 (\ q1a q1b ->
+    split2 x (\ x0 x1 ->
+      hsSelectInt (x0 < 0) (pullQm4Aff sh q1a q1b dy x0 x1) dy))
+
 pullMinLstmGateAff : Int -> Int -> Int -> Int -> Int
 pullMinLstmGateAff q1 sh dy pre =
   split2 q1 (\ q1a q1b ->
@@ -1630,8 +1642,8 @@ stepCellFwd q1 sA sB k0 k1 wi wig wfg c x0 x1 =
        in split2 candidateInput (\ ci0 ciCache ->
           let candidatePre = qmulAff 26 wi ci0
           in split2 candidatePre (\ cp0 cpCache ->
-             split2 q1 (\ qSigInput qSigForget ->
-               let candidate = cp0
+             split3 q1 (\ qCandidate qSigInput qSigForget ->
+               let candidate = minLstmCandidateAff qCandidate cp0
                    inputPre = qmulAff 26 wig f0InputGate
                    forgetPre = qmulAff 26 wfg f0ForgetGate
                in split2 inputPre (\ ig0 igCache ->
@@ -1668,7 +1680,7 @@ pullMinLstmCellAff q1 dState k0 k1 wi wig wfg act =
   withCellAct act
     (\ x0 x1 f0 candidateInput candidatePre candidate inputPre forgetPre
        gateDenom forgetNorm inputNorm previous ->
-    split2 q1 (\ qInput qForget ->
+    split3 q1 (\ qCandidate qInput qForget ->
     split2 forgetNorm (\ forgetForChad forgetForRaw ->
     split2 inputNorm (\ inputForChad inputForRaw ->
     withAffPair
@@ -1683,7 +1695,7 @@ pullMinLstmCellAff q1 dState k0 k1 wi wig wfg act =
           in split2 gateDenom (\ denomForInput denomForForget ->
             let dInputRaw = libdivideS64ScaledAff dInputNumer 26 denomForInput
                 dForgetRaw = libdivideS64ScaledAff dForgetNumer 26 denomForForget
-            in let dCandidatePre = candidateCotangent
+            in let dCandidatePre = minLstmCandidatePullAff qCandidate 26 candidateCotangent candidatePre
                in let dInputPre = pullMinLstmGateAff qInput 26 dInputRaw inputPre
                       dForgetPre = pullMinLstmGateAff qForget 26 dForgetRaw forgetPre
                   in split2 dCandidatePre (\ dCandidateForWeight dCandidateForInput ->
