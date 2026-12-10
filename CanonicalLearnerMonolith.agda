@@ -1521,10 +1521,12 @@ cotEncoderExpr :
 cotEncoderExpr qShift params frame =
   withMinGruFrame frame (\ x0 x1 noise ->
     CotAdd
-      (CotQmul qShift (cotNoisyWeight 0 (cotFrameNoise 0 noise) params)
-        (CotConst x0))
-      (CotQmul qShift (cotNoisyWeight 1 (cotFrameNoise 1 noise) params)
-        (CotConst x1)))
+      (CotAdd
+        (CotQmul qShift (cotNoisyWeight 0 (cotFrameNoise 0 noise) params)
+          (CotConst x0))
+        (CotQmul qShift (cotNoisyWeight 1 (cotFrameNoise 1 noise) params)
+          (CotConst x1)))
+      (cotNoisyWeight 2 (cotFrameNoise 2 noise) params))
 
 cotMinGruStateStepExpr :
   Int -> Int -> List ParamState -> MinGruFrame -> CotExpr -> CotExpr
@@ -1533,12 +1535,16 @@ cotMinGruStateStepExpr qOne qShift params frame previous =
     let encoded = cotEncoderExpr qShift params frame
         candidate =
           CotPufferCandidate qOne
-            (CotQmul qShift
-              (cotNoisyWeight 2 (cotFrameNoise 2 noise) params) encoded)
+            (CotAdd
+              (CotQmul qShift
+                (cotNoisyWeight 3 (cotFrameNoise 3 noise) params) encoded)
+              (cotNoisyWeight 4 (cotFrameNoise 4 noise) params))
         gate =
           CotSigmoid qOne
-            (CotQmul qShift
-              (cotNoisyWeight 3 (cotFrameNoise 3 noise) params) encoded)
+            (CotAdd
+              (CotQmul qShift
+                (cotNoisyWeight 5 (cotFrameNoise 5 noise) params) encoded)
+              (cotNoisyWeight 6 (cotFrameNoise 6 noise) params))
     in CotAdd previous
          (CotQmul qShift gate (CotAdd candidate (CotNeg previous))))
 
@@ -1571,19 +1577,25 @@ minGruSequenceOutputExpr qOne qShift params frames =
           encoded = cotEncoderExpr qShift params last
           candidate =
             CotPufferCandidate qOne
-              (CotQmul qShift
-                (cotNoisyWeight 2 (cotFrameNoise 2 noise) params) encoded)
+              (CotAdd
+                (CotQmul qShift
+                  (cotNoisyWeight 3 (cotFrameNoise 3 noise) params) encoded)
+                (cotNoisyWeight 4 (cotFrameNoise 4 noise) params))
           gate =
             CotSigmoid qOne
-              (CotQmul qShift
-                (cotNoisyWeight 3 (cotFrameNoise 3 noise) params) encoded)
+              (CotAdd
+                (CotQmul qShift
+                  (cotNoisyWeight 5 (cotFrameNoise 5 noise) params) encoded)
+                (cotNoisyWeight 6 (cotFrameNoise 6 noise) params))
           nextState =
             CotAdd previous
               (CotQmul qShift gate (CotAdd candidate (CotNeg previous)))
           highway =
             CotSigmoid qOne
-              (CotQmul qShift
-                (cotNoisyWeight 4 (cotFrameNoise 4 noise) params) encoded)
+              (CotAdd
+                (CotQmul qShift
+                  (cotNoisyWeight 7 (cotFrameNoise 7 noise) params) encoded)
+                (cotNoisyWeight 8 (cotFrameNoise 8 noise) params))
       in CotAdd
            (CotQmul qShift highway nextState)
            (CotQmul qShift (CotAdd (CotConst qOne) (CotNeg highway)) encoded)))
@@ -1593,9 +1605,11 @@ minGruSequenceQExpr :
 minGruSequenceQExpr qOne qShift params frames action =
   withPair (splitLastMinGruFrame frames) (\ _ last ->
     withMinGruFrame last (\ _ _ noise ->
-      CotQmul qShift
-        (cotNoisyWeight (5 + action) (cotFrameNoise (5 + action) noise) params)
-        (minGruSequenceOutputExpr qOne qShift params frames)))
+      CotAdd
+        (CotQmul qShift
+          (cotNoisyWeight (9 + 2 * action) (cotFrameNoise (9 + 2 * action) noise) params)
+          (minGruSequenceOutputExpr qOne qShift params frames))
+        (cotNoisyWeight (10 + 2 * action) (cotFrameNoise (10 + 2 * action) noise) params)))
 
 evalCotExpr : CotExpr -> Int
 evalCotExpr expression =
