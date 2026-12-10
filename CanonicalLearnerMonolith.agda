@@ -1131,13 +1131,11 @@ centeredWordQ26 word = hsShiftR (word - 2147483648) 5
 philox4Q26 :
   Int -> Int -> Int -> Int -> Int -> Int ->
   Int × (Int × (Int × Int))
-philox4Q26 key0 key1 episode stepIndex site block =
-  withPair (philox4x32Ten key0 key1 episode stepIndex site block)
-    (\ r0 rest0 ->
-      withPair rest0 (\ r1 rest1 ->
-        withPair rest1 (\ r2 r3 ->
-          (centeredWordQ26 r0,
-            (centeredWordQ26 r1, (centeredWordQ26 r2, centeredWordQ26 r3))))))
+philox4Q26 key0 key1 episode stepIndex site block
+  with philox4x32Ten key0 key1 episode stepIndex site block
+... | (r0 , (r1 , (r2 , r3))) =
+  (centeredWordQ26 r0,
+    (centeredWordQ26 r1, (centeredWordQ26 r2, centeredWordQ26 r3)))
 
 {-# COMPILE AGDA2HS centeredWordQ26 #-}
 {-# COMPILE AGDA2HS philox4Q26 #-}
