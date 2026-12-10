@@ -1103,7 +1103,7 @@ open Hyper public
 withHyper :
   ∀ {a : Set} -> Hyper ->
   (Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-   Int -> Int -> Int -> Int -> a) -> a
+   Int -> Int -> Int -> Int -> Int -> a) -> a
 withHyper
   (MkHyper q1 sh gm la t alpha lr b2 wd kelly sigma eps) k =
   k q1 sh gm la t alpha lr b2 wd kelly sigma eps
@@ -1264,7 +1264,8 @@ factorizedNoisePairQ26 key0 key1 episode stepIndex site inputBlock outputBlock =
     (signedSqrtNormalQ26 (normal12Q26 key0 key1 episode stepIndex site outputBlock))
 
 actionNoiseListQ26 :
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> List Int
+  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+  Bool -> List Int
 actionNoiseListQ26 key0 key1 episode stepIndex site index count inputNoise anti =
   if count <= 0 then []
   else
@@ -1641,7 +1642,6 @@ minGruSequenceQValue qOne qShift params frames action =
 
 minGruSequenceQValues :
   Int -> Int -> List ParamState -> List MinGruFrame -> Int -> Int -> List Int
-minGruSequenceQValues _ _ _ _ _ count = if count <= 0 then [] else []
 minGruSequenceQValues qOne qShift params frames action count =
   if count <= 0 then []
   else minGruSequenceQValue qOne qShift params frames action ∷
@@ -1744,9 +1744,8 @@ sampleSparseGo _ _ action _ _ lastScore lastProb =
 sampleSparsemaxAff :
   Int -> Int -> List Int -> List Int -> SparseAction
 sampleSparsemaxAff qOne uniform scores probabilities =
-  withPair (0 , 0) (\ _ _ ->
-    let u = hsSelectInt (uniform < 0) (uniform + qOne) uniform
-    in sampleSparseGo scores probabilities 0 u 0 0 0)
+  let u = hsSelectInt (uniform < 0) (uniform + qOne) uniform
+  in sampleSparseGo scores probabilities 0 u 0 0 0
 
 {-# COMPILE AGDA2HS sampleSparsemaxAff #-}
 
@@ -1754,6 +1753,11 @@ paramPairCount : List ParamState -> Int
 paramPairCount [] = 0
 paramPairCount (_ ∷ _ ∷ rest) = 1 + paramPairCount rest
 paramPairCount _ = 0
+
+scaleSparseScores : Int -> List Int -> List Int
+scaleSparseScores _ [] = []
+scaleSparseScores tau (q ∷ qs) =
+  qdivAff 26 q (hsMaxInt tau 1) ∷ scaleSparseScores tau qs
 
 initialParamStates : Int -> List Int -> List ParamState
 initialParamStates _ [] = []
@@ -1818,13 +1822,6 @@ trueOnlineCorrectedGrad scale qDiff (p ∷ ps) (g ∷ gs) =
   withParam p (\ _ trace _ ->
     (qmulAff 26 scale trace - qmulAff 26 qDiff g) ∷
       trueOnlineCorrectedGrad scale qDiff ps gs)
-
-stoSignUpdateParams :
-  Int -> Int -> Int -> List Int ->
-  List ParamState -> List Int -> List ParamState
-stoSignUpdateParams _ _ _ _ [] _ = []
-stoSignUpdateParams _ _ _ _ (_ ∷ _) [] = []
-stoSignUpdateParams _ _ _ _ (_ ∷ _) (_ ∷ _) = []
 
 stoSignUpdateList :
   Int -> Int -> Int -> List ParamState -> List Int -> List Int -> List ParamState
