@@ -1423,6 +1423,11 @@ sigmoidCephesAff qOne x =
        then qdivAff 26 exponential denominator
        else qdivAff 26 qOne denominator
 
+sigmoidSlopeAff : Int -> Int -> Int
+sigmoidSlopeAff qOne x =
+  let probability = sigmoidCephesAff qOne x
+  in qmulAff 26 probability (qOne - probability)
+
 pufferCandidateAff : Int -> Int -> Int
 pufferCandidateAff qOne x =
   if x < 0 then sigmoidCephesAff qOne x else x + hsShiftR qOne 1
@@ -1430,6 +1435,7 @@ pufferCandidateAff qOne x =
 {-# COMPILE AGDA2HS polyEvalQ26 #-}
 {-# COMPILE AGDA2HS expNegCephesAff #-}
 {-# COMPILE AGDA2HS sigmoidCephesAff #-}
+{-# COMPILE AGDA2HS sigmoidSlopeAff #-}
 {-# COMPILE AGDA2HS pufferCandidateAff #-}
 
 qlogUnitAff : Int -> Int -> Int -> Int
@@ -1557,10 +1563,7 @@ cotTape (CotSigmoid qOne expr) =
 cotTape (CotPufferCandidate qOne expr) =
   withCotTapeResult (cotTape expr) (\ tape fuel value ->
     let slope =
-          if value < 0 then
-            let probability = sigmoidCephesAff qOne value
-            in qmulAff 26 probability (qOne - probability)
-          else qOne
+          if value < 0 then sigmoidSlopeAff qOne value else qOne
         candidate = pufferCandidateAff qOne value
     in MkCotTapeResult (TapePufferCandidate tape slope)
          (CotFuelSuc fuel) candidate)
@@ -2549,6 +2552,7 @@ learnerBendManifest = record
       ∷ quote listSumInt
       ∷ quote listAtInt
       ∷ quote sigmoidCephesAff
+      ∷ quote sigmoidSlopeAff
       ∷ quote pufferCandidateAff
       ∷ quote polyEvalQ26
       ∷ quote sparsemaxQLogDualZeroAff
