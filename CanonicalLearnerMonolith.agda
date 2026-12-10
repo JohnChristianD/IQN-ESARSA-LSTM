@@ -36,6 +36,9 @@ open import Agda.Builtin.Reflection public
   renaming (Type to ReflType; abs to reflAbs; pi to reflPi)
 import Agda.Builtin.Reflection as Refl
 
+module ReflectionAPI where
+  open import Agda.Builtin.Reflection public
+
 -- ============================================================================
 -- PART 0. TYPE-TOPOLOGY DECIDABILITY OF NON-CONTINUITY
 --
