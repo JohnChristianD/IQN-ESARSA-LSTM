@@ -1824,6 +1824,11 @@ sparseRawProbs _ [] = []
 sparseRawProbs tau (q ∷ qs) =
   hsMaxInt 0 (q - tau) ∷ sparseRawProbs tau qs
 
+scaleSparseProbs : Int -> List Int -> List Int
+scaleSparseProbs _ [] = []
+scaleSparseProbs total (p ∷ ps) =
+  qdivAff 26 p total ∷ scaleSparseProbs total ps
+
 normalizeSparseProbs : List Int -> List Int
 normalizeSparseProbs [] = []
 normalizeSparseProbs raw =
@@ -1833,11 +1838,6 @@ normalizeSparseProbs raw =
        let scaled = scaleSparseProbs total raw
            residual = 67108864 - listSumInt scaled
        in addSparseResidual residual scaled
-
-scaleSparseProbs : Int -> List Int -> List Int
-scaleSparseProbs _ [] = []
-scaleSparseProbs total (p ∷ ps) =
-  qdivAff 26 p total ∷ scaleSparseProbs total ps
 
 addSparseResidual : Int -> List Int -> List Int
 addSparseResidual _ [] = []
