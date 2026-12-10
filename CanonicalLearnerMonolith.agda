@@ -1290,13 +1290,6 @@ applyMinLstmSteps (step ∷ steps) previous =
 {-# COMPILE AGDA2HS applyMinLstmStep #-}
 {-# COMPILE AGDA2HS applyMinLstmSteps #-}
 
-cotangentPair : List Int -> Int × Int
-cotangentPair [] = (0 , 0)
-cotangentPair (x ∷ []) = (x , 0)
-cotangentPair (x ∷ y ∷ _) = (x , y)
-
-{-# COMPILE AGDA2HS cotangentPair #-}
-
 -- The worklist accumulates both product-rule paths at one shared variable.
 @0 iterativeChadMulFanoutRegression :
   cotangentWorklist (CotFuelSuc (CotFuelSuc (CotFuelSuc CotFuelZero))) (0 ∷ [])
@@ -1523,31 +1516,11 @@ minLstmApplyMonoidAff : Int -> Int -> Int -> Int -> Int
 minLstmApplyMonoidAff sh aMon bMon cPrev =
   qmulAff sh aMon cPrev + bMon
 
-pullMulAff : Int -> Int -> Int -> Int -> (Int × Int)
-pullMulAff sh dy a b =
-  split2 sh (\ sh0 sh1 ->
-    withPair
-      (cotangentPair
-        (iterativeCotangents
-          (CotMul (CotVar CotIndexZero a)
-                  (CotVar (CotIndexSuc CotIndexZero) b))
-          (0 ∷ 0 ∷ []) dy))
-      (\ da db -> (qmulAff sh0 da 1 , qmulAff sh1 db 1)))
-
-pullMulArg0Aff : Int -> Int -> Int -> Int
-pullMulArg0Aff sh dy rhs =
-  withPair (pullMulAff sh dy 0 rhs) (\ da _ -> da)
-
-{-# COMPILE AGDA2HS pullMulArg0Aff #-}
-
-
-
 pullQm4Aff : Int -> Int -> Int -> Int -> Int -> Int -> Int
 pullQm4Aff sh q1a q1b dy z0 z1 =
   qmulAff sh dy (monusAff q1a q1b (absAff z0) (absAff z1))
 
--- 2024 minLSTM candidate activation: g(x) = x + 1/2 for x >= 0,
--- otherwise sigmoid(x). Q26 sigmoid uses the existing quantmoid4 kernel.
+
 -- minLSTM candidate is the unbounded linear projection; tanh is removed.
 pullMinLstmGateAff : Int -> Int -> Int -> Int -> Int
 pullMinLstmGateAff q1 sh dy pre =
@@ -2051,7 +2024,6 @@ learnerBendManifest = record
       ∷ quote stepActionHeadsAff
 
       ∷ quote minLstmApplyMonoidAff
-      ∷ quote pullMulAff
       ∷ quote pullQm4Aff
       ∷ quote pullHuberPinAff
       ∷ quote pullMinLstmCellAff
@@ -2098,8 +2070,6 @@ learnerBendManifest = record
       ∷ quote appendMinLstmSteps
       ∷ quote applyMinLstmStep
       ∷ quote applyMinLstmSteps
-      ∷ quote cotangentPair
-      ∷ quote pullMulArg0Aff
       ∷ quote initActionHeads
       ∷ quote initModel
       ∷ quote stepModelRaw
