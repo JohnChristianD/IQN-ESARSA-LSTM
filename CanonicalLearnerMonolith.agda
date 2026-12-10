@@ -2496,6 +2496,10 @@ learnerBendManifest = record
       ∷ quote withParam
       ∷ quote withMinGruFrame
       ∷ quote philox4Q26
+      ∷ quote Word
+      ∷ quote int64
+      ∷ quote n2w
+      ∷ quote w2n
       ∷ quote philox4x32Ten
       ∷ quote philoxWordsToInt
       ∷ quote philoxWord32ToInt
