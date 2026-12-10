@@ -845,16 +845,46 @@ mlViewNat (mlSucc n) with mlViewNat n
 ... | mlNotNumeral = mlNotNumeral
 mlViewNat _ = mlNotNumeral
 
+-- Erase type annotations before assigning object-language codes.
+-- Pédrot's full erase also contracts eta-expanded functions and pairs. This
+-- local fragment canonicalizes annotations; it does not claim eta contraction.
+mlErase : MLTTTerm -> MLTTTerm
+mlErase (mlRel n) = mlRel n
+mlErase (mlSort s) = mlSort s
+mlErase (mlProd a b) = mlProd (mlErase a) (mlErase b)
+mlErase (mlLambda _ body) = mlLambda (mlSort mlSet) (mlErase body)
+mlErase (mlApp f x) = mlApp (mlErase f) (mlErase x)
+mlErase mlNatTy = mlNatTy
+mlErase mlZero = mlZero
+mlErase (mlSucc n) = mlSucc (mlErase n)
+mlErase (mlNatElim p z s n) =
+  mlNatElim (mlErase p) (mlErase z) (mlErase s) (mlErase n)
+mlErase mlEmptyTy = mlEmptyTy
+mlErase (mlEmptyElim p e) = mlEmptyElim (mlErase p) (mlErase e)
+mlErase (mlSigma a b) = mlSigma (mlErase a) (mlErase b)
+mlErase (mlPair _ _ x y) =
+  mlPair (mlSort mlSet) (mlSort mlSet) (mlErase x) (mlErase y)
+mlErase (mlFst p) = mlFst (mlErase p)
+mlErase (mlSnd p) = mlSnd (mlErase p)
+mlErase (mlId a x y) = mlId (mlErase a) (mlErase x) (mlErase y)
+mlErase (mlRefl a x) = mlRefl (mlErase a) (mlErase x)
+mlErase (mlIdElim a x p hr y e) =
+  mlIdElim (mlErase a) (mlErase x) (mlErase p)
+    (mlErase hr) (mlErase y) (mlErase e)
+mlErase (mlQuote t) = mlQuote (mlErase t)
+mlErase (mlStep t u) = mlStep (mlErase t) (mlErase u)
+mlErase (mlReflect t u) = mlReflect (mlErase t) (mlErase u)
+
 mlQuoteKernel : MLTTTerm -> MLTTTerm
 mlQuoteKernel t with mlClosedn zero t | mlIsNf False t
-... | True | True = mlNumeral (mlEncode t)
+... | True | True = mlNumeral (mlEncode (mlErase t))
 ... | _ | _ = mlQuote t
 
 mlQuoteClosedDnfRule :
   (t : MLTTTerm) ->
   mlClosedn zero t ≡ True ->
   mlIsNf False t ≡ True ->
-  mlQuoteKernel t ≡ mlNumeral (mlEncode t)
+  mlQuoteKernel t ≡ mlNumeral (mlEncode (mlErase t))
 mlQuoteClosedDnfRule t closed normal rewrite closed | normal = refl
 
 mlQuoteOpenStuck :
@@ -865,6 +895,16 @@ mlQuoteRedexStuck :
   mlQuoteKernel (mlApp (mlLambda mlNatTy (mlRel zero)) mlZero) ≡
   mlQuote (mlApp (mlLambda mlNatTy (mlRel zero)) mlZero)
 mlQuoteRedexStuck = refl
+
+mlQuoteErasesLambdaAnnotation :
+  mlQuoteKernel (mlLambda mlNatTy (mlRel zero)) ≡
+  mlQuoteKernel (mlLambda (mlSort mlSet) (mlRel zero))
+mlQuoteErasesLambdaAnnotation = refl
+
+mlQuoteErasesPairAnnotations :
+  mlQuoteKernel (mlPair mlNatTy mlNatTy mlZero mlZero) ≡
+  mlQuoteKernel (mlPair (mlSort mlSet) (mlSort mlSet) mlZero mlZero)
+mlQuoteErasesPairAnnotations = refl
 
 record MLTTKleeneRun (program input : Nat) : Set where
   no-eta-equality
@@ -952,23 +992,32 @@ mlStepReady program input =
 -- The step primitive reduces to the first visible halting fuel, or remains
 -- neutral when inputs are open/non-normal or the bounded search finds none.
 mlStepKernel : MLTTTerm -> MLTTTerm -> Nat -> MLTTTerm
-mlStepKernel program input bound with mlStepReady program input | mlViewNat input
-... | True | mlNumeralValue n with
-  mlFindKleeneRun (mlEncode program) n bound
-... | mlSome run = mlNumeral (mlRunFuel run)
-... | mlNone = mlStep program input
+mlStepKernel program input bound
+  with mlStepReady program input | mlViewNat input
+... | True | mlNumeralValue n =
+  mlStepKernelSearch program input n bound
 ... | _ | _ = mlStep program input
 
+mlStepKernelSearch : MLTTTerm -> MLTTTerm -> Nat -> Nat -> MLTTTerm
+mlStepKernelSearch program input n bound
+  with mlFindKleeneRun (mlEncode (mlErase program)) n bound
+... | mlSome run = mlNumeral (mlRunFuel run)
+... | mlNone = mlStep program input
+
 -- reflect returns the canonical MLTT trace term for the same first halting
--- run that step reports. Its object-language type is mlQEvalType.
+-- run that step reports. mlQEvalTerm is the syntax-level trace certificate.
 mlReflectKernel : MLTTTerm -> MLTTTerm -> Nat -> MLTTTerm
 mlReflectKernel program input bound
   with mlStepReady program input | mlViewNat input
-... | True | mlNumeralValue n
-  with mlFindKleeneRun (mlEncode program) n bound
+... | True | mlNumeralValue n =
+  mlReflectKernelSearch program input n bound
+... | _ | _ = mlReflect program input
+
+mlReflectKernelSearch : MLTTTerm -> MLTTTerm -> Nat -> Nat -> MLTTTerm
+mlReflectKernelSearch program input n bound
+  with mlFindKleeneRun (mlEncode (mlErase program)) n bound
 ... | mlSome run = mlQEvalTerm (mlRunFuel run) (mlRunOutput run)
 ... | mlNone = mlReflect program input
-... | _ | _ = mlReflect program input
 
 record MLTTProgramRealizes (program : MLTTTerm) (f : Nat -> Nat) : Set where
   no-eta-equality
@@ -977,13 +1026,13 @@ record MLTTProgramRealizes (program : MLTTTerm) (f : Nat -> Nat) : Set where
     mlProgramDnf : mlIsNf False program ≡ True
     mlProgramRuns :
       (n : Nat) ->
-      Σ Nat (λ fuel -> KleeneTrace (mlEncode program) n fuel (f n))
+      Σ Nat (λ fuel -> KleeneTrace (mlEncode (mlErase program)) n fuel (f n))
 
 mlttProgramCTSigma :
   (program : MLTTTerm) (f : Nat -> Nat) ->
   MLTTProgramRealizes program f -> CTSigma f
 mlttProgramCTSigma program f realizes =
-  mlEncode program Σ, mlProgramRuns realizes
+  mlEncode (mlErase program) Σ, mlProgramRuns realizes
 
 mlttProgramCTExists :
   (program : MLTTTerm) (f : Nat -> Nat) ->
@@ -3416,10 +3465,13 @@ learnerBendManifest = record
       ∷ quote mlNotNumeral
       ∷ quote mlNumeralValue
       ∷ quote mlViewNat
+      ∷ quote mlErase
       ∷ quote mlQuoteKernel
       ∷ quote mlQuoteClosedDnfRule
       ∷ quote mlQuoteOpenStuck
       ∷ quote mlQuoteRedexStuck
+      ∷ quote mlQuoteErasesLambdaAnnotation
+      ∷ quote mlQuoteErasesPairAnnotations
       ∷ quote MLTTKleeneRun
       ∷ quote mkMLTTKleeneRun
       ∷ quote mlRunFuel
@@ -3440,7 +3492,9 @@ learnerBendManifest = record
       ∷ quote mlQEvalTerm
       ∷ quote mlStepReady
       ∷ quote mlStepKernel
+      ∷ quote mlStepKernelSearch
       ∷ quote mlReflectKernel
+      ∷ quote mlReflectKernelSearch
       ∷ quote MLTTProgramRealizes
       ∷ quote mlProgramClosed
       ∷ quote mlProgramDnf
