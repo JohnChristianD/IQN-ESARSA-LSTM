@@ -70,7 +70,7 @@ This is an in-repository iterative reverse-cotangent evaluator over a fixed-poin
 
 - Runtime values are integers, booleans, lists, and products.
 - No `Float`, `Double`, `Rational`, or `Real` values cross the Agda2HS runtime boundary.
-- `champHyper` retains Q26 as its default representation. The `exp`, `log`, sigmoid slope, and Kelly exposure/log-growth helpers derive their fractional shift from `qOne`; changing the whole learner format still requires converting the remaining Q26-specific noise, sparsemax, initializer, and optimizer constants.
+- `champHyper` retains Q26 as its default representation. The `exp`, `log`, sigmoid, and Kelly exposure/log-growth helpers derive their fractional shift from `qOne`; CI checks these scalar kernels at both Q26 and Q8.24. The whole learner still has Q26-specific noise, sparsemax, initializer, cotangent, and optimizer constants, so it is not yet end-to-end Q-format agnostic.
 - The exponential uses symmetric ln(2) range reduction: `k = floor(x/ln(2) + 1/2)`, so `|r| <= ln(2)/2`, followed by the diagonal `[3/3]` Padé rational. For `exp(-x)`, it evaluates `(120 - 60r + 12r² - r³)/(120 + 60r + 12r² + r³)`, then applies the binary shift `2^-k`. All runtime operations and coefficients are integer fixed-point.
 - The logarithm normalizes `x = 2^k*m`, `m in [1,2)`, evaluates the standard identity `ln(m) = 2*atanh((m-1)/(m+1))` with odd-power coefficients generated at the active fixed-point scale, and adds `k*ln(2)`.
 - Sigmoid follows PufferLib's stable `exp(-abs(x))` identity. No host `Floating` operation or trigonometric call occurs at runtime.

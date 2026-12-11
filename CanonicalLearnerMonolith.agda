@@ -1747,7 +1747,7 @@ qShiftOf : Int -> Int
 qShiftOf qOne = 63 - hsCountLeadingZeros (hsMaxInt 1 qOne)
 
 lnTwoFixed : Int -> Int
-lnTwoFixed qShift = qdivAff qShift 69314718 100000000 + 1
+lnTwoFixed qOne = qdivAff 0 (69314718 * qOne + 50000000) 100000000
 
 polyEvalFixed : Int -> List Int -> Int -> Int
 polyEvalFixed _ [] _ = 0
@@ -1761,7 +1761,7 @@ polyEvalFixed qShift (c ∷ cs) x =
 expNegAff : Int -> Int -> Int
 expNegAff qOne magnitude =
   let qShift = qShiftOf qOne
-      lnTwo = lnTwoFixed qShift
+      lnTwo = lnTwoFixed qOne
       safeMagnitude = minIntAff (8 * qOne) (hsMaxInt 0 magnitude)
       exponent = intDivAff (safeMagnitude + hsShiftR lnTwo 1) lnTwo
       remainder = safeMagnitude - exponent * lnTwo
@@ -1777,8 +1777,8 @@ sigmoidAff qOne x =
   let exponential = expNegAff qOne (absAff x)
       denominator = qOne + exponential
   in if x < 0
-       then qdivAff 26 exponential denominator
-       else qdivAff 26 qOne denominator
+       then qdivAff (qShiftOf qOne) exponential denominator
+       else qdivAff (qShiftOf qOne) qOne denominator
 
 sigmoidSlopeAff : Int -> Int -> Int
 sigmoidSlopeAff qOne x =
@@ -1816,7 +1816,7 @@ qlogUnitAff qOne pFixed lnEps =
         hsShiftL
           (qmulAff qShift t (qOne + qmulAff qShift t2 polynomial))
           1
-  in k * lnTwoFixed qShift + logMantissa
+  in k * lnTwoFixed qOne + logMantissa
 
 kellyExposureQ26 : Int -> Int -> Int
 kellyExposureQ26 qOne exposureDivisor =
@@ -1830,7 +1830,7 @@ kellyReturnAdmissibleQ26 : Int -> Int -> Int -> Bool
 kellyReturnAdmissibleQ26 qOne exposureDivisor simpleReturn =
   kellyGrossWealthQ26 qOne exposureDivisor simpleReturn > 0
 
--- log(1 + f*R), where f = 1/exposureDivisor and R is a Q26 simple return.
+-- log(1 + f*R), where f = 1/exposureDivisor and R uses qOne's fixed-point scale.
 -- Positive wealth is never clipped. The configured floor is used only as a
 -- finite sentinel when the supplied return would cause ruin.
 kellyLogGrowthAff : Int -> Int -> Int -> Int -> Int

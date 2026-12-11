@@ -99,6 +99,45 @@ main = do
     (P.log (67 P./ P.fromIntegral qOne) P.* P.fromIntegral qOne)
     20
 
+  -- The scalar transcendental helpers are also checked at Q8.24, independently
+  -- of the learner's current Q26 record/default configuration.
+  let qOne24 = 16777216
+  P.mapM_
+    (\\i ->
+      let magnitude = P.div (qOne24 * i) 32
+      in checkQ26
+           "Q8.24 expNegAff exceeds 128 fixed-point units"
+           (Learner.expNegAff qOne24 magnitude)
+           (P.exp (P.negate (P.fromIntegral magnitude P./ P.fromIntegral qOne24))
+             P.* P.fromIntegral qOne24)
+           128)
+    [0 .. 256]
+
+  P.mapM_
+    (\\i ->
+      let x = P.div (qOne24 * i) 16
+          expected = 1 P./ (1 P.+ P.exp (P.negate (P.fromIntegral x P./ P.fromIntegral qOne24)))
+      in checkQ26
+           "Q8.24 sigmoidAff exceeds 128 fixed-point units"
+           (Learner.sigmoidAff qOne24 x)
+           (expected P.* P.fromIntegral qOne24)
+           128)
+    [-128 .. 128]
+
+  P.mapM_
+    (\\p ->
+      checkQ26
+        "Q8.24 qlogUnitAff exceeds 40 fixed-point units"
+        (Learner.qlogUnitAff qOne24 p 1)
+        (P.log (P.fromIntegral p P./ P.fromIntegral qOne24) P.* P.fromIntegral qOne24)
+        40)
+    [ P.div (qOne24 * 5) 4
+    , P.div (qOne24 * 3) 2
+    , P.div (qOne24 * 7) 4
+    , P.div (qOne24 * 199) 100
+    , P.div (qOne24 * 5) 2
+    , qOne24 * 3
+    ]
   -- Fixed-key Marsaglia polar samples should have approximately zero mean
   -- and unit variance. The stream is deterministic, not a flaky RNG test.
   let normals =
