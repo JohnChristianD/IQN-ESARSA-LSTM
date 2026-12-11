@@ -3431,7 +3431,6 @@ learnerBendManifest = record
       ∷ []
   ; erasedConstraints =
       quote IsTrue
-      ∷ quote IsFalse
       ∷ []
   ; rewriteRules =
       quote qStepZero
