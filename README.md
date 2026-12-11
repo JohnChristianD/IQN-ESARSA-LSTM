@@ -34,7 +34,7 @@ This is the kernel recurrence, with a narrower one-unit implementation and expli
 
 The learner is sampled on-policy scalar SARSA. It stores the pending action, Q estimate, and q=2 Munchausen action-gap correction; the next sampled action supplies the bootstrap value. Terminal transitions bootstrap from zero and clear Dutch traces.
 
-For each observation, let \(\pi_{\tau,2}(a\mid s)=\operatorname{sparsemax}(Q(s,\cdot)/\tau)_a\), and let \(V_{\tau,2}(s)=\sum_b\pi_{\tau,2}(b\mid s)Q(s,b)\). For selected action \(a_t\), the Munchausen correction is \(m_t=\alpha_M\tau(Q_t-V_{\tau,2}(s_t))\). Then:
+For each observation, let \(\pi_{\tau,2}(a\mid s)=\operatorname{sparsemax}(Q(s,\cdot)/\tau)_a\), and let \(V_{\tau,2}(s)=\sum_b\pi_{\tau,2}(b\mid s)Q(s,b)\). For selected action \(a_t\), the Munchausen correction is \(m_t=\alpha_M(Q_t-V_{\tau,2}(s_t))\). Then:
 
     rK_t = log(1 + R_t)
     delta = rK_t + m_t + gamma * (Q_(t+1) - m_(t+1)) - Q_t
@@ -49,7 +49,7 @@ The runtime calls \(\log(1+R_t)\) directly. Therefore \(R_t>-1\) is an input pre
 
 ## q-Munchausen and sparsemax
 
-The policy uses the q=2 Tsallis-entropy case: \(\pi_{\tau,2}=\operatorname{sparsemax}(Q/\tau)\). Its regularized value is \(M_{2,\tau}Q=\sum_a\pi_{\tau,2}(a\mid s)Q(s,a)\). The Munchausen action-gap correction is \(\alpha_M\tau[Q(s,a)-M_{2,\tau}Q(s)]\). The same temperature \(\tau\) scales the Q scores and multiplies the action-gap correction. The required domain is \(\tau>0\); Hyper is a plain record, so this precondition is not checked by a smart constructor. The q index is fixed at 2; this is not a general-q implementation.
+The policy uses the q=2 Tsallis-entropy case: \(\pi_{\tau,2}=\operatorname{sparsemax}(Q/\tau)\). Its regularized value is \(M_{2,\tau}Q=\sum_a\pi_{\tau,2}(a\mid s)Q(s,a)\). The Munchausen action-gap correction is \(\alpha_M[Q(s,a)-M_{2,\tau}Q(s)]\). Temperature \(\tau\) scales the Q scores and therefore determines the sparsemax policy and its weighted value; it is not an extra multiplier on the centered action gap. The required domain is \(\tau>0\); Hyper is a plain record, so this precondition is not checked by a smart constructor. The q index is fixed at 2; this is not a general-q implementation.
 
 This is an MVI(q=2)-style action-gap correction adapted to sampled on-policy SARSA with a nonlinear recurrent approximator. It is not the full published MVI(q) value-iteration algorithm or an exact reproduction of the original q-Munchausen-DQN training pipeline: the bootstrap here is the next sampled SARSA action, not the paper's full policy expectation and target-update machinery.
 

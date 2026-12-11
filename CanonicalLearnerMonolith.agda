@@ -2520,9 +2520,8 @@ updateTrueOnlineTransition :
 updateTrueOnlineTransition h key0 key1 episode stepIndex site anti
   reward currentQ previousActionGap qOld nextQ nextActionGap currentGradient params =
   withHyper h (λ gamma lambda tau alpha learningRate beta2 l2Decay _ ->
-    let alphaTau = alpha * tau
-        previousMunch = alphaTau * previousActionGap
-        nextMunch = alphaTau * nextActionGap
+    let previousMunch = alpha * previousActionGap
+        nextMunch = alpha * nextActionGap
         kellyReward = kellyLogGrowth reward
         delta = kellyReward + previousMunch
                   + gamma * (nextQ - nextMunch) - currentQ
