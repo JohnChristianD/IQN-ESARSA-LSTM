@@ -130,8 +130,6 @@ import qualified Prelude as RawPrelude
 -- ============================================================================
 
 postulate
-  hsBangApp : ∀ {a b : Set} -> (a -> b) -> a -> b
-  hsSeq     : ∀ {a b : Set} -> a -> b -> b
   dupInt    : Int -> (Int × Int)
   dupBool   : Bool -> (Bool × Bool)
   hsSelectInt : Bool -> Int -> Int -> Int
@@ -148,8 +146,6 @@ dupNat n = (n , n)
 @0 dupNatSpec : ∀ n -> dupNat n ≡ (n , n)
 dupNatSpec n = refl
 
-{-# COMPILE AGDA2HS hsBangApp existing-class #-}
-{-# COMPILE AGDA2HS hsSeq     existing-class #-}
 {-# COMPILE AGDA2HS dupInt    existing-class #-}
 {-# COMPILE AGDA2HS dupNat    existing-class #-}
 {-# COMPILE AGDA2HS dupBool   existing-class #-}
@@ -159,10 +155,6 @@ dupNatSpec n = refl
 {-# COMPILE AGDA2HS libdivideS64BranchfreeDo existing-class #-}
 
 {-# FOREIGN AGDA2HS
-hsBangApp :: (a -> b) -> a -> b
-hsBangApp = (RawPrelude.$!)
-hsSeq :: a -> b -> b
-hsSeq = RawPrelude.seq
 -- Haskell.Prelude.Int is the project's signed 64-bit Int abstraction.
 -- Preserve this foreign primitive and its existing-class compile pragma.
 dupInt :: Int -> (Int, Int)
@@ -1432,7 +1424,7 @@ intToWord32 : Int -> Nat
 intToWord32 value = word32 (unsafeIntToNat value)
 
 philoxWord32ToInt : Nat -> Int
-philoxWord32ToInt value = fromNat (word32 value)
+philoxWord32ToInt value = integerToInt (pos (word32 value))
 
 philoxWordsToInt :
   Nat × (Nat × (Nat × Nat)) ->
@@ -2161,7 +2153,7 @@ sortInsertDesc value (x ∷ xs) =
   if x < value then value ∷ x ∷ xs else x ∷ sortInsertDesc value xs
 
 sortDescDouble : List Double -> List Double
-sortDescInt [] = []
+sortDescDouble [] = []
 sortDescInt (x ∷ xs) = sortInsertDesc x (sortDescInt xs)
 
 sparseThresholdDesc : Double -> Int -> List Double -> Double
@@ -3048,12 +3040,14 @@ learnerBendManifest = record
       ∷ quote CotVar
       ∷ quote CotAdd
       ∷ quote CotNeg
+      ∷ quote CotMul
       ∷ quote CotSigmoid
       ∷ quote CotPufferCandidate
       ∷ quote TapeConst
       ∷ quote TapeVar
       ∷ quote TapeAdd
       ∷ quote TapeNeg
+      ∷ quote TapeMul
       ∷ quote TapeSigmoid
       ∷ quote TapePufferCandidate
       ∷ quote CotFuelZero
@@ -3063,17 +3057,18 @@ learnerBendManifest = record
       ∷ quote withPair
       ∷ quote split2
       ∷ quote dupInt
-      ∷ quote hsBangApp
-      ∷ quote hsSeq
       ∷ quote hsSelectInt
       ∷ quote hsMaxInt
+      ∷ quote hsDivDouble
+      ∷ quote hsExpDouble
+      ∷ quote hsLogDouble
+      ∷ quote hsSqrtDouble
+      ∷ quote hsIntToDouble
       ∷ quote libdivideS64BranchfreeGen
       ∷ quote libdivideS64BranchfreeDo
       ∷ quote Haskell.Prelude.Num._+_
       ∷ quote Haskell.Prelude.Num._-_
       ∷ quote Haskell.Prelude.Num._*_
-      ∷ quote Agda.Builtin.Word.primWord64FromNat
-      ∷ quote Agda.Builtin.Word.primWord64ToNat
       ∷ quote Haskell.Prelude.Eq._==_
       ∷ quote Haskell.Prelude.Ord._<_
       ∷ quote Haskell.Prelude.Ord._<=_
@@ -3142,12 +3137,14 @@ learnerBendManifest = record
       ∷ quote split2
       ∷ quote withPair
       ∷ quote dupInt
-      ∷ quote hsShiftR
       ∷ quote Haskell.Prelude.Num._+_
       ∷ quote Haskell.Prelude.Num._-_
       ∷ quote Haskell.Prelude.Num._*_
       ∷ quote Int
+      ∷ quote Bool
+      ∷ quote Integer
       ∷ quote Nat
+      ∷ quote Double
       ∷ quote List
       ∷ quote _×_
       ∷ quote zero
@@ -3159,12 +3156,9 @@ learnerBendManifest = record
       ∷ []
   ; trustedAxioms =
       quote hsShiftR
-      ∷ quote hsShiftL
-      ∷ quote hsCountLeadingZeros
       ∷ quote hsBangApp
       ∷ quote hsSeq
       ∷ quote hsSelectInt
-      ∷ quote hsAbsInt
       ∷ quote hsMaxInt
       ∷ quote libdivideS64BranchfreeGen
       ∷ quote libdivideS64BranchfreeDo
@@ -3180,7 +3174,9 @@ learnerBendManifest = record
   ; trustedTypes =
       quote Int
       ∷ quote Bool
+      ∷ quote Integer
       ∷ quote Nat
+      ∷ quote Double
       ∷ quote List
       ∷ quote _×_
       ∷ quote Agda.Primitive.Level
@@ -3188,7 +3184,9 @@ learnerBendManifest = record
   ; runtimeDataTypes =
       quote Int
       ∷ quote Bool
+      ∷ quote Integer
       ∷ quote Nat
+      ∷ quote Double
       ∷ quote List
       ∷ quote _×_
       ∷ quote Agda.Primitive.Level
