@@ -2181,7 +2181,7 @@ sparseMaskBuild seed layer index (suc slots) (suc selected) =
 
 data SparseNetworkMask : Nat -> Nat -> Set where
   mkSparseNetworkMask :
-    ∀ {actionRetained} ->
+    ∀ {actions actionRetained} ->
     SparseMask 2 1 ->
     SparseMask 1 1 ->
     SparseMask 1 1 ->
