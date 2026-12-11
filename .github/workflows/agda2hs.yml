@@ -56,6 +56,15 @@ jobs:
             inside { print }
           ' CanonicalLearnerMonolith.agda)"
 
+          expected_imports="$(printf '%s\\n' 'import qualified Data.Bits as Bits' 'import qualified Prelude as RawPrelude' | sort)"
+          actual_imports="$(grep '^import qualified ' <<<"$foreign" | sort)"
+          diff -u <(printf '%s\\n' "$expected_imports") <(printf '%s\\n' "$actual_imports")
+
+          if grep -Eq 'Data[.](Int|Word)|(^|[^[:alnum:]_])(Int32|Int64|Word32|Word64)([^[:alnum:]_]|$)' <<<"$foreign"; then
+            echo "Redundant fixed-width host import/type in Agda2HS boundary" >&2
+            exit 1
+          fi
+
           # No floating/real types or transcendental operations may cross
           # the opaque Agda2HS host boundary.
           if grep -Eq '(^|[^[:alnum:]_])(Float|Double|Rational|Real|Complex)([^[:alnum:]_]|$)|(^|[^[:alnum:]_])(sqrt|exp|log|sin|cos|tan|tanh|atan|acos|asin)([^[:alnum:]_]|$)' <<<"$foreign"; then
@@ -142,7 +151,7 @@ jobs:
       - name: Typecheck extracted Haskell with GHC
         run: nix develop -L .#agda-ci -c ghc -fno-code -fforce-recomp -i./build/agda2hs -odir build/ghc -hidir build/ghc build/agda2hs/CanonicalLearnerMonolith.hs
 
-      - name: Compile extracted Haskell with strict unboxed integer fields
+      - name: Compile extracted Haskell with optimized GHC code generation
         run: nix develop -L .#agda-ci -c ghc -fforce-recomp -i./build/agda2hs -odir build/ghc -hidir build/ghc -c build/agda2hs/CanonicalLearnerMonolith.hs
 
       - name: Run Philox4x32-10 reference vector
