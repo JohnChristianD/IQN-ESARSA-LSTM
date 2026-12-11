@@ -1980,7 +1980,12 @@ withTsallisAction (MkTsallisAction action score probability munchausen) k =
 
 listMaxDouble : List Double -> Double
 listMaxDouble [] = 0.0
-listMaxDouble (x ∷ xs) = maxDouble x (listMaxDouble xs)
+listMaxDouble (x ∷ xs) = listMaxStarting x xs
+
+listMaxStarting : Double -> List Double -> Double
+listMaxStarting best [] = best
+listMaxStarting best (x ∷ xs) =
+  listMaxStarting (maxDouble best x) xs
 
 scaleTsallisGaps : Double -> Double -> List Double -> List Double
 scaleTsallisGaps _ _ [] = []
@@ -2310,7 +2315,7 @@ sparseActionParameterMask (bit ∷ bits) =
   bit ∷ False ∷ sparseActionParameterMask bits
 
 sparseNetworkParameterBits :
-  ∀ {actions total} ->
+  ∀ {@0 actions : Nat} {@0 total : Nat} ->
   SparseNetworkMask actions total -> List Bool
 sparseNetworkParameterBits
   (mkSparseNetworkMask encoderMask candidateMask updateMask
@@ -2338,7 +2343,7 @@ sparseActionSigmaParameterMask (bit ∷ bits) =
   bit ∷ True ∷ sparseActionSigmaParameterMask bits
 
 sparseNetworkSigmaParameterBits :
-  ∀ {actions total} ->
+  ∀ {@0 actions : Nat} {@0 total : Nat} ->
   SparseNetworkMask actions total -> List Bool
 sparseNetworkSigmaParameterBits
   (mkSparseNetworkMask encoderMask candidateMask updateMask
@@ -2814,6 +2819,7 @@ learnerBendManifest = record
       ∷ quote TsallisAction
       ∷ quote withTsallisAction
       ∷ quote listMaxDouble
+      ∷ quote listMaxStarting
       ∷ quote scaleTsallisGaps
       ∷ quote tsallisWeightsAt
       ∷ quote tsallisMassAt
