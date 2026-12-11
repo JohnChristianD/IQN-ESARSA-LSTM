@@ -103,7 +103,7 @@ jobs:
           grep -Fq 'quote split2' CanonicalLearnerMonolith.agda
           grep -Fq 'else if isRawDup f then ([] , False)' CanonicalLearnerMonolith.agda
           grep -Fq 'quote Haskell.Prelude.iNumDouble' CanonicalLearnerMonolith.agda
-          grep -Fq 'quote Haskell.Prelude.iNumInteger' CanonicalLearnerMonolith.agda
+          ! grep -Fq 'quote Haskell.Prelude.iNumInteger' CanonicalLearnerMonolith.agda
 
       - name: Enforce global Agda rewrite whitelists
         shell: bash
