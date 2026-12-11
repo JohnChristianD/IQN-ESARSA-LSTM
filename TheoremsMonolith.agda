@@ -5,7 +5,6 @@
 --no-projection-like
 --no-fast-reduce
 --erased-funext
---type-in-type
 --erased-propext
 --prop
 --guardedness
