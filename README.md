@@ -16,6 +16,8 @@ The Agda2HS prelude types are used according to their roles:
 
 No Q26, Q24, or other Q.M.N representation remains. Continuous neural quantities require fractional values; substituting machine `Int` would change the model. The native math boundary uses GHC `base` operations for division, `exp`, `log`, and `sqrt`. Hackage remains reference material only, not a learner runtime dependency.
 
+Philox uses four 32-bit counter lanes. Each `Nat` coordinate is reduced modulo \(2^{32}\); callers must keep coordinates within that range when unique counter addressing is required. Reuse or wraparound repeats a counter lane and can repeat samples.
+
 The reflected contraction whitelist is exactly `Bool`, `Nat`, `Int`, and `Integer`. `Double` remains a primitive scalar type but is not in the Data contraction policy. One generic `split2` receives an explicit duplicator for one of the four approved types. The reflected audit rejects raw duplicators outside the first runtime argument of `split2`.
 
 ## PufferLib MinGRU/highway cell
@@ -32,14 +34,18 @@ This is the kernel recurrence, with a narrower one-unit implementation and expli
 
 The learner is on-policy scalar SARSA. It stores the pending action, Q estimate, and Munchausen correction; the next sampled action supplies the bootstrap value. Terminal transitions bootstrap from zero and clear Dutch traces.
 
-The update uses the Dutch eligibility trace and True-Online correction:
+The update uses Kelly log-growth and the Dutch eligibility trace. Let \(R_t\) be the environment's dimensionless simple return, \(m_t = \alpha_M\tau(\pi_t(a_t\mid s_t)-1)\) the q-log Munchausen correction, and \(Q_t\) the selected action value:
 
-    delta = reward + gamma * Q(next, sampledAction) - Q(current, action)
-    e     = gamma * lambda * e + (1 - alpha * gamma * lambda * dot(e, gradQ)) * gradQ
-    theta = theta + alpha * (delta + Q - Qold) * e
-                  - alpha * (Q - Qold) * gradQ
+    rK_t = log(1 + R_t)
+    delta = rK_t + m_t + gamma * (Q_(t+1) - m_(t+1)) - Q_t
+    e_t = gamma * lambda * e_(t-1)
+          + (1 - eta * gamma * lambda * dot(e_(t-1), gradQ_t)) * gradQ_t
+    lossGradient = (Q_t - Qold) * gradQ_t
+                   - (delta + Q_t - Qold) * e_t
 
-The implementation negates the SARSA ascent increment before passing it to the optimizer's descent interface. It implements Seijen's Dutch-trace correction formula using the gradient of a nonlinear recurrent Q network. The original exact online-forward-view equivalence result is not claimed for this nonlinear approximator; no convergence theorem is established here.
+Here \(\eta\) is the learning rate used in the Dutch-trace correction. The implementation negates the SARSA ascent increment into `lossGradient` before passing it to the optimizer's descent interface. It applies this formula to a nonlinear recurrent Q network; the original exact online-forward-view equivalence result is not claimed, and no convergence theorem is established here.
+
+The runtime calls \(\log(1+R_t)\) directly. Therefore \(R_t>-1\) is an input precondition, not a dynamically enforced guard: `kellyReturnAdmissible` is available as a predicate, but `stepModelRaw` does not reject inadmissible rewards. Shaped rewards require an explicit return mapping before they can be interpreted as Kelly wealth returns.
 
 ## q-Munchausen and sparsemax
 
@@ -113,6 +119,6 @@ eg P) are incompatible.
 
 ## Build and verification
 
-CI verifies policy and reflection boundaries, checks the theorem modules with Agda2HS, extracts the canonical learner, typechecks the Haskell output, and compiles it with GHC. No Haskell smoke-test executables or extra runtime dependencies are retained.
+CI checks the documentation and Nix closure, host numeric boundary, four-type affine contraction policy, global rewrite whitelist, and theorem modules. It then extracts the canonical learner, typechecks and compiles the generated Haskell, and runs a base-only regression executable against that extracted module. The regression suite checks Philox4x32-10 reference vectors, sparsemax examples, Kelly domain/log-growth behavior, deterministic finite Gaussian samples, and the True-Online loss-gradient sign. These tests verify selected concrete cases; they do not establish statistical distributional equivalence or learner convergence.
 
 The pinned compiler wrapper uses `-O2 -fasm -XStrictData` and conditionally `-mavx2` on x86-64. FMA remains disabled. `-O2` enables eligible small strict-field unboxing; no blanket claim is made that all fields become unboxed. `-mavx2` is an ISA feature selection, not a cross-CPU floating-point determinism guarantee. The native GHC backend remains the default; LLVM is not enabled without benchmarks.
