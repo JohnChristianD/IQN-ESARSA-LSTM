@@ -19,6 +19,15 @@ main = do
            (Learner.sigmoidAff x) expected 1.0e-14)
     [-32.0, -20.0, -8.0, -4.0, -1.0, 0.0, 1.0, 4.0, 8.0, 20.0, 32.0]
 
+  -- StoSignSGD is a descent update. Verify its input is the negative
+  -- True-Online SARSA ascent increment.
+  case Learner.trueOnlineLossGradient
+         2.0 1.0 [Learner.MkParam 0.0 0.5 0.0] [3.0] of
+    [gradient] ->
+      checkClose "True-Online descent gradient has wrong sign"
+        gradient 2.0 1.0e-14
+    _ -> P.error "True-Online gradient length mismatch"
+
   -- Canonical full-Kelly log growth: reward = log(1 + R), loss = its negative.
   let returns = [-0.99, -0.9, -0.5, 0.0, 0.5, 1.0, 2.0]
   P.mapM_

@@ -39,7 +39,7 @@ The eligibility update follows True-Online SARSA/Dutch-trace structure:
     e <- gamma*lambda*e + (1 - alpha*gamma*lambda*(e dot g))*g
     theta <- theta + alpha*(delta + Q - Qold)*e - alpha*(Q - Qold)*g
 
-The corrected score is applied through one global StoSignSGD-v2-style update with a beta2-damped coordinatewise envelope, counter-based perturbations, and decoupled L2 decay.
+The SARSA increment is an ascent direction. Before passing it to the descent-form optimizer, the implementation negates it into a loss gradient: (Q - Qold) * gradQ - (delta + Q - Qold) * trace. One global StoSignSGD-v2-style update then subtracts the signed, noise-perturbed loss gradient, with a beta2-damped coordinatewise envelope and decoupled L2 decay.
 
 ## Philox and factorized noise
 
