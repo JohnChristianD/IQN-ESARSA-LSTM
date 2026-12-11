@@ -2595,11 +2595,11 @@ stepModelRaw h model key0 key1 episode stepIndex noiseSite
                  then minGruSequenceQValue params history previousAction
                  else 0.0
              currentGradient =
-               if pending
+               if hasPending
                  then minGruSequenceCotangents params history previousAction
                  else listZerosDouble (lengthNat params)
              paramsUpdated =
-               if pending
+               if hasPending
                  then updateTrueOnlineTransition h key0 key1 episode stepIndex
                         noiseSite anti reward currentQ previousLogP qOld 0.0 0.0
                         currentGradient params
@@ -2622,15 +2622,15 @@ stepModelRaw h model key0 key1 episode stepIndex noiseSite
          in withSparseAction sampled (λ action score probability ->
               let qLogPi = probability - 1.0
                   previousCurrentQ =
-                    if pending
+                    if hasPending
                       then minGruSequenceQValue params history previousAction
                       else 0.0
                   previousGradient =
-                    if pending
+                    if hasPending
                       then minGruSequenceCotangents params history previousAction
                       else listZerosDouble (lengthNat params)
                   paramsNext =
-                    if pending
+                    if hasPending
                       then updateTrueOnlineTransition h key0 key1 episode stepIndex
                              noiseSite anti reward previousCurrentQ previousLogP qOld
                              score qLogPi previousGradient params
