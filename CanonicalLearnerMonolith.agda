@@ -132,6 +132,7 @@ import qualified Prelude as RawPrelude
 postulate
   dupInt    : Int -> (Int × Int)
   dupBool   : Bool -> (Bool × Bool)
+  dupDouble : Double -> (Double × Double)
   hsSelectInt : Bool -> Int -> Int -> Int
   hsMaxInt : Int -> Int -> Int
   libdivideS64BranchfreeGen : Int -> Int × Int
@@ -139,6 +140,7 @@ postulate
 
   @0 dupIntSpec : ∀ x -> dupInt x ≡ (x , x)
   @0 dupBoolSpec : ∀ b -> dupBool b ≡ (b , b)
+  @0 dupDoubleSpec : ∀ x -> dupDouble x ≡ (x , x)
 
 dupNat : Nat -> (Nat × Nat)
 dupNat n = (n , n)
@@ -149,6 +151,7 @@ dupNatSpec n = refl
 {-# COMPILE AGDA2HS dupInt    existing-class #-}
 {-# COMPILE AGDA2HS dupNat    existing-class #-}
 {-# COMPILE AGDA2HS dupBool   existing-class #-}
+{-# COMPILE AGDA2HS dupDouble existing-class #-}
 {-# COMPILE AGDA2HS hsSelectInt existing-class #-}
 {-# COMPILE AGDA2HS hsMaxInt existing-class #-}
 {-# COMPILE AGDA2HS libdivideS64BranchfreeGen existing-class #-}
@@ -163,6 +166,8 @@ dupNat :: Natural -> (Natural, Natural)
 dupNat x = (x, x)
 dupBool :: Bool -> (Bool, Bool)
 dupBool x = (x, x)
+dupDouble :: Double -> (Double, Double)
+dupDouble x = (x, x)
 hsSelectInt :: Bool -> Int -> Int -> Int
 hsSelectInt b yes no =
   let mask = negate (fromEnum b)
@@ -1244,8 +1249,19 @@ canonicalLearnerSemantics =
 
 
 -- Affine copy combinators and their equations belong to Section I.
-withPair : ∀ {a : Set} -> (Int × Int) -> (Int -> Int -> a) -> a
+withPair : ∀ {a b c : Set} -> (a × b) -> (a -> b -> c) -> c
 withPair (x , y) k = k x y
+
+splitDouble2 : ∀ {a : Set} -> Double -> (Double -> Double -> a) -> a
+splitDouble2 x k = withPair (dupDouble x) k
+
+@0 splitDouble2Spec :
+  ∀ {@0 a : Set} (x : Double) (k : Double -> Double -> a) ->
+  splitDouble2 x k ≡ k x x
+splitDouble2Spec x k =
+  bendRwt (λ p -> withPair p k ≡ k x x) (eqSym (dupDoubleSpec x)) refl
+
+{-# COMPILE AGDA2HS splitDouble2 #-}
 
 split2 : ∀ {a : Set} -> Int -> (Int -> Int -> a) -> a
 split2 x k = withPair (dupInt x) k
@@ -1953,7 +1969,7 @@ cotangentWorklist (CotFuelSuc fuel) acc ((TapeConst , _) ∷ work) =
 cotangentWorklist (CotFuelSuc fuel) acc ((TapeVar index , dy) ∷ work) =
   cotangentWorklist fuel (cotangentAccumulate index dy acc) work
 cotangentWorklist (CotFuelSuc fuel) acc ((TapeAdd left right , dy) ∷ work) =
-  split2 dy (λ dy0 dy1 ->
+  splitDouble2 dy (λ dy0 dy1 ->
     cotangentWorklist fuel acc ((left , dy0) ∷ (right , dy1) ∷ work))
 cotangentWorklist (CotFuelSuc fuel) acc ((TapeNeg child , dy) ∷ work) =
   cotangentWorklist fuel acc ((child , 0.0 - dy) ∷ work)
@@ -2154,7 +2170,7 @@ sortInsertDesc value (x ∷ xs) =
 
 sortDescDouble : List Double -> List Double
 sortDescDouble [] = []
-sortDescInt (x ∷ xs) = sortInsertDesc x (sortDescInt xs)
+sortDescDouble (x ∷ xs) = sortInsertDesc x (sortDescDouble xs)
 
 sparseThresholdDesc : Double -> Int -> List Double -> Double
 sparseThresholdDesc total support [] =
@@ -2197,12 +2213,12 @@ normalizeSparseProbs raw =
 sparsemaxProbsAff : List Double -> List Double
 sparsemaxProbsAff [] = []
 sparsemaxProbsAff scores =
-  let sorted = sortDescInt scores
+  let sorted = sortDescDouble scores
       threshold = sparseThresholdDesc 0.0 0 sorted
   in normalizeSparseProbs (sparseRawProbs threshold scores)
 
 {-# COMPILE AGDA2HS sortInsertDesc #-}
-{-# COMPILE AGDA2HS sortDescInt #-}
+{-# COMPILE AGDA2HS sortDescDouble #-}
 {-# COMPILE AGDA2HS sparsemaxProbsAff #-}
 
 sampleSparseGo :
@@ -2932,7 +2948,7 @@ learnerBendManifest = record
       ∷ quote minGruSequenceQValues
       ∷ quote minGruSequenceCotangents
       ∷ quote sortInsertDesc
-      ∷ quote sortDescInt
+      ∷ quote sortDescDouble
       ∷ quote sparseThresholdDesc
       ∷ quote sparseRawProbs
       ∷ quote normalizeSparseProbs
@@ -3059,6 +3075,7 @@ learnerBendManifest = record
       ∷ quote dupInt
       ∷ quote hsSelectInt
       ∷ quote hsMaxInt
+      ∷ quote dupDouble
       ∷ quote hsDivDouble
       ∷ quote hsExpDouble
       ∷ quote hsLogDouble
@@ -3135,6 +3152,7 @@ learnerBendManifest = record
       ∷ quote pufferCandidateAff
       ∷ quote listLengthInt
       ∷ quote split2
+      ∷ quote splitDouble2
       ∷ quote withPair
       ∷ quote dupInt
       ∷ quote Haskell.Prelude.Num._+_
@@ -3151,13 +3169,32 @@ learnerBendManifest = record
       ∷ quote suc
       ∷ quote []
       ∷ quote _∷_
+      ∷ quote Double
+      ∷ quote Bool
+      ∷ quote Integer
+      ∷ quote Nat
+      ∷ quote Int
+      ∷ quote hsDivDouble
+      ∷ quote hsExpDouble
+      ∷ quote hsLogDouble
+      ∷ quote hsSqrtDouble
+      ∷ quote sigmoidAff
+      ∷ quote sigmoidSlopeAff
+      ∷ quote pufferCandidateAff
+      ∷ quote absAff
+      ∷ quote splitDouble2
+      ∷ quote dupDouble
+      ∷ quote Haskell.Prelude.iNumDouble
+      ∷ quote Haskell.Prelude.iNumberDouble
+      ∷ quote Haskell.Prelude.iEqDouble
+      ∷ quote Haskell.Prelude.iOrdDouble
       ∷ quote Haskell.Prelude.iNumInt
       ∷ quote Haskell.Prelude.iNumDouble
       ∷ []
   ; trustedAxioms =
-      quote hsShiftR
-      ∷ quote hsBangApp
-      ∷ quote hsSeq
+      quote 
+      ∷ quote 
+      ∷ quote 
       ∷ quote hsSelectInt
       ∷ quote hsMaxInt
       ∷ quote libdivideS64BranchfreeGen
@@ -3385,6 +3422,7 @@ learnerBendManifest = record
       (quote split2 , quote dupInt)
       ∷ (quote splitNat2 , quote dupNat)
       ∷ (quote splitBool2 , quote dupBool)
+      ∷ (quote splitDouble2 , quote dupDouble)
       ∷ []
   ; copyEliminators =
       quote withPair
