@@ -10,7 +10,6 @@
 --prop
 --no-termination-check
 --no-positivity-check
---sized-types
 #-}
 
 module CanonicalLearnerTheorems where
