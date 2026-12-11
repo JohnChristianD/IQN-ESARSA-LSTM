@@ -47,7 +47,7 @@ All mean and noise-scale parameters share one global optimizer. Momentum is abse
 
 The update kernel is the beta1=0 specialization of the StoSignSGD-v2 equation. It uses the supplied gradient, updates the coordinatewise envelope by a beta2-damped maximum, obtains signed Q26 perturbations from Philox, and applies decoupled L2 decay. The supplied gradient is the True-Online SARSA/Dutch-trace correction, not a minibatch gradient. Its finite Q26 noise lies on [-1,1), and signAff returns zero on an exact tie; the paper's continuous-uniform unbiasedness identity remains a separate proof obligation for this discrete implementation.
 
-The transition reward is a dimensionless simple return R in Q26 units. With wealth update W[t+1] = W[t] * (1 + f*R[t]), the The finite-horizon Kelly objective maximizes expected log terminal wealth. Since wealth compounds multiplicatively, this is equivalent to maximizing the sum of per-transition log returns:
+The transition reward is a dimensionless simple return R in Q26 units. With wealth update W[t+1] = W[t] * (1 + f*R[t]), the finite-horizon Kelly objective maximizes expected log terminal wealth. Since wealth compounds multiplicatively, this is equivalent to maximizing the sum of per-transition log returns:
 
     J_Kelly(π; f) = E_π[Σ_t log(1 + f*R_t)]
     L_Kelly(π; f) = -J_Kelly(π; f)
@@ -78,7 +78,7 @@ This is an in-repository iterative reverse-cotangent evaluator over a fixed-poin
 - Roots use integer arithmetic. Marsaglia polar supplies the Gaussian variates; the Fortunato signed-square-root transform uses the project's bounded integer square-root approximation.
 - The only general division path is the approved signed-64 libdivide implementation: one-time descriptor generation followed by a branchfree multiply/shift quotient.
 - `.ci/TranscendentalSmoke.hs` checks Q26 exponential, logarithm, and sigmoid errors against independent test-only Double calculations and checks moments of a fixed Marsaglia sample stream.
-- GHC compiles extracted code with `-O2 -fasm`. `-XStrictData` is deliberately not enabled globally because it changes evaluation strictness for every record field in the module. GHC `-O2` enables `-funbox-small-strict-fields` where eligible; only explicitly strict, pointer-sized fields may be unpacked. `List Int` remains an ordinary linked list.
+- GHC compiles extracted code with `-O2 -fasm -XStrictData`. `StrictData` makes extracted constructor fields strict to weak head normal form; use explicit lazy field annotations only where a field must remain lazy. GHC `-O2` enables `-funbox-small-strict-fields` where eligible; only suitable strict, pointer-sized fields may be unpacked. `List Int` remains an ordinary linked list.
 - CI enforces the integer-only numeric boundary and reflected Agda runtime/rewrite manifests. It does not restrict source imports with a separate allowlist.
 
 ## Constructive theorem layer
