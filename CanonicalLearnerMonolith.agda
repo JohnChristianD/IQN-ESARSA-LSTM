@@ -1358,28 +1358,6 @@ philox4x32Ten key0 key1 c0 c1 c2 c3 =
 -- lengths and action indices. Continuous model quantities use Prelude Double.
 -- No fixed-point scale or representation selector exists in this runtime.
 
-postulate
-  hsDivDouble : Double -> Double -> Double
-  hsExpDouble : Double -> Double
-  hsLogDouble : Double -> Double
-  hsSqrtDouble : Double -> Double
-
-{-# COMPILE AGDA2HS hsDivDouble existing-class #-}
-{-# COMPILE AGDA2HS hsExpDouble existing-class #-}
-{-# COMPILE AGDA2HS hsLogDouble existing-class #-}
-{-# COMPILE AGDA2HS hsSqrtDouble existing-class #-}
-
-{-# FOREIGN AGDA2HS
-hsDivDouble :: Double -> Double -> Double
-hsDivDouble = (RawPrelude./)
-hsExpDouble :: Double -> Double
-hsExpDouble = RawPrelude.exp
-hsLogDouble :: Double -> Double
-hsLogDouble = RawPrelude.log
-hsSqrtDouble :: Double -> Double
-hsSqrtDouble = RawPrelude.sqrt
-#-}
-
 -- The first Philox lane is uniform on [0,1); its centered form is uniform
 -- on [-1,1). Conversion to Double is exact for all 32-bit lane values.
 philoxWord32UnitDouble : Nat -> Double
