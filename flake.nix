@@ -24,18 +24,21 @@
         let pkgs = pkgsFor system;
         in (pkgs.haskellPackages.ghcWithPackages.override {
           useLLVM = false;
-        }) (ps: [ ps.ieee754 ps.vector ]);
+        }) (_ps: [ ]);
 
       # All interactive and CI invocations use the same native GHC flags.
       ghcCommandFor = system:
         let
           pkgs = pkgsFor system;
           ghc = ghcFor system;
+          # Pinned GHC 9.14 native backend supports AVX2. Keep FMA disabled:
+          # -mavx2 does not imply -mfma, avoiding fused intermediate rounding.
+          cpuFlags = if pkgs.stdenv.hostPlatform.isx86_64 then "-mavx2" else "";
         in pkgs.writeShellApplication {
           name = "ghc";
           runtimeInputs = [ ghc ];
           text = ''
-            exec ${ghc}/bin/ghc -O0 -fasm "$@"
+            exec ${ghc}/bin/ghc -O2 -fasm -XStrictData ${cpuFlags} "$@"
           '';
         };
 

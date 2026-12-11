@@ -1,131 +1,123 @@
-### Constructive Payoff-and-Deadline Replacement for 3SRD Matt Parker Hasktorch Physics
+# Scalar MinGRU True-Online q-Munchausen SARSA
 
-Never evaluate a game mechanic at its average roll ($`f(\mathbb{E}[X])`$). Evaluate the exact rational payoff functional $`\mathbb{E}[\Phi(X)]`$ directly on the discrete roll distribution $`p(x)`$, then optimize finite-horizon survival against ruin.
+Agda2HS implementation of an action-count-agnostic scalar-action-value learner. The runtime combines a linear observation encoder, a one-unit PufferLib-style MinGRU/highway cell, a list-valued action head, sparsemax policy sampling, factorized parameter noise, and true-online SARSA(\(\lambda\)).
 
-#### 1. Universal Single-Action Payoff Functional (Attacks, Crits, Saves, SR, Concealment, DR, Skills)
+This is a specific on-policy SARSA adaptation of q-Munchausen and NoisyNet components; it is not an exact reproduction of the original q-Munchausen-DQN or NoisyNet-DQN training pipeline.
 
-Let $`X \in \{1,\dots,s\}`$ have discrete PMF $`p(x)`$ (standard $`1/s`$, Fortune, Misfortune, or rolled sum), with independent binary gates $`g_{\mathrm{SR}}`$ (Spell Resistance pass probability) and $`g_{\mathrm{miss}}`$ (concealment / miss-chance pass probability), flat damage reduction or energy resistance $`R \ge 0`$, and target threshold $`T`$:
+## Numeric representation
 
-```math
-\mathbb{E}[\Phi] = g_{\mathrm{SR}} \, g_{\mathrm{miss}} \sum_{x=1}^{s} p(x) \, \Phi(x)
-```
+The Agda2HS prelude types are used according to their roles:
 
-where the piecewise outcome map $`\Phi(x)`$ instantiates every D&D 3.x / PF1e mechanic:
+- `Haskell.Prelude.Int`: signed Philox keys/seeds.
+- `Haskell.Prelude.Nat`: nonnegative episode/step/noise coordinates, sample and action indices, list lengths, worklist indices, and shared cotangent handles.
+- `Haskell.Prelude.Integer`: arbitrary-precision signed integer available at the audited affine-copy boundary; it is not the default hot-path integer.
+- `Haskell.Prelude.Bool`: flags and masks.
+- `Haskell.Prelude.Double`: continuous weights, gates, probabilities, traces, cotangents, optimizer values, and noise scales.
 
-- **Skill / Ability / Concentration / Caster-Level / CMB Check** (no auto-1 or auto-20 except PF1e CMB):
-```math
-\Phi_{\mathrm{check}}(x) = u_{\mathrm{pass}} \, \mathbf{1}_{[x \ge T]} + u_{\mathrm{fail}} \, \mathbf{1}_{[x < T]}
-```
+No Q26, Q24, or other Q.M.N representation remains. Continuous neural quantities require fractional values; substituting machine `Int` would change the model. The native math boundary uses GHC `base` operations for division, `exp`, `log`, and `sqrt`. Hackage remains reference material only, not a learner runtime dependency.
 
-- **Attack Roll with Threat Range $`[t_{\mathrm{crit}}, s]`$, Confirmation Prob $`p_{\mathrm{conf}}`$, and Multiplier $`m_{\mathrm{crit}} \in \{2,3,4\}`$** (Nat-1 auto-miss, Nat-$`s`$ auto-hit):
-```math
-\Phi_{\mathrm{atk}}(x) = \mathbf{1}_{[x > 1]} \, \mathbf{1}_{[x \ge T \lor x = s]} \Bigl( \max(0, D - R) + \mathbf{1}_{[x \ge t_{\mathrm{crit}}]} \, p_{\mathrm{conf}} \bigl(\max(0, m_{\mathrm{crit}} D - R) - \max(0, D - R)\bigr) \Bigr)
-```
+Philox uses four 32-bit counter lanes. Each `Nat` coordinate is reduced modulo \(2^{32}\); callers must keep coordinates within that range when unique counter addressing is required. Reuse or wraparound repeats a counter lane and can repeat samples.
 
-- **Saving Throw (Negates, Save-or-Die, or Save-for-Half)** with enemy save success prob $`q_{\mathrm{save}} = \sum_{y=2}^{s} p_{\mathrm{enemy}}(y)\,\mathbf{1}_{[y \ge T_{\mathrm{DC}} \lor y = s]}`$:
-```math
-\Phi_{\mathrm{save}} = (1 - q_{\mathrm{save}})\, u_{\mathrm{fail}} + q_{\mathrm{save}} \, u_{\mathrm{pass}}, \qquad u_{\mathrm{pass}}^{\mathrm{half}} = \max\!\bigl(0,\, \lfloor D / 2 \rfloor - R\bigr)
-```
+The reflected contraction whitelist is exactly `Bool`, `Nat`, `Int`, and `Integer`. `Double` remains a primitive scalar type but is not in the Data contraction policy. One generic `split2` receives an explicit duplicator for one of the four approved types. The reflected audit rejects raw duplicators outside the first runtime argument of `split2`.
 
-- **Iterative Full-Attack Sequence** ($`k = 1 \dots N_{\mathrm{atk}}`$ swings at descending BAB thresholds $`T_k = T_1 + 5(k-1)`$): sum $`\mathbb{E}[\Phi_{\mathrm{atk}}^{(k)}]`$ (or convolve the discrete damage PMFs when checking exact kill probabilities).
+## PufferLib MinGRU/highway cell
 
-#### 2. Multi-Round Convex Payoff & $G/G/1/K$ Replacement (Bar-Bounded Cap-Safe Survival)
+The recurrent cell follows PufferLib 5.0's MinGRU kernel:
+- candidate transform: `x + 0.5` for nonnegative preactivation, sigmoid for negative preactivation;
+- update gate: sigmoid;
+- recurrent state: `h' = h + z * (candidate - h)`;
+- highway output: `s * h' + (1 - s) * encodedInput`.
 
-Let $`K_{\mathrm{you}}`$ be your finite HP / save-survival buffer, $`h`$ the round horizon bar, and $`B_t`$ the cumulative damage/incapacitation load at round $`t`$. Replace unbounded $`\min \mathbb{E}[\mathrm{TTK}_{\mathrm{enemy}}]`$ with:
+This is the kernel recurrence, with a narrower one-unit implementation and explicit linear projections. It is not a claim that the whole learner architecture is identical to PufferNet.
 
-```math
-\pi^* = \arg\max_{\pi} \; \mathbb{P}\!\Bigl(\mathrm{TTK}_{\mathrm{enemy}}(\pi) \le h \;\land\; \mathrm{TTK}_{\mathrm{enemy}}(\pi) < \mathrm{TTK}_{\mathrm{you}}(\pi) \;\land\; \max_{0 \le t \le h} B_t(\pi) < K_{\mathrm{you}}\Bigr)
-```
+## True-Online SARSA(lambda)
 
-Across multiple active enemies $`i \in \{1,\dots,m\}`$ generating incoming arrival threat rates $`\lambda_i`$ and deadlines $`D_i`$, focus fire by **Generalized $`c\mu`$ / Earliest Lethal Deadline** rather than raw SRPT ($`\arg\min \mathbb{E}[\mathrm{TTK}_i]`$):
+The learner is sampled on-policy scalar SARSA. It stores the pending action, Q estimate, and q=2 Munchausen action-gap correction; the next sampled action supplies the bootstrap value. Terminal transitions bootstrap from zero and clear Dutch traces.
 
-```math
-\text{Target priority} = \arg\max_i \frac{\lambda_i}{\mathbb{E}[\mathrm{TTK}_i]} \qquad \text{(breaking ties to smallest slack } D_i - \mathrm{TTK}_i\text{)}
-```
+For each observation, let \(\pi_{\tau,2}(a\mid s)=\operatorname{sparsemax}(Q(s,\cdot)/\tau)_a\), and let \(V_{\tau,2}(s)=\sum_b\pi_{\tau,2}(b\mid s)Q(s,b)\). For selected action \(a_t\), the Munchausen correction is \(m_t=\alpha_M(Q_t-V_{\tau,2}(s_t))\). Then:
 
-### Exact Algebraic Identities for Arbitrary Fortune, Disadvantage, Rounding & Threshold Policy
+    rK_t = log(1 + R_t)
+    delta = rK_t + m_t + gamma * (Q_(t+1) - m_(t+1)) - Q_t
+    e_t = gamma * lambda * e_(t-1)
+          + (1 - eta * gamma * lambda * dot(e_(t-1), gradQ_t)) * gradQ_t
+    lossGradient = (Q_t - Qold) * gradQ_t
+                   - (delta + Q_t - Qold) * e_t
 
-Let $`n \ge 1`$ agents each roll $`d \ge 1`$ independent fair $`s`$-sided dice ($`s \ge 2`$), giving $`K = n \cdot d`$ total rolls $`X_1, \dots, X_K \sim \mathrm{Unif}\{1,\dots,s\}`$, with:
-- Fortune (highest): $`M_{K,s} = \max(X_1, \dots, X_K)`$
-- Misfortune (lowest): $`L_{K,s} = \min(X_1, \dots, X_K)`$
+Here \(\eta\) is the learning rate used in the Dutch-trace correction. The implementation negates the SARSA ascent increment into lossGradient before passing it to the optimizer's descent interface. The trace and correction terms follow the true-online SARSA construction, but the final parameter displacement is supplied by StoSignSGD's stochastic sign rule rather than Seijen's ordinary learning-rate-scaled gradient step. This is therefore a true-online trace adaptation with a different optimizer, not an exact reproduction of Seijen's complete update. The nonlinear recurrent Q network also lies outside the linear-function-approximation forward-view equivalence theorem; no convergence theorem is claimed here.
 
-#### 1. Exact Finite-$`s`$ Expectation (Telescoping & Birthday-Paradox + Gap-Symmetry)
+The runtime calls \(\log(1+R_t)\) directly. Therefore \(R_t>-1\) is an input precondition, not a dynamically enforced guard: kellyReturnAdmissible is available as a predicate, but stepModelRaw does not reject inadmissible rewards. Shaped rewards require an explicit return mapping before they can be interpreted as Kelly wealth returns.
 
-```math
-\begin{aligned}
-\mathbb{E}[M_{K,s}]
-  &= s - \frac{1}{s^K} \sum_{j=1}^{s-1} j^K \\
-  &= \frac{s+1}{s^K} \sum_{r=1}^{\min(K,s)} \frac{r}{r+1} \, s^{\underline{r}} \, \begin{Bmatrix} K \\ r \end{Bmatrix}
-\end{aligned}
-```
+## q-Munchausen and sparsemax
 
-where $`s^{\underline{r}} = s(s-1)\cdots(s-r+1)`$ and $`\begin{Bmatrix} K \\ r \end{Bmatrix}`$ is the Stirling number of the second kind. By reflection symmetry $`X_i \mapsto s + 1 - X_i`$:
+The policy uses the q=2 Tsallis-entropy case: \(\pi_{\tau,2}=\operatorname{sparsemax}(Q/\tau)\). Its regularized value is \(M_{2,\tau}Q=\sum_a\pi_{\tau,2}(a\mid s)Q(s,a)\). The Munchausen action-gap correction is \(\alpha_M[Q(s,a)-M_{2,\tau}Q(s)]\). Temperature \(\tau\) scales the Q scores and therefore determines the sparsemax policy and its weighted value; it is not an extra multiplier on the centered action gap. The required domain is \(\tau>0\); Hyper is a plain record, so this precondition is not checked by a smart constructor. The q index is fixed at 2; this is not a general-q implementation.
 
-```math
-\mathbb{E}[L_{K,s}] = (s + 1) - \mathbb{E}[M_{K,s}] = 1 + \frac{1}{s^K} \sum_{j=1}^{s-1} j^K
-```
+This is an MVI(q=2)-style action-gap correction adapted to sampled on-policy SARSA with a nonlinear recurrent approximator. It is not the full published MVI(q) value-iteration algorithm or an exact reproduction of the original q-Munchausen-DQN training pipeline: the bootstrap here is the next sampled SARSA action, not the paper's full policy expectation and target-update machinery.
 
-Closed form for $`d = 2`$ ($`K = 2`$, arbitrary $`s \ge 1`$):
+## Factorized NoisyNet parameters
 
-```math
-\mathbb{E}[M_{2,s}] = \frac{s(4s + 3) - 1}{6s}, \qquad \mathbb{E}[L_{2,s}] = \frac{s(2s + 3) + 1}{6s}
-```
+The layer uses Fortunato-style factorized Gaussian noise:
+- \(f(x)=\operatorname{sign}(x)\sqrt{|x|}\);
+- weight perturbation \(\epsilon^w_{ij}=f(\epsilon_i)f(\epsilon_j)\);
+- bias perturbation \(\epsilon^b_j=f(\epsilon_j)\).
 
-Standupmaths / Parker asymptotic limit (fixed $`K`$, $`s \to \infty`$, Birthday ties vanish as $`O(K^2/s)`$):
+The factorization uses an input-noise term and output-noise term per layer. A counter-addressed perturbation vector is keyed by episode and held fixed across all recurrent frames in that episode, so the recurrent policy sees one coherent noisy parameterization rather than frame-wise resampling. This is a recurrent exploration adaptation of the factorized NoisyNet parameterization, not an exact reproduction of every NoisyNet-DQN training detail. Repeated keys and coordinates reproduce the same sample. The Gaussian pair is generated by bounded-rejection Marsaglia polar sampling with a finite 64-attempt bound and deterministic zero fallback; finite-grid Philox values make the resulting normal sample an approximation.
 
-```math
-\lim_{s \to \infty} \frac{\mathbb{E}[M_{K,s}]}{s} = \frac{K}{K + 1}, \qquad \lim_{s \to \infty} \frac{\mathbb{E}[L_{K,s}]}{s} = \frac{1}{K + 1}
-```
+Sparse initialization retains zero bias means. Bias noise scales remain active, so biases are perturbed around zero; this is a deliberate SparseInit hybrid, not Fortunato's exact default bias-mean initialization. The 5% target is rounded down from total weight slots, with a minimum of five connections to preserve one connection in the encoder, candidate, update gate, highway gate, and action head. For tiny networks this connectivity floor can exceed 5% density. The layer-aware mask is applied at initialization only; all retained model parameters remain trainable.
 
-#### 2. Exact Integer $`m`$-ary Floor Rounding Identity
+## StoSignSGD-v2 and decoupled L2
 
-```math
-\mathbb{E}\bigl[\lfloor M_{K,s} / m \rfloor\bigr] = \sum_{t=1}^{\lfloor s / m \rfloor} \Bigl(1 - \bigl((m t - 1) / s\bigr)^K\Bigr)
-```
+The optimizer is the `beta1 = 0` specialization of StoSignSGD-v2. With (g_t) denoting the loss gradient:
 
-Exact closed form for half-rounding ($`m = 2, K = 2`$, arbitrary $`s \ge 1`$):
+    m_t = g_t
+    G_t = max(beta2 * G_(t-1), abs(m_t))
+    n_t ~ Uniform([-1, 1])
+    theta_(t+1) = theta_t
+                 - lr * sign(m_t + G_t * n_t)
+                 - lr * l2Decay * theta_t
 
-```math
-\mathbb{E}\bigl[\lfloor M_{2,s} / 2 \rfloor\bigr] = \begin{cases} \dfrac{2s^2 + 1}{6s} & \text{if } s \equiv 0 \pmod 2, \\[8pt] \dfrac{s^2 - 1}{3s} & \text{if } s \equiv 1 \pmod 2. \end{cases}
-```
+The L2 term is decoupled from the stochastic sign direction. There is no first-moment state; `beta2` controls the damped coordinatewise envelope. This is not AdamW and not the general `beta1 > 0` StoSignSGD-v2 variant.
 
-#### 3. Exact Constructive Threshold, Duel Deadline & 4-Outcome Policy (PF1e / D&D 3.5e & PF2e)
+## Kelly log-growth and Markowitz
 
-For a PF1e / D&D 3.5e attack vs. target $`T`$ (Nat-1 auto-miss, Nat-$`s`$ auto-hit, threat range $`[t_{\mathrm{crit}}, s]`$, confirmation prob $`p_{\mathrm{conf}}`$, multiplier $`m_{\mathrm{crit}} \in \{2,3,4\}`$, base damage $`d_0`$):
+For a dimensionless simple return (R), full-Kelly wealth growth is `log(1 + R)`; the corresponding minimization loss is `-log(1 + R)`. The admissible domain is (R > -1). This has a Kelly interpretation only when the environment reward is a simple return on wealth, not for arbitrary shaped RL rewards. With discount `gamma < 1`, the learner optimizes discounted log-growth; ordinary finite-horizon Kelly accumulation uses `gamma = 1`.
 
-```math
-\mathbb{E}[D(M_{K,s})] = d_0 \sum_{x=\min(s,\max(2,T))}^{s} \frac{x^K - (x-1)^K}{s^K} \bigl(1 + (m_{\mathrm{crit}} - 1)\, p_{\mathrm{conf}} \, \mathbf{1}_{[x \ge t_{\mathrm{crit}}]}\bigr)
-```
+Markowitz mean-variance selection is related but is not generally identical. For portfolio return (R_p=w^\top r), a small-return expansion gives:
 
-For finite-horizon duel bar $`h \in \mathbb{N}`$ and finite HP buffer $`K_{\mathrm{you}}`$ (Bar-Bounded Cap-Safe Survival):
+    E[log(1 + R_p)]
+      ~= w' * mu - 0.5 * w' * (Sigma + mu * mu') * w
 
-```math
-V_h(\pi) = \mathbb{P}\bigl(\mathrm{TTK}_{\mathrm{enemy}}(\pi) \le h \;\land\; \mathrm{TTK}_{\mathrm{enemy}}(\pi) < \mathrm{TTK}_{\mathrm{you}}(\pi) \;\land\; \max_{0 \le t \le h} \mathrm{Backlog}_t < K_{\mathrm{you}}\bigr)
-```
+When the (\mu\mu^\top) term is small relative to (\Sigma), this is approximated by (w^\top\mu - \tfrac12 w^\top\Sigma w), a particular mean-variance objective. The exact log-growth criterion retains higher-order distributional effects and the positive-gross-wealth domain; Markowitz's quadratic criterion is an approximation/alternative portfolio objective, not a synonym for Kelly.
 
-For PF2e 4-outcome checks ($`T = \mathrm{DC} - \mathrm{mod}`$, payoffs $`w_0 \le w_1 \le w_2 \le w_3`$, $`\deg_{\mathrm{raw}}(x,T) = \mathbf{1}_{[x > T-10]} + \mathbf{1}_{[x \ge T]} + \mathbf{1}_{[x \ge T+10]}`$):
+References:
+- J. L. Kelly Jr., “A New Interpretation of Information Rate,” *Bell System Technical Journal* 35(4), 917–926 (1956), DOI: https://doi.org/10.1002/j.1538-7305.1956.tb03809.x.
+- H. Markowitz, “Portfolio Selection,” *The Journal of Finance* 7(1), 77–91 (1952), DOI: https://doi.org/10.1111/j.1540-6261.1952.tb01525.x.
 
-```math
-\begin{aligned}
-c_1(s, T) &= \mathrm{clamp}_{[0,s]}(T - 10) + \mathbf{1}_{[\deg_{\mathrm{raw}}(1,T) = 1]} - \mathbf{1}_{[\deg_{\mathrm{raw}}(s,T) = 0]} \\
-c_2(s, T) &= \mathrm{clamp}_{[0,s]}(T - 1)  + \mathbf{1}_{[\deg_{\mathrm{raw}}(1,T) = 2]} - \mathbf{1}_{[\deg_{\mathrm{raw}}(s,T) = 1]} \\
-c_3(s, T) &= \mathrm{clamp}_{[0,s]}(T + 9)  + \mathbf{1}_{[\deg_{\mathrm{raw}}(1,T) = 3]} - \mathbf{1}_{[\deg_{\mathrm{raw}}(s,T) = 2]}
-\end{aligned}
-```
+## Non-sigma iterative CHAD
 
-```math
-\mathbb{E}\bigl[w(\deg(M_{K,s}, T))\bigr] = w_3 - \frac{(w_3 - w_2)c_3^K + (w_2 - w_1)c_2^K + (w_1 - w_0)c_1^K}{s^K}
-```
+The runtime cotangent path is non-\(\Sigma\): a cotangent expression tree is converted into a tape tree, then traversed by an explicit iterative worklist carrying Nat handles into a scalar arena. Addition shares its incoming handle through the audited split2 dupNat boundary; multiplication creates two distinct cotangent scalars. The current representation is not yet a canonical flattened/normal-form tape: tape construction is recursive, and the scalar arena and worklist are list-backed with linear lookup/append costs.
 
-Exact division-free Fortune ($`d=2`$) vs. flat bonus $`+b`$ ($`T \mapsto T - b`$) decision rule:
+This is an implementation prototype, not a completed CHAD correctness result. The missing theorem is a correspondence between worklist accumulation and the derivative semantics of the evaluated cotangent expression, including a proof that the generated fuel is sufficient for every pending node. Do not treat the current implementation as a canonical normalizing or cache-optimal CHAD engine.
 
-```math
-s\bigl(s w_3 - (w_3-w_2)c_3(s, T-b) - (w_2-w_1)c_2(s, T-b) - (w_1-w_0)c_1(s, T-b)\bigr) < s^2 w_3 - (w_3-w_2)c_3(s,T)^2 - (w_2-w_1)c_2(s,T)^2 - (w_1-w_0)c_1(s,T)^2
-```
+Sigma remains in the separate object-language/reflection metatheory where existential and dependent-pair syntax is modeled; it is not part of the runtime cotangent representation.
 
+## Church thesis and quote operators: scope
 
----
+The source contains a small object-language AST with quote, step, and reflect nodes, bounded evaluators, and a realization-conditional CT lemma. That lemma derives CT for a function only after receiving an explicit closed normal program and a proof that it realizes the function on every input. It does not establish the internal Church thesis for arbitrary functions.
 
-## Integer CRN design contract
+This is a prototype interface, not a completed port of Pédrot's LICS 2024 development. The current object language has syntax, closedness and normal-form predicates, encoding, and bounded numeric step/reflect searches. It does not supply the paper's complete typed MLTT judgments, exact quotation reduction system, or logical-relations proof. The conditional CT lemma consumes a realization witness; it does not prove that every function has such a program.
 
-The canonical Agda learner is the sole authority for executable stochastic semantics. Philox counter generation and every distribution transform must live in the Agda implementation and be extracted from it. No Haskell-side RNG implementation or test harness is part of the learner implementation. Production CRN integration remains outstanding until typed key/counter state and all required stochastic transforms are implemented and checked in Agda.
+The paper's quote/step/reflect operators are primitive type-theoretic syntax with specified typing and operational semantics. A faithful port first formalizes those judgments and reduction relations, then proves preservation, strong normalization, canonicity, and the logical-relation result. Agda global rewrite rules are type-preserving conversion rules applied after ordinary reduction; --confluence-check checks confluence conditions, not termination. The existing qStep/SMN rewrites are unrelated to Pédrot's quote-operator semantics. Adding arbitrary kernel conversion rules would not establish the paper's consistency, strong-normalization, canonicity, or CT theorems.
+
+The source contains no Markov-principle postulate or substitute. Its bounded interpreter search returns an option with an explicit fuel-bounded trace; it does not infer an unbounded termination witness from double negation. For decidable \(P:\mathbb{N}\to\mathsf{Bool}\), Markov's principle is the unbounded-search implication
+\[
+\neg\neg\bigl(\exists n:\mathbb{N}.\;P(n)\bigr)\;\to\;\exists n:\mathbb{N}.\;P(n).
+\]
+This is not derivable in Heyting arithmetic in general. Bounded fuel search is constructive, but is not a general replacement for MP. MP is nevertheless compatible with recursive Church's Thesis in Heyting arithmetic under number-realizability; this is a consistency result for that arithmetic theory, not a derivation of MP and not a model of this repository's MLTT quote-operator extension. There is no single canonical constructive substitute; retain no MP axiom unless a specific theorem requires this exact decidable-predicate schema and an appropriate model.
+
+No universe-resizing axiom or resizing rewrite is present. The reflected universe list admits only lzero, lsuc, and level join for type-level inspection; it does not assert a resizing equivalence. Distinguish (i) a mathematical resizing principle stating that a proposition is equivalent to a small proposition from (ii) strong Voevodsky-style resizing rules that change the universe assignment of types. TypeTopology's Size development uses the former as a mathematical principle and separates it from the latter syntax-level rules; published UniMath analysis distinguishes strong RR1/RR2 from weak resizing and notes the separate univalence-consistency problem. Agda's universe checks remain enabled. The four-type affine Data contraction policy is a syntactic runtime-use restriction, not a universe axiom. It therefore neither proves nor refutes consistency of any resizing scheme. There is no resizing extension whose consistency could be proved here. Any future resizing principle requires an exact formulation and a separate relative-consistency model. Negative polarity alone does not make postulates mutually consistent: for example, \(\neg P\) and \(\neg\neg P\) are incompatible.
+
+## Build and verification
+
+CI checks the documentation and Nix closure, host numeric boundary, four-type affine contraction policy, global rewrite whitelist, and theorem modules. It then extracts the canonical learner and typechecks and compiles the generated Haskell. There is no standalone Haskell smoke-test or regression executable; verification remains at the Agda proof/typechecking layer and the extracted-module typecheck/compile boundary.
+
+The pinned compiler wrapper uses -O2 -fasm -XStrictData and conditionally -mavx2 on x86-64. FMA remains disabled. -O2 enables eligible small strict-field unboxing; no blanket claim is made that all fields become unboxed. -mavx2 is an ISA feature selection, not a cross-CPU floating-point determinism guarantee. The native GHC backend remains the default; LLVM is not enabled without benchmarks.

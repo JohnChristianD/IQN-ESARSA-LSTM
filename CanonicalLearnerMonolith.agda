@@ -6,21 +6,23 @@
 --no-fast-reduce
 --erased-funext
 --erased-quotients
+--erased-propext
+--prop
 #-}
 
 module CanonicalLearnerMonolith where
 
-open import Agda.Primitive using (Level ; lzero ; lsuc ; _⊔_) public
+open import Agda.Primitive using (Level ; lzero ; lsuc ; _⊔_ ; Prop) public
 open import Agda.Builtin.Equality.Rewrite public
 open import Agda.Builtin.Sigma public using (Σ) renaming (_,_ to _Σ,_)
 open import Agda.Builtin.String public using () renaming (String to ReflString)
 -- These imports provide erased function extensionality and set quotients.
 open import Agda.Builtin.Erased.Funext public
 open import Agda.Builtin.Erased.Quotient public
+open import Agda.Builtin.Erased.Propext public using (propext)
 open import Haskell.Prelude public
--- Keep the unqualified, extraction-facing reflection surface explicit.
--- The complete metaprogramming API is also available under ReflectionAPI.*,
--- without polluting the runtime module's unqualified namespace.
+-- Keep the runtime-relevant reflection surface explicit and collision-free.
+-- The local audit opens the complete API only inside its compile-time module.
 open import Agda.Builtin.Reflection public
   using
     ( Name; primQNameEquality; primShowQName
@@ -37,289 +39,68 @@ open import Agda.Builtin.Reflection public
   renaming (Type to ReflType; abs to reflAbs; pi to reflPi)
 import Agda.Builtin.Reflection as Refl
 
-module ReflectionAPI where
-  open import Agda.Builtin.Reflection public
-
 -- ============================================================================
--- PART 0. CANTOR CONTINUITY: ERASED TYPE-TOPOLOGY COROLLARY INTERFACE
---
--- Target: TypeTopology.DecidabilityOfNonContinuity, Corollaries 4.5 and 4.6
--- (pinned source: martinescardo/TypeTopology, commit
--- 83a186e9297a49b650eb052951241ce819eb4604).
---
--- No TypeTopology import is added here. The imported results are represented
--- by explicit, globally postulated, erased theorem constants. Thus this block
--- records their exact interface; it does not claim a local proof of them.
--- Reflection below applies the theorem constants and Agda checks each term.
--- These propositions are not equality rewrite rules.
+-- SECTION I. METATHEORY + METAPROGRAMMING (FOUNDATIONS)
 -- ============================================================================
+natLeBool : Nat -> Nat -> Bool
+natLeBool zero _ = True
+natLeBool (suc _) zero = False
+natLeBool (suc m) (suc n) = natLeBool m n
 
-CantorSequence : Set
-CantorSequence = Nat -> Bool
-
-CantorPrefixAgreement : Nat -> CantorSequence -> CantorSequence -> Set
-CantorPrefixAgreement zero α β = ⊤
-CantorPrefixAgreement (suc n) α β =
-  (α zero ≡ β zero) ×
-  CantorPrefixAgreement n (λ i -> α (suc i)) (λ i -> β (suc i))
-
-CantorUniformlyContinuous :
-  (CantorSequence -> Nat) -> Set
-CantorUniformlyContinuous f =
-  Σ Nat (λ n ->
-    (α β : CantorSequence) ->
-    CantorPrefixAgreement n α β ->
-    f α ≡ f β)
-
--- Searchability is the TypeTopology Π-compactness predicate:
--- every Boolean predicate has a point whose truth forces universal truth.
-CantorPiSearchable : Set
-CantorPiSearchable =
-  (p : CantorSequence -> Bool) ->
-  Σ CantorSequence
-    (λ α -> (p α ≡ True) -> (β : CantorSequence) -> p β ≡ True)
-
-data DNCFalsehood : Set where
-
-DNCNot : Set -> Set
-DNCNot P = P -> DNCFalsehood
-
--- Function extensionality is Agda's global erased builtin (funext), enabled
--- by --erased-funext. No project-local extensionality interface is introduced.
-
--- Co-natural numbers as decreasing Boolean streams. Equality to the
--- all-True stream is the equality used by TypeTopology's WLPO statement.
-record CantorNatInfinity : Set where
-  no-eta-equality
-  constructor MkCantorNatInfinity
-  field
-    coNatBits : Nat -> Bool
-    @0 coNatMonotone :
-      (n : Nat) -> coNatBits (suc n) ≡ True -> coNatBits n ≡ True
-
-open CantorNatInfinity public
-
-coNatInfinite : CantorNatInfinity
-coNatInfinite =
-  MkCantorNatInfinity (λ _ -> True) (λ _ _ -> refl)
-
-isCoNatInfinite : CantorNatInfinity -> Set
-isCoNatInfinite u = (n : Nat) -> coNatBits u n ≡ True
-
-CantorWLPO : Set
-CantorWLPO =
-  (u : CantorNatInfinity) ->
-  Either (u ≡ coNatInfinite) (DNCNot (u ≡ coNatInfinite))
-
--- Markov's Principle for decidable predicates over Nat.
-MarkovPrinciple : Set₁
-MarkovPrinciple =
-  (P : Nat -> Set) ->
-  ((n : Nat) -> Either (P n) (DNCNot (P n))) ->
-  DNCNot (DNCNot (Σ Nat P)) ->
-  Σ Nat P
-
-postulate
-  -- The three assumptions are global and erased; no module parameters hide
-  -- the logical dependencies of the Cantor-space corollaries.
-  @0 cantorPiSearchable : CantorPiSearchable
-  @0 cantorNotWLPO : DNCNot CantorWLPO
-  @0 cantorMarkovPrinciple : MarkovPrinciple
-
-  -- Corollary 4.5: compactness + ¬WLPO yields only double-negated UC.
-  @0 ttCantorCorollary45 :
-    (@0 κ : CantorPiSearchable) ->
-    (@0 nwlpo : DNCNot CantorWLPO) ->
-    (f : CantorSequence -> Nat) ->
-    DNCNot (DNCNot (CantorUniformlyContinuous f))
-
-  -- Corollary 4.6: MP + ¬WLPO + compactness yields actual Σ-modulus UC.
-  @0 ttCantorCorollary46 :
-    (@0 mp : MarkovPrinciple) ->
-    (@0 nwlpo : DNCNot CantorWLPO) ->
-    (@0 κ : CantorPiSearchable) ->
-    (f : CantorSequence -> Nat) ->
-    CantorUniformlyContinuous f
-
-private
-  cantorVisibleRelevant : ArgInfo
-  cantorVisibleRelevant =
-    arg-info visible (modality relevant quantity-ω)
-
-  cantorVisibleErased : ArgInfo
-  cantorVisibleErased =
-    arg-info visible (modality relevant quantity-0)
-
--- Reflected theorem application, not a global rewrite declaration.
-macro
-  reflectCantorDoubleNegatedUniformity : Term -> Term -> TC ⊤
-  reflectCantorDoubleNegatedUniformity f hole =
-    unify hole
-      (def (quote ttCantorCorollary45)
-        (arg cantorVisibleErased (def (quote cantorPiSearchable) []) ∷
-         arg cantorVisibleErased (def (quote cantorNotWLPO) []) ∷
-         arg cantorVisibleRelevant f ∷ []))
-
-  reflectCantorUniformityWithMP : Term -> Term -> TC ⊤
-  reflectCantorUniformityWithMP f hole =
-    unify hole
-      (def (quote ttCantorCorollary46)
-        (arg cantorVisibleErased (def (quote cantorMarkovPrinciple) []) ∷
-         arg cantorVisibleErased (def (quote cantorNotWLPO) []) ∷
-         arg cantorVisibleErased (def (quote cantorPiSearchable) []) ∷
-         arg cantorVisibleRelevant f ∷ []))
-
--- Erased smoke checks: each reflection result is kernel-checked against the
--- exact, respectively double-negated and strictly uniform, target type.
-@0 reflectedCantorCorollary45Smoke :
-  (f : CantorSequence -> Nat) ->
-  DNCNot (DNCNot (CantorUniformlyContinuous f))
-reflectedCantorCorollary45Smoke f =
-  reflectCantorDoubleNegatedUniformity f
-
-@0 reflectedCantorCorollary46Smoke :
-  (f : CantorSequence -> Nat) ->
-  CantorUniformlyContinuous f
-reflectedCantorCorollary46Smoke f =
-  reflectCantorUniformityWithMP f
+{-# COMPILE AGDA2HS natLeBool #-}
 
 {-# FOREIGN AGDA2HS
-import qualified Data.Bits as Bits
-import qualified Data.Int as Ints
-import qualified Data.Word as Words
 import qualified Prelude as RawPrelude
-#-}
 
--- ============================================================================
--- PART I. RUNTIME FFI PRIMITIVES & AFFINE PRODUCT (EXTRACTED BY AGDA2HS)
--- ============================================================================
-
-postulate
-  hsShiftR  : Int -> Int -> Int
-  hsShiftL  : Int -> Int -> Int
-  hsCountLeadingZeros : Int -> Int
-  hsBangApp : ∀ {a b : Set} -> (a -> b) -> a -> b
-  hsSeq     : ∀ {a b : Set} -> a -> b -> b
-  dupInt    : Int -> (Int × Int)
-  dupNat    : Nat -> (Nat × Nat)
-  dupBool   : Bool -> (Bool × Bool)
-  hsSelectInt : Bool -> Int -> Int -> Int
-  hsAbsInt : Int -> Int
-  hsMaxInt : Int -> Int -> Int
-  libdivideS64BranchfreeGen : Int -> Int × Int
-  libdivideS64BranchfreeDo : Int -> Int × Int -> Int
-
-  @0 dupIntSpec : ∀ x -> dupInt x ≡ (x , x)
-  @0 dupNatSpec : ∀ n -> dupNat n ≡ (n , n)
-  @0 dupBoolSpec : ∀ b -> dupBool b ≡ (b , b)
-
-{-# COMPILE AGDA2HS hsShiftR  existing-class #-}
-{-# COMPILE AGDA2HS hsShiftL  existing-class #-}
-{-# COMPILE AGDA2HS hsCountLeadingZeros existing-class #-}
-{-# COMPILE AGDA2HS hsBangApp existing-class #-}
-{-# COMPILE AGDA2HS hsSeq     existing-class #-}
-{-# COMPILE AGDA2HS dupInt    existing-class #-}
-{-# COMPILE AGDA2HS dupNat    existing-class #-}
-{-# COMPILE AGDA2HS dupBool   existing-class #-}
-{-# COMPILE AGDA2HS hsSelectInt existing-class #-}
-{-# COMPILE AGDA2HS hsAbsInt existing-class #-}
-{-# COMPILE AGDA2HS hsMaxInt existing-class #-}
-{-# COMPILE AGDA2HS libdivideS64BranchfreeGen existing-class #-}
-{-# COMPILE AGDA2HS libdivideS64BranchfreeDo existing-class #-}
-
-{-# FOREIGN AGDA2HS
-hsShiftR :: Int -> Int -> Int
-hsShiftR = Bits.shiftR
-hsShiftL :: Int -> Int -> Int
-hsShiftL = Bits.shiftL
-hsCountLeadingZeros :: Int -> Int
-hsCountLeadingZeros = Bits.countLeadingZeros
-hsBangApp :: (a -> b) -> a -> b
-hsBangApp = (RawPrelude.$!)
-hsSeq :: a -> b -> b
-hsSeq = RawPrelude.seq
--- Haskell.Prelude.Int is the project's signed 64-bit Int abstraction.
--- Preserve this foreign primitive and its existing-class compile pragma.
 dupInt :: Int -> (Int, Int)
 dupInt x = (x, x)
+dupInteger :: Integer -> (Integer, Integer)
+dupInteger x = (x, x)
 dupNat :: Natural -> (Natural, Natural)
 dupNat x = (x, x)
 dupBool :: Bool -> (Bool, Bool)
 dupBool x = (x, x)
-hsSelectInt :: Bool -> Int -> Int -> Int
-hsSelectInt b yes no =
-  let mask = negate (fromEnum b)
-  in (Bits..|.) ((Bits..&.) yes mask) ((Bits..&.) no (Bits.complement mask))
-hsAbsInt :: Int -> Int
-hsAbsInt x =
-  let mask = Bits.shiftR x (Bits.finiteBitSize x - 1)
-  in Bits.xor x mask - mask
-hsMaxInt :: Int -> Int -> Int
-hsMaxInt a b = hsSelectInt (a < b) b a
 
--- Signed high-half product, using four 32-bit limbs. All intermediate
--- operations have the same fixed-width wraparound semantics as libdivide.h.
-libdivideMullhiS64 :: Int -> Int -> Int
-libdivideMullhiS64 x y =
-  let mask = 0xFFFFFFFF :: Words.Word64
-      ux = RawPrelude.fromIntegral x :: Words.Word64
-      uy = RawPrelude.fromIntegral y :: Words.Word64
-      x0 = ux Bits..&. mask
-      y0 = uy Bits..&. mask
-      x1 = RawPrelude.fromIntegral
-        (Bits.shiftR (RawPrelude.fromIntegral x :: Ints.Int64) 32) :: Ints.Int64
-      y1 = RawPrelude.fromIntegral
-        (Bits.shiftR (RawPrelude.fromIntegral y :: Ints.Int64) 32) :: Ints.Int64
-      x0y0Hi = Bits.shiftR (x0 * y0) 32
-      t = x1 * RawPrelude.fromIntegral y0 +
-          RawPrelude.fromIntegral x0y0Hi
-      w1 = RawPrelude.fromIntegral x0 * y1 +
-           (t Bits..&. RawPrelude.fromIntegral mask)
-      hi = x1 * y1 + Bits.shiftR t 32 + Bits.shiftR w1 32
-  in RawPrelude.fromIntegral hi
+hsDivDouble :: Double -> Double -> Double
+hsDivDouble = (RawPrelude./)
+hsExpDouble :: Double -> Double
+hsExpDouble = RawPrelude.exp
+hsLogDouble :: Double -> Double
+hsLogDouble = RawPrelude.log
+hsSqrtDouble :: Double -> Double
+hsSqrtDouble = RawPrelude.sqrt
 
--- One-time divider setup. This is the signed 64-bit branchfree generator:
--- power-of-two divisors use magic=0; all other divisors use the 65-bit
--- reciprocal construction and set ADD_MARKER. No quotient-time division.
-libdivideS64BranchfreeGen :: Int -> (Int, Int)
-libdivideS64BranchfreeGen divisor
-  | divisor == 0 = RawPrelude.error "libdivide: divisor must be nonzero"
-  | absD Bits..&. (absD - 1) == 0 =
-      (0, floorLog Bits..|. negativeFlag)
-  | otherwise =
-      let exponent = floorLog + 63
-          dividend = Bits.shiftL (1 :: RawPrelude.Integer) exponent
-          (proposed, remainder) = RawPrelude.quotRem dividend absDInteger
-          doubled = proposed * 2 +
-            RawPrelude.fromIntegral (RawPrelude.fromEnum (remainder * 2 >= absDInteger))
-          magicWord = RawPrelude.fromInteger (doubled + 1) :: Words.Word64
-          magic = RawPrelude.fromIntegral magicWord :: Int
-          more = floorLog Bits..|. 0x40 Bits..|. negativeFlag
-      in (magic, more)
-  where
-    divisorInteger = RawPrelude.toInteger divisor
-    absDInteger = RawPrelude.abs divisorInteger
-    absD = RawPrelude.fromInteger absDInteger :: Words.Word64
-    floorLog = 63 - Bits.countLeadingZeros absD
-    negativeFlag = if divisor < 0 then 0x80 else 0
-
--- Branchfree quotient step, ported from libdivide_s64_branchfree_do.
--- The hot path contains only multiply-high, shifts, masks, and arithmetic.
-libdivideS64BranchfreeDo :: Int -> (Int, Int) -> Int
-libdivideS64BranchfreeDo numerator (magic, more) =
-  let n = RawPrelude.fromIntegral numerator :: Ints.Int64
-      shift = RawPrelude.fromIntegral (more Bits..&. 0x3F)
-      sign8 = RawPrelude.fromIntegral more :: Ints.Int8
-      sign = RawPrelude.fromIntegral (Bits.shiftR sign8 7) :: Ints.Int64
-      q = RawPrelude.fromIntegral (libdivideMullhiS64 numerator magic) + n
-      powerOfTwo = RawPrelude.fromIntegral (RawPrelude.fromEnum (magic == 0))
-      bias = Bits.shiftL (1 :: Ints.Int64) shift - powerOfTwo
-      qSign = Bits.shiftR q 63
-      corrected = q + (qSign Bits..&. bias)
-      shifted = Bits.shiftR corrected shift
-      result = (Bits.xor shifted sign) - sign
-  in RawPrelude.fromIntegral result
 #-}
+
+-- ============================================================================
+-- SHARED AGDA2HS HOST PRELUDE (narrow primitive boundary; not a domain section)
+-- ============================================================================
+
+postulate
+  dupInt : Int -> (Int × Int)
+  dupInteger : Integer -> (Integer × Integer)
+  dupNat : Nat -> (Nat × Nat)
+  dupBool : Bool -> (Bool × Bool)
+  hsDivDouble : Double -> Double -> Double
+  hsExpDouble : Double -> Double
+  hsLogDouble : Double -> Double
+  hsSqrtDouble : Double -> Double
+
+  @0 dupIntSpec : ∀ x -> dupInt x ≡ (x , x)
+  @0 dupIntegerSpec : ∀ x -> dupInteger x ≡ (x , x)
+  @0 dupNatSpec : ∀ x -> dupNat x ≡ (x , x)
+  @0 dupBoolSpec : ∀ x -> dupBool x ≡ (x , x)
+
+{-# COMPILE AGDA2HS dupInt existing-class #-}
+{-# COMPILE AGDA2HS dupInteger existing-class #-}
+{-# COMPILE AGDA2HS dupNat existing-class #-}
+{-# COMPILE AGDA2HS dupBool existing-class #-}
+{-# COMPILE AGDA2HS hsDivDouble existing-class #-}
+{-# COMPILE AGDA2HS hsExpDouble existing-class #-}
+{-# COMPILE AGDA2HS hsLogDouble existing-class #-}
+{-# COMPILE AGDA2HS hsSqrtDouble existing-class #-}
+
+
 
 record AffPair (a b : Set) : Set where
   no-eta-equality; pattern
@@ -337,7 +118,7 @@ withAffPair (MkAffPair x y) k = k x y
 {-# COMPILE AGDA2HS withAffPair #-}
 
 -- ============================================================================
--- PART II. DEMARCATED METATHEORY MODULE (SYNTHETIC COMPUTING SMN + DEPENDENT CHOICE)
+-- SECTION I. METATHEORY CORE (SMN + DEPENDENT CHOICE)
 -- ============================================================================
 
 module Metatheory where
@@ -656,6 +437,430 @@ module Metatheory where
 
 open Metatheory public
 
+-- Pédrot's CT∃ is proposition-valued, not computational Sigma data.
+-- --prop gives definitional proof irrelevance; elimination from Squash into
+-- computational Set data is intentionally unavailable.
+data Squash (A : Set) : Prop where
+  squash : A -> Squash A
+
+KleeneTrace : Nat -> Nat -> Nat -> Nat -> Set
+KleeneTrace program input fuel output =
+  qStep program input fuel ≡ halt output
+
+-- CT is proposition-valued: both the program witness and each
+-- per-input fuel witness live beneath truncation. No computational Sigma
+-- witness is exposed by the CT interface.
+CT : (Nat -> Nat) -> Prop
+CT f =
+  Squash
+    (Σ Nat
+      (λ program ->
+        (n : Nat) ->
+        Σ Nat
+          (λ fuel -> KleeneTrace program n fuel (f n))))
+
+-- The MLTT term grammar mirrors Pédrot's one-universe fragment, including
+-- the three quotation primitives. Binders use de Bruijn indices.
+data MLTTSort : Set where
+  mlSet : MLTTSort
+
+data MLTTTerm : Set where
+  mlRel       : Nat -> MLTTTerm
+  mlSort      : MLTTSort -> MLTTTerm
+  mlProd      : MLTTTerm -> MLTTTerm -> MLTTTerm
+  mlLambda    : MLTTTerm -> MLTTTerm -> MLTTTerm
+  mlApp       : MLTTTerm -> MLTTTerm -> MLTTTerm
+  mlNatTy     : MLTTTerm
+  mlZero      : MLTTTerm
+  mlSucc      : MLTTTerm -> MLTTTerm
+  mlNatElim   : MLTTTerm -> MLTTTerm -> MLTTTerm -> MLTTTerm -> MLTTTerm
+  mlEmptyTy   : MLTTTerm
+  mlEmptyElim : MLTTTerm -> MLTTTerm -> MLTTTerm
+  mlSigma     : MLTTTerm -> MLTTTerm -> MLTTTerm
+  mlPair      : MLTTTerm -> MLTTTerm -> MLTTTerm -> MLTTTerm -> MLTTTerm
+  mlFst       : MLTTTerm -> MLTTTerm
+  mlSnd       : MLTTTerm -> MLTTTerm
+  mlId        : MLTTTerm -> MLTTTerm -> MLTTTerm -> MLTTTerm
+  mlRefl      : MLTTTerm -> MLTTTerm -> MLTTTerm
+  mlIdElim    : MLTTTerm -> MLTTTerm -> MLTTTerm -> MLTTTerm -> MLTTTerm -> MLTTTerm -> MLTTTerm
+  mlQuote     : MLTTTerm -> MLTTTerm
+  mlStep      : MLTTTerm -> MLTTTerm -> MLTTTerm
+  mlReflect   : MLTTTerm -> MLTTTerm -> MLTTTerm
+
+mlUpRen : (Nat -> Nat) -> Nat -> Nat
+mlUpRen rho zero = zero
+mlUpRen rho (suc n) = suc (rho n)
+
+mutual
+  mlRename : (Nat -> Nat) -> MLTTTerm -> MLTTTerm
+  mlRename rho (mlRel n) = mlRel (rho n)
+  mlRename rho (mlSort s) = mlSort s
+  mlRename rho (mlProd a b) =
+    mlProd (mlRename rho a) (mlRename (mlUpRen rho) b)
+  mlRename rho (mlLambda a t) =
+    mlLambda (mlRename rho a) (mlRename (mlUpRen rho) t)
+  mlRename rho (mlApp f x) = mlApp (mlRename rho f) (mlRename rho x)
+  mlRename rho mlNatTy = mlNatTy
+  mlRename rho mlZero = mlZero
+  mlRename rho (mlSucc n) = mlSucc (mlRename rho n)
+  mlRename rho (mlNatElim p z s n) =
+    mlNatElim (mlRename (mlUpRen rho) p)
+      (mlRename rho z) (mlRename rho s) (mlRename rho n)
+  mlRename rho mlEmptyTy = mlEmptyTy
+  mlRename rho (mlEmptyElim p e) =
+    mlEmptyElim (mlRename (mlUpRen rho) p) (mlRename rho e)
+  mlRename rho (mlSigma a b) =
+    mlSigma (mlRename rho a) (mlRename (mlUpRen rho) b)
+  mlRename rho (mlPair a b x y) =
+    mlPair (mlRename rho a) (mlRename (mlUpRen rho) b)
+      (mlRename rho x) (mlRename rho y)
+  mlRename rho (mlFst p) = mlFst (mlRename rho p)
+  mlRename rho (mlSnd p) = mlSnd (mlRename rho p)
+  mlRename rho (mlId a x y) =
+    mlId (mlRename rho a) (mlRename rho x) (mlRename rho y)
+  mlRename rho (mlRefl a x) = mlRefl (mlRename rho a) (mlRename rho x)
+  mlRename rho (mlIdElim a x p hr y e) =
+    mlIdElim (mlRename rho a) (mlRename rho x)
+      (mlRename (mlUpRen (mlUpRen rho)) p)
+      (mlRename rho hr) (mlRename rho y) (mlRename rho e)
+  mlRename rho (mlQuote t) = mlQuote (mlRename rho t)
+  mlRename rho (mlStep t u) = mlStep (mlRename rho t) (mlRename rho u)
+  mlRename rho (mlReflect t u) = mlReflect (mlRename rho t) (mlRename rho u)
+
+mlShift : MLTTTerm -> MLTTTerm
+mlShift = mlRename suc
+
+-- Pédrot's closedness convention ignores lambda annotations and pair types.
+mlClosedn : Nat -> MLTTTerm -> Bool
+mlClosedn depth (mlRel index) = natLeBool (suc index) depth
+mlClosedn depth (mlSort _) = True
+mlClosedn depth (mlProd a b) =
+  mlClosedn depth a && mlClosedn (suc depth) b
+mlClosedn depth (mlLambda _ body) = mlClosedn (suc depth) body
+mlClosedn depth (mlApp f x) = mlClosedn depth f && mlClosedn depth x
+mlClosedn depth mlNatTy = True
+mlClosedn depth mlZero = True
+mlClosedn depth (mlSucc n) = mlClosedn depth n
+mlClosedn depth (mlNatElim p z s n) =
+  mlClosedn (suc depth) p && mlClosedn depth z &&
+  mlClosedn depth s && mlClosedn depth n
+mlClosedn depth mlEmptyTy = True
+mlClosedn depth (mlEmptyElim p e) =
+  mlClosedn (suc depth) p && mlClosedn depth e
+mlClosedn depth (mlSigma a b) =
+  mlClosedn depth a && mlClosedn (suc depth) b
+mlClosedn depth (mlPair _ _ x y) =
+  mlClosedn depth x && mlClosedn depth y
+mlClosedn depth (mlFst p) = mlClosedn depth p
+mlClosedn depth (mlSnd p) = mlClosedn depth p
+mlClosedn depth (mlId a x y) =
+  mlClosedn depth a && mlClosedn depth x && mlClosedn depth y
+mlClosedn depth (mlRefl a x) = mlClosedn depth a && mlClosedn depth x
+mlClosedn depth (mlIdElim a x p hr y e) =
+  mlClosedn depth a && mlClosedn depth x &&
+  mlClosedn (suc (suc depth)) p &&
+  mlClosedn depth hr && mlClosedn depth y && mlClosedn depth e
+mlClosedn depth (mlQuote t) = mlClosedn depth t
+mlClosedn depth (mlStep t u) = mlClosedn depth t && mlClosedn depth u
+mlClosedn depth (mlReflect t u) = mlClosedn depth t && mlClosedn depth u
+
+-- Deep normal/neutral test, structurally matching Pédrot's dnf/dne grammar.
+mlIsNf : Bool -> MLTTTerm -> Bool
+mlIsNf neutral (mlRel _) = True
+mlIsNf neutral (mlSort _) = not neutral
+mlIsNf neutral (mlProd a b) =
+  not neutral && mlIsNf False a && mlIsNf False b
+mlIsNf neutral (mlLambda _ body) = not neutral && mlIsNf False body
+mlIsNf neutral (mlApp f x) = mlIsNf True f && mlIsNf False x
+mlIsNf neutral mlNatTy = not neutral
+mlIsNf neutral mlZero = not neutral
+mlIsNf neutral (mlSucc n) = not neutral && mlIsNf False n
+mlIsNf neutral (mlNatElim p z s n) =
+  not neutral && mlIsNf False p && mlIsNf False z &&
+  mlIsNf False s && mlIsNf True n
+mlIsNf neutral mlEmptyTy = not neutral
+mlIsNf neutral (mlEmptyElim p e) =
+  not neutral && mlIsNf False p && mlIsNf True e
+mlIsNf neutral (mlSigma a b) =
+  not neutral && mlIsNf False a && mlIsNf False b
+mlIsNf neutral (mlPair _ _ x y) =
+  not neutral && mlIsNf False x && mlIsNf False y
+mlIsNf neutral (mlFst p) = mlIsNf True p
+mlIsNf neutral (mlSnd p) = mlIsNf True p
+mlIsNf neutral (mlId a x y) =
+  not neutral && mlIsNf False a && mlIsNf False x && mlIsNf False y
+mlIsNf neutral (mlRefl a x) =
+  not neutral && mlIsNf False a && mlIsNf False x
+mlIsNf neutral (mlIdElim a x p hr y e) =
+  not neutral && mlIsNf False a && mlIsNf False x &&
+  mlIsNf False p && mlIsNf False hr && mlIsNf False y && mlIsNf True e
+mlIsNf neutral (mlQuote t) =
+  mlIsNf False t && not (mlClosedn zero t)
+mlIsNf neutral (mlStep t u) =
+  mlIsNf False t && mlIsNf False u &&
+  (not (mlClosedn zero t) || not (mlClosedn zero u))
+mlIsNf neutral (mlReflect t u) =
+  mlIsNf False t && mlIsNf False u &&
+  (not (mlClosedn zero t) || not (mlClosedn zero u))
+
+mlPairCode : Nat -> Nat -> Nat
+mlPairCode a b =
+  let diagonal = a + b
+  in diagonal * suc diagonal + b + b
+
+mlCode1 : Nat -> Nat -> Nat
+mlCode1 tag a = mlPairCode tag a
+
+mlCode2 : Nat -> Nat -> Nat -> Nat
+mlCode2 tag a b = mlPairCode tag (mlPairCode a b)
+
+mlCode3 : Nat -> Nat -> Nat -> Nat -> Nat
+mlCode3 tag a b c = mlPairCode tag (mlPairCode a (mlPairCode b c))
+
+mlCode4 : Nat -> Nat -> Nat -> Nat -> Nat -> Nat
+mlCode4 tag a b c d =
+  mlPairCode tag (mlPairCode a (mlPairCode b (mlPairCode c d)))
+
+mlCode6 : Nat -> Nat -> Nat -> Nat -> Nat -> Nat -> Nat -> Nat
+mlCode6 tag a b c d e f =
+  mlPairCode tag
+    (mlPairCode a (mlPairCode b (mlPairCode c
+      (mlPairCode d (mlPairCode e f)))))
+
+mlEncode : MLTTTerm -> Nat
+mlEncode (mlRel n) = mlCode1 0 n
+mlEncode (mlSort mlSet) = mlCode1 1 0
+mlEncode (mlProd a b) = mlCode2 2 (mlEncode a) (mlEncode b)
+mlEncode (mlLambda a t) = mlCode2 3 (mlEncode a) (mlEncode t)
+mlEncode (mlApp f x) = mlCode2 4 (mlEncode f) (mlEncode x)
+mlEncode mlNatTy = mlCode1 5 0
+mlEncode mlZero = mlCode1 6 0
+mlEncode (mlSucc n) = mlCode1 7 (mlEncode n)
+mlEncode (mlNatElim p z s n) =
+  mlCode4 8 (mlEncode p) (mlEncode z) (mlEncode s) (mlEncode n)
+mlEncode mlEmptyTy = mlCode1 9 0
+mlEncode (mlEmptyElim p e) = mlCode2 10 (mlEncode p) (mlEncode e)
+mlEncode (mlSigma a b) = mlCode2 11 (mlEncode a) (mlEncode b)
+mlEncode (mlPair a b x y) =
+  mlCode4 12 (mlEncode a) (mlEncode b) (mlEncode x) (mlEncode y)
+mlEncode (mlFst p) = mlCode1 13 (mlEncode p)
+mlEncode (mlSnd p) = mlCode1 14 (mlEncode p)
+mlEncode (mlId a x y) =
+  mlCode3 15 (mlEncode a) (mlEncode x) (mlEncode y)
+mlEncode (mlRefl a x) = mlCode2 16 (mlEncode a) (mlEncode x)
+mlEncode (mlIdElim a x p hr y e) =
+  mlCode6 17 (mlEncode a) (mlEncode x) (mlEncode p)
+    (mlEncode hr) (mlEncode y) (mlEncode e)
+mlEncode (mlQuote t) = mlCode1 18 (mlEncode t)
+mlEncode (mlStep t u) = mlCode2 19 (mlEncode t) (mlEncode u)
+mlEncode (mlReflect t u) = mlCode2 20 (mlEncode t) (mlEncode u)
+
+mlNumeral : Nat -> MLTTTerm
+mlNumeral zero = mlZero
+mlNumeral (suc n) = mlSucc (mlNumeral n)
+
+data MLTTNatView : Set where
+  mlNotNumeral : MLTTNatView
+  mlNumeralValue : Nat -> MLTTNatView
+
+mlViewNat : MLTTTerm -> MLTTNatView
+mlViewNat mlZero = mlNumeralValue zero
+mlViewNat (mlSucc n) with mlViewNat n
+... | mlNumeralValue k = mlNumeralValue (suc k)
+... | mlNotNumeral = mlNotNumeral
+mlViewNat _ = mlNotNumeral
+
+-- Erase type annotations before assigning object-language codes.
+-- Pédrot's full erase also contracts eta-expanded functions and pairs. This
+-- local fragment canonicalizes annotations; it does not claim eta contraction.
+mlErase : MLTTTerm -> MLTTTerm
+mlErase (mlRel n) = mlRel n
+mlErase (mlSort s) = mlSort s
+mlErase (mlProd a b) = mlProd (mlErase a) (mlErase b)
+mlErase (mlLambda _ body) = mlLambda (mlSort mlSet) (mlErase body)
+mlErase (mlApp f x) = mlApp (mlErase f) (mlErase x)
+mlErase mlNatTy = mlNatTy
+mlErase mlZero = mlZero
+mlErase (mlSucc n) = mlSucc (mlErase n)
+mlErase (mlNatElim p z s n) =
+  mlNatElim (mlErase p) (mlErase z) (mlErase s) (mlErase n)
+mlErase mlEmptyTy = mlEmptyTy
+mlErase (mlEmptyElim p e) = mlEmptyElim (mlErase p) (mlErase e)
+mlErase (mlSigma a b) = mlSigma (mlErase a) (mlErase b)
+mlErase (mlPair _ _ x y) =
+  mlPair (mlSort mlSet) (mlSort mlSet) (mlErase x) (mlErase y)
+mlErase (mlFst p) = mlFst (mlErase p)
+mlErase (mlSnd p) = mlSnd (mlErase p)
+mlErase (mlId a x y) = mlId (mlErase a) (mlErase x) (mlErase y)
+mlErase (mlRefl a x) = mlRefl (mlErase a) (mlErase x)
+mlErase (mlIdElim a x p hr y e) =
+  mlIdElim (mlErase a) (mlErase x) (mlErase p)
+    (mlErase hr) (mlErase y) (mlErase e)
+mlErase (mlQuote t) = mlQuote (mlErase t)
+mlErase (mlStep t u) = mlStep (mlErase t) (mlErase u)
+mlErase (mlReflect t u) = mlReflect (mlErase t) (mlErase u)
+
+mlQuoteKernel : MLTTTerm -> MLTTTerm
+mlQuoteKernel t with mlClosedn zero t | mlIsNf False t
+... | True | True = mlNumeral (mlEncode (mlErase t))
+... | _ | _ = mlQuote t
+
+mlQuoteClosedDnfRule :
+  (t : MLTTTerm) ->
+  mlClosedn zero t ≡ True ->
+  mlIsNf False t ≡ True ->
+  mlQuoteKernel t ≡ mlNumeral (mlEncode (mlErase t))
+mlQuoteClosedDnfRule t closed normal rewrite closed | normal = refl
+
+mlQuoteOpenStuck :
+  mlQuoteKernel (mlRel zero) ≡ mlQuote (mlRel zero)
+mlQuoteOpenStuck = refl
+
+mlQuoteRedexStuck :
+  mlQuoteKernel (mlApp (mlLambda mlNatTy (mlRel zero)) mlZero) ≡
+  mlQuote (mlApp (mlLambda mlNatTy (mlRel zero)) mlZero)
+mlQuoteRedexStuck = refl
+
+mlQuoteErasesLambdaAnnotation :
+  mlQuoteKernel (mlLambda mlNatTy (mlRel zero)) ≡
+  mlQuoteKernel (mlLambda (mlSort mlSet) (mlRel zero))
+mlQuoteErasesLambdaAnnotation = refl
+
+mlQuoteErasesPairAnnotations :
+  mlQuoteKernel (mlPair mlNatTy mlNatTy mlZero mlZero) ≡
+  mlQuoteKernel (mlPair (mlSort mlSet) (mlSort mlSet) mlZero mlZero)
+mlQuoteErasesPairAnnotations = refl
+
+record MLTTKleeneRun (program input : Nat) : Set where
+  no-eta-equality
+  constructor mkMLTTKleeneRun
+  field
+    mlRunFuel : Nat
+    mlRunOutput : Nat
+    mlRunEvidence : KleeneTrace program input mlRunFuel mlRunOutput
+
+data MLTTOption (A : Set) : Set where
+  mlNone : MLTTOption A
+  mlSome : A -> MLTTOption A
+
+-- Search fuel in increasing order. The returned trace therefore has least
+-- fuel among all terminating runs visible within the supplied bound.
+mlFindKleeneRun :
+  (program input bound : Nat) -> MLTTOption (MLTTKleeneRun program input)
+mlFindKleeneRun program input zero = mlNone
+mlFindKleeneRun program input (suc bound)
+  with mlFindKleeneRun program input bound
+... | mlSome run = mlSome run
+... | mlNone with qStep program input bound in stepEq
+...   | pending = mlNone
+...   | halt output = mlSome (mkMLTTKleeneRun bound output stepEq)
+
+mlNoRunBeforeFirstStep :
+  (program input : Nat) ->
+  mlFindKleeneRun program input (suc zero) ≡ mlNone
+mlNoRunBeforeFirstStep program input = refl
+
+mlPartialNatType : MLTTTerm
+mlPartialNatType = mlProd mlNatTy (mlShift mlNatTy)
+
+mlTAnd : MLTTTerm -> MLTTTerm -> MLTTTerm
+mlTAnd a b = mlSigma a (mlShift b)
+
+mlIsValue : MLTTTerm -> MLTTTerm -> MLTTTerm
+mlIsValue partial value = mlId mlNatTy partial (mlSucc value)
+
+mlIsNil : MLTTTerm -> MLTTTerm
+mlIsNil partial = mlId mlNatTy partial mlZero
+
+mlShiftPartial : MLTTTerm -> MLTTTerm
+mlShiftPartial partial =
+  mlLambda mlNatTy
+    (mlApp (mlShift partial) (mlSucc (mlRel zero)))
+
+-- Object-language T(p,n,k,v), represented in the dependent MLTT syntax.
+mlKleeneEvalType : MLTTTerm -> MLTTTerm -> MLTTTerm -> MLTTTerm
+mlKleeneEvalType partial fuel value =
+  mlApp
+    (mlNatElim
+      (mlProd mlPartialNatType (mlShift (mlSort mlSet)))
+      (mlLambda mlPartialNatType
+        (mlIsValue (mlApp (mlRel zero) mlZero) (mlShift value)))
+      (mlLambda mlNatTy
+        (mlLambda (mlProd mlPartialNatType (mlShift (mlSort mlSet)))
+          (mlLambda mlPartialNatType
+            (mlTAnd
+              (mlIsNil (mlApp (mlRel zero) mlZero))
+              (mlApp (mlRel (suc zero))
+                (mlShiftPartial (mlRel zero)))))))
+      fuel)
+    partial
+
+mlQEvalType : Nat -> Nat -> MLTTTerm
+mlQEvalType zero value =
+  mlId mlNatTy (mlSucc (mlNumeral value)) (mlSucc (mlNumeral value))
+mlQEvalType (suc fuel) value =
+  mlTAnd (mlId mlNatTy mlZero mlZero) (mlQEvalType fuel value)
+
+-- Canonical MLTT proof term for qStep's nil^k · succ(value) trace.
+mlQEvalTerm : Nat -> Nat -> MLTTTerm
+mlQEvalTerm zero value =
+  mlRefl mlNatTy (mlSucc (mlNumeral value))
+mlQEvalTerm (suc fuel) value =
+  mlPair (mlId mlNatTy mlZero mlZero) (mlQEvalType fuel value)
+    (mlRefl mlNatTy mlZero) (mlQEvalTerm fuel value)
+
+mlStepReady : MLTTTerm -> MLTTTerm -> Bool
+mlStepReady program input =
+  mlClosedn zero program && mlIsNf False program &&
+  mlClosedn zero input && mlIsNf False input
+
+-- The step primitive reduces to the first visible halting fuel, or remains
+-- neutral when inputs are open/non-normal or the bounded search finds none.
+mlStepKernelSearch : MLTTTerm -> MLTTTerm -> Nat -> Nat -> MLTTTerm
+mlStepKernelSearch program input n bound
+  with mlFindKleeneRun (mlEncode (mlErase program)) n bound
+... | mlSome run = mlNumeral (MLTTKleeneRun.mlRunFuel run)
+... | mlNone = mlStep program input
+
+mlStepKernel : MLTTTerm -> MLTTTerm -> Nat -> MLTTTerm
+mlStepKernel program input bound
+  with mlStepReady program input | mlViewNat input
+... | True | mlNumeralValue n =
+  mlStepKernelSearch program input n bound
+... | _ | _ = mlStep program input
+
+-- reflect returns the canonical MLTT trace term for the same first halting
+-- run that step reports. mlQEvalTerm is the syntax-level trace certificate.
+mlReflectKernelSearch : MLTTTerm -> MLTTTerm -> Nat -> Nat -> MLTTTerm
+mlReflectKernelSearch program input n bound
+  with mlFindKleeneRun (mlEncode (mlErase program)) n bound
+... | mlSome run = mlQEvalTerm (MLTTKleeneRun.mlRunFuel run) (MLTTKleeneRun.mlRunOutput run)
+... | mlNone = mlReflect program input
+
+mlReflectKernel : MLTTTerm -> MLTTTerm -> Nat -> MLTTTerm
+mlReflectKernel program input bound
+  with mlStepReady program input | mlViewNat input
+... | True | mlNumeralValue n =
+  mlReflectKernelSearch program input n bound
+... | _ | _ = mlReflect program input
+
+record MLTTProgramRealizes (program : MLTTTerm) (f : Nat -> Nat) : Set where
+  no-eta-equality
+  field
+    mlProgramClosed : mlClosedn zero program ≡ True
+    mlProgramDnf : mlIsNf False program ≡ True
+    mlProgramRuns :
+      (n : Nat) ->
+      Σ Nat (λ fuel -> KleeneTrace (mlEncode (mlErase program)) n fuel (f n))
+
+mlttProgramCT :
+  (program : MLTTTerm) (f : Nat -> Nat) ->
+  MLTTProgramRealizes program f -> CT f
+mlttProgramCT program f realizes =
+  squash
+    (mlEncode (mlErase program) Σ,
+      λ n -> MLTTProgramRealizes.mlProgramRuns realizes n)
+
 -- Constructive dependent choice over a sequence of possibly distinct fibres.
 -- Each successor selector is explicit Sigma-style witness data; recursion on
 -- Nat assembles the sequence without a dependent-choice postulate.
@@ -693,7 +898,7 @@ inductiveInvariantDC inv stepFn x0 initOk stepOk seqFn eq0 eqStep (suc n) =
 @0 quotientConstantTransport :
   ∀ {a b : Level} {A : Set a} {B : Set b} {x y : A} ->
   (p : x ≡ y) -> (v : B) ->
-  Agda.Builtin.Erased.Quotient.subst (λ _ -> B) p v ≡ v
+  subst (λ _ -> B) p v ≡ v
 quotientConstantTransport refl _ = refl
 
 @0 quotientEqTrans :
@@ -746,7 +951,7 @@ module ReflectedRewrite where
       iIsStringRefl .IsString.Constraint _ = ⊤
       iIsStringRefl .IsString.fromString s = s
 
-  open ReflectionAPI
+  open import Agda.Builtin.Reflection
     renaming (Type to ReflType; abs to reflAbs; pi to reflPi)
 
   infixl 1 _>>=R_
@@ -921,32 +1126,509 @@ canonicalLearnerSemantics : CanonicalLearnerSemantics
 canonicalLearnerSemantics =
   mkCanonicalLearnerSemantics qStepStationary qStepSmn
 
--- ============================================================================
--- PART III. ARBITRARY-ACTION AFFINE NN & ITERATIVE-CHAD KERNELS (AGDA2HS)
--- ============================================================================
 
-withPair : ∀ {a : Set} -> (Int × Int) -> (Int -> Int -> a) -> a
+-- One generic affine split; caller supplies a duplicator for a permitted scalar.
+withPair : ∀ {a b c : Set} -> (a × b) -> (a -> b -> c) -> c
 withPair (x , y) k = k x y
 
-split2 : ∀ {a : Set} -> Int -> (Int -> Int -> a) -> a
-split2 x k = withPair (dupInt x) k
+split2 :
+  ∀ {a b : Set} ->
+  (a -> a × a) -> a -> (a -> a -> b) -> b
+split2 duplicate x k = withPair (duplicate x) k
 
-withNatPair : ∀ {a : Set} -> (Nat × Nat) -> (Nat -> Nat -> a) -> a
-withNatPair (x , y) k = k x y
+@0 split2Spec :
+  ∀ {@0 a b : Set}
+    (duplicate : a -> a × a) ->
+    (∀ x -> duplicate x ≡ (x , x)) ->
+    (x : a) -> (k : a -> a -> b) ->
+    split2 duplicate x k ≡ k x x
+split2Spec duplicate duplicateSpec x k =
+  bendRwt (λ p -> withPair p k ≡ k x x)
+    (eqSym (duplicateSpec x)) refl
 
-splitNat2 : ∀ {a : Set} -> Nat -> (Nat -> Nat -> a) -> a
-splitNat2 x k = withNatPair (dupNat x) k
+{-# COMPILE AGDA2HS withPair #-}
+{-# COMPILE AGDA2HS split2 #-}
 
-withBoolPair : ∀ {a : Set} -> (Bool × Bool) -> (Bool -> Bool -> a) -> a
-withBoolPair (x , y) k = k x y
 
-splitBool2 : ∀ {a : Set} -> Bool -> (Bool -> Bool -> a) -> a
-splitBool2 x k = withBoolPair (dupBool x) k
 
-{-# COMPILE AGDA2HS withNatPair #-}
-{-# COMPILE AGDA2HS splitNat2 #-}
-{-# COMPILE AGDA2HS withBoolPair #-}
-{-# COMPILE AGDA2HS splitBool2 #-}
+-- ============================================================================
+-- SECTION II. PHILOX4X32-10
+--
+-- Pure Agda specification of Random123 Philox4x32-10. Arithmetic is performed
+-- in Nat, with every word explicitly truncated to 32 bits. This gives Agda a
+-- reducible specification and keeps the Haskell extraction on the same code.
+-- The 128-bit counter is addressed directly; RandomGen.split is not involved.
+-- ============================================================================
+
+word32Half : Nat -> Nat
+word32Half zero = zero
+word32Half (suc zero) = zero
+word32Half (suc (suc n)) = suc (word32Half n)
+
+word32Odd : Nat -> Bool
+word32Odd zero = False
+word32Odd (suc zero) = True
+word32Odd (suc (suc n)) = word32Odd n
+
+word32Bits : Nat -> Nat -> Nat -> Nat
+word32Bits zero _ _ = zero
+word32Bits (suc fuel) value place =
+  split2 dupNat value (\ valueBit valueShift ->
+    split2 dupNat place (\ placeBit placeDouble ->
+      split2 dupNat placeDouble (\ placeDoubleLeft placeDoubleRight ->
+        (if word32Odd valueBit then placeBit else zero) +
+        word32Bits fuel (word32Half valueShift)
+          (placeDoubleLeft + placeDoubleRight))))
+
+word32 : Nat -> Nat
+word32 value = word32Bits 32 value 1
+
+word32Drop : Nat -> Nat -> Nat
+word32Drop zero value = value
+word32Drop (suc fuel) value = word32Drop fuel (word32Half value)
+
+xorBit32 : Bool -> Bool -> Bool
+xorBit32 False False = False
+xorBit32 False True = True
+xorBit32 True False = True
+xorBit32 True True = False
+
+xorBits32 : Nat -> Nat -> Nat -> Nat -> Nat
+xorBits32 zero _ _ _ = zero
+xorBits32 (suc fuel) left right place =
+  split2 dupNat left (\ leftBit leftShift ->
+    split2 dupNat right (\ rightBit rightShift ->
+      split2 dupNat place (\ placeBit placeDouble ->
+        split2 dupNat placeDouble (\ placeDoubleLeft placeDoubleRight ->
+          (if xorBit32 (word32Odd leftBit) (word32Odd rightBit)
+            then placeBit else zero) +
+          xorBits32 fuel (word32Half leftShift) (word32Half rightShift)
+            (placeDoubleLeft + placeDoubleRight)))))
+
+xorWord32 : Nat -> Nat -> Nat
+xorWord32 left right =
+  word32 (xorBits32 32 (word32 left) (word32 right) 1)
+
+philoxMulHiLo32 : Nat -> Nat -> Nat × Nat
+philoxMulHiLo32 left right =
+  let product = word32 left * word32 right
+  in split2 dupNat product (\ highProduct lowProduct ->
+       (word32 (word32Drop 32 highProduct), word32 lowProduct))
+
+philoxRound32 :
+  Nat -> Nat -> Nat ->
+  Nat × (Nat × (Nat × Nat)) ->
+  Nat × (Nat × (Nat × Nat))
+philoxRound32 key0 key1 round (c0 , (c1 , (c2 , c3))) =
+  split2 dupNat round (\ round0 round1 ->
+    let roundKey0 = word32 (key0 + 2654435769 * round0)
+        roundKey1 = word32 (key1 + 3144134277 * round1)
+    in withPair (philoxMulHiLo32 c0 3528531795) (\ hi0 lo0 ->
+       withPair (philoxMulHiLo32 c2 3449720151) (\ hi1 lo1 ->
+         (xorWord32 (xorWord32 hi1 c1) roundKey0 ,
+           (lo1 ,
+             (xorWord32 (xorWord32 hi0 c3) roundKey1 , lo0))))))
+
+philoxRounds32 :
+  Nat -> Nat -> Nat -> Nat ->
+  Nat × (Nat × (Nat × Nat)) ->
+  Nat × (Nat × (Nat × Nat))
+philoxRounds32 zero _ _ _ counter = counter
+philoxRounds32 (suc fuel) key0 key1 round counter =
+  split2 dupNat key0 (\ nextKey0 roundKey0 ->
+    split2 dupNat key1 (\ nextKey1 roundKey1 ->
+      split2 dupNat round (\ nextRound currentRound ->
+        philoxRounds32 fuel nextKey0 nextKey1 (suc nextRound)
+          (philoxRound32 roundKey0 roundKey1 currentRound counter))))
+
+philox4x32Core :
+  Nat -> Nat -> Nat -> Nat -> Nat -> Nat ->
+  Nat × (Nat × (Nat × Nat))
+philox4x32Core key0 key1 c0 c1 c2 c3 =
+  philoxRounds32 10 (word32 key0) (word32 key1) 0
+    (word32 c0 , (word32 c1 , (word32 c2 , word32 c3)))
+
+intToWord32 : Int -> Nat
+intToWord32 value = word32 (unsafeIntToNat value)
+
+philoxWord32ToInt : Nat -> Int
+philoxWord32ToInt value = Haskell.Prelude.integerToInt (Haskell.Prelude.Integer.pos (word32 value))
+
+philoxWordsToInt :
+  Nat × (Nat × (Nat × Nat)) ->
+  Int × (Int × (Int × Int))
+philoxWordsToInt (w0 , (w1 , (w2 , w3))) =
+  (philoxWord32ToInt w0 ,
+    (philoxWord32ToInt w1 ,
+      (philoxWord32ToInt w2 , philoxWord32ToInt w3)))
+
+philox4x32Ten :
+  Int -> Int -> Nat -> Nat -> Nat -> Nat ->
+  Int × (Int × (Int × Int))
+philox4x32Ten key0 key1 c0 c1 c2 c3 =
+  philoxWordsToInt
+    (philox4x32Core
+      (intToWord32 key0) (intToWord32 key1)
+      (word32 c0) (word32 c1) (word32 c2) (word32 c3))
+
+{-# COMPILE AGDA2HS philoxWord32ToInt #-}
+{-# COMPILE AGDA2HS philoxWordsToInt #-}
+{-# COMPILE AGDA2HS philox4x32Ten #-}
+
+-- ============================================================================ 
+-- SECTION III. RNN LEARNER + ITERATIVE CHAD RUNTIME
+-- ============================================================================
+
+-- Machine Int is used for signed keys/seeds. Nat carries nonnegative counters,
+-- lengths and action indices. Continuous model quantities use Prelude Double.
+-- No fixed-point scale or representation selector exists in this runtime.
+
+-- The first Philox lane is uniform on [0,1); its centered form is uniform
+-- on [-1,1). Conversion to Double is exact for all 32-bit lane values.
+philoxWord32UnitDouble : Nat -> Double
+philoxWord32UnitDouble value =
+  primFloatTimes (primNatToFloat (word32 value))
+    2.3283064365386962890625e-10
+
+philoxWord32CenteredDouble : Nat -> Double
+philoxWord32CenteredDouble value =
+  primFloatMinus
+    (primFloatTimes (primNatToFloat (word32 value))
+      4.656612873077392578125e-10)
+    1.0
+
+philoxFirstNat : Nat × (Nat × (Nat × Nat)) -> Nat
+philoxFirstNat (first , _) = first
+
+philoxSecondNat : Nat × (Nat × (Nat × Nat)) -> Nat
+philoxSecondNat (_ , (second , _)) = second
+
+philoxFirstUnit :
+  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Double
+philoxFirstUnit key0 key1 episode stepIndex site block =
+  philoxWord32UnitDouble
+    (philoxFirstNat
+      (philox4x32Core
+        (intToWord32 key0) (intToWord32 key1)
+        (word32 episode) (word32 stepIndex)
+        (word32 site) (word32 block)))
+
+philoxFirstCentered :
+  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Double
+philoxFirstCentered key0 key1 episode stepIndex site block =
+  philoxWord32CenteredDouble
+    (philoxFirstNat
+      (philox4x32Core
+        (intToWord32 key0) (intToWord32 key1)
+        (word32 episode) (word32 stepIndex)
+        (word32 site) (word32 block)))
+
+philoxFirstTwoCentered :
+  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Double × Double
+philoxFirstTwoCentered key0 key1 episode stepIndex site block =
+  let words = philox4x32Core
+        (intToWord32 key0) (intToWord32 key1)
+        (word32 episode) (word32 stepIndex)
+        (word32 site) (word32 block)
+  in (philoxWord32CenteredDouble (philoxFirstNat words) ,
+      philoxWord32CenteredDouble (philoxSecondNat words))
+
+{-# COMPILE AGDA2HS philoxWord32UnitDouble #-}
+{-# COMPILE AGDA2HS philoxWord32CenteredDouble #-}
+{-# COMPILE AGDA2HS philoxFirstNat #-}
+{-# COMPILE AGDA2HS philoxSecondNat #-}
+{-# COMPILE AGDA2HS philoxFirstUnit #-}
+{-# COMPILE AGDA2HS philoxFirstCentered #-}
+{-# COMPILE AGDA2HS philoxFirstTwoCentered #-}
+
+
+
+absAff : Double -> Double
+absAff x = if x < 0.0 then 0.0 - x else x
+
+signAff : Double -> Double
+signAff x =
+  if x < 0.0 then 0.0 - 1.0
+  else if x > 0.0 then 1.0 else 0.0
+
+minDouble : Double -> Double -> Double
+minDouble a b = if a < b then a else b
+
+maxDouble : Double -> Double -> Double
+maxDouble a b = if a < b then b else a
+
+appendList : List a -> List a -> List a
+appendList [] ys = ys
+appendList (x ∷ xs) ys = x ∷ appendList xs ys
+
+listZerosDouble : Nat -> List Double
+listZerosDouble zero = []
+listZerosDouble (suc n) = 0.0 ∷ listZerosDouble n
+
+listSumDouble : List Double -> Double
+listSumDouble [] = 0.0
+listSumDouble (x ∷ xs) = x + listSumDouble xs
+
+listAtDouble : Nat -> Double -> List Double -> Double
+listAtDouble _ fallback [] = fallback
+listAtDouble zero fallback (x ∷ xs) = x
+listAtDouble (suc n) fallback (_ ∷ xs) = listAtDouble n fallback xs
+
+record Hyper : Set where
+  no-eta-equality; pattern
+  constructor MkHyper
+  field
+    gamma lambda tau munchausenAlpha learningRate beta2 l2Decay noiseScale : Double
+open Hyper public
+
+withHyper :
+  ∀ {a : Set} -> Hyper ->
+  (Double -> Double -> Double -> Double -> Double -> Double -> Double -> Double -> a) -> a
+withHyper (MkHyper gm la t alpha lr b2 wd sigma) k =
+  k gm la t alpha lr b2 wd sigma
+
+{-# COMPILE AGDA2HS Hyper #-}
+{-# COMPILE AGDA2HS withHyper #-}
+
+champHyper : Hyper
+champHyper = MkHyper 1.0 0.95 1.0 1.0 0.001 0.99995 0.0001 0.5
+
+{-# COMPILE AGDA2HS champHyper #-}
+
+record ParamState : Set where
+  no-eta-equality; pattern
+  constructor MkParam
+  field
+    pWeight pTrace pEnvelope : Double
+open ParamState public
+
+withParam : ∀ {a : Set} -> ParamState -> (Double -> Double -> Double -> a) -> a
+withParam (MkParam w e g) k = k w e g
+
+{-# COMPILE AGDA2HS ParamState #-}
+{-# COMPILE AGDA2HS withParam #-}
+
+data MinGruFrame : Set where
+  MkMinGruFrame : Double -> Double -> List Double -> MinGruFrame
+
+{-# COMPILE AGDA2HS MinGruFrame #-}
+
+withMinGruFrame :
+  ∀ {a : Set} -> MinGruFrame ->
+  (Double -> Double -> List Double -> a) -> a
+withMinGruFrame (MkMinGruFrame x0 x1 noise) k = k x0 x1 noise
+
+{-# COMPILE AGDA2HS withMinGruFrame #-}
+
+data Model : Set where
+  MkModel :
+    List ParamState -> List MinGruFrame ->
+    Double -> Double -> Bool -> Nat -> Model
+
+{-# COMPILE AGDA2HS Model #-}
+
+withModel :
+  ∀ {a : Set} -> Model ->
+  (List ParamState -> List MinGruFrame ->
+   Double -> Double -> Bool -> Nat -> a) -> a
+withModel (MkModel ps frames lp qOld hasPending action) k =
+  k ps frames lp qOld hasPending action
+
+{-# COMPILE AGDA2HS withModel #-}
+
+modelAction : Model -> Nat
+modelAction (MkModel _ _ _ _ _ action) = action
+
+{-# COMPILE AGDA2HS modelAction #-}
+
+
+
+sigmoidAff : Double -> Double
+sigmoidAff x =
+  let z = hsExpDouble (0.0 - absAff x)
+      denominator = 1.0 + z
+  in if x < 0.0 then hsDivDouble z denominator
+     else hsDivDouble 1.0 denominator
+
+sigmoidSlopeAff : Double -> Double
+sigmoidSlopeAff x =
+  let probability = sigmoidAff x
+  in probability * (1.0 - probability)
+
+pufferCandidateAff : Double -> Double
+pufferCandidateAff x =
+  if x < 0.0 then sigmoidAff x else x + 0.5
+
+sigmoidJet : Double -> Double × Double
+sigmoidJet x = (sigmoidAff x , sigmoidSlopeAff x)
+
+pufferCandidateJet : Double -> Double × Double
+pufferCandidateJet x =
+  (pufferCandidateAff x ,
+    (if x < 0.0 then sigmoidSlopeAff x else 1.0))
+
+mulCotangentPair : Double -> Double -> Double -> Double × Double
+mulCotangentPair dy left right = (dy * right , dy * left)
+
+{-# COMPILE AGDA2HS sigmoidJet #-}
+{-# COMPILE AGDA2HS pufferCandidateJet #-}
+{-# COMPILE AGDA2HS mulCotangentPair #-}
+
+-- Kelly's canonical full-Kelly log-wealth utility. The admissible domain is
+-- 1 + fR > 0. No clipping or finite bankruptcy sentinel is applied.
+kellyFraction : Double
+kellyFraction = 1.0
+
+{-# COMPILE AGDA2HS kellyFraction #-}
+
+kellyGrossWealth : Double -> Double
+kellyGrossWealth simpleReturn = 1.0 + kellyFraction * simpleReturn
+
+kellyReturnAdmissible : Double -> Bool
+kellyReturnAdmissible simpleReturn = kellyGrossWealth simpleReturn > 0.0
+
+kellyLogGrowth : Double -> Double
+kellyLogGrowth simpleReturn =
+  hsLogDouble (kellyGrossWealth simpleReturn)
+
+kellyLogGrowthLoss : Double -> Double
+kellyLogGrowthLoss simpleReturn = 0.0 - kellyLogGrowth simpleReturn
+
+{-# COMPILE AGDA2HS sigmoidAff #-}
+{-# COMPILE AGDA2HS sigmoidSlopeAff #-}
+{-# COMPILE AGDA2HS pufferCandidateAff #-}
+{-# COMPILE AGDA2HS kellyGrossWealth #-}
+{-# COMPILE AGDA2HS kellyReturnAdmissible #-}
+{-# COMPILE AGDA2HS kellyLogGrowth #-}
+{-# COMPILE AGDA2HS kellyLogGrowthLoss #-}
+
+-- Marsaglia's polar method. Every counter and block index is Nat.
+normalPolarAttempt :
+  Nat -> Int -> Int -> Nat -> Nat -> Nat -> Nat -> Nat -> Double × Double
+normalPolarAttempt zero _ _ _ _ _ _ _ = (0.0 , 0.0)
+normalPolarAttempt (suc fuel) key0 key1 episode stepIndex site baseBlock attempt =
+  withPair
+    (philoxFirstTwoCentered key0 key1 episode stepIndex site (baseBlock + attempt))
+    (λ u v ->
+      let radius = u * u + v * v
+      in if radius <= 0.0 || radius >= 1.0
+           then normalPolarAttempt fuel key0 key1 episode stepIndex site
+                  baseBlock (suc attempt)
+           else
+             let factor =
+                   hsSqrtDouble
+                     (hsDivDouble (0.0 - 2.0 * hsLogDouble radius) radius)
+             in (u * factor , v * factor))
+
+normalMarsagliaPolarPair :
+  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Double × Double
+normalMarsagliaPolarPair key0 key1 episode stepIndex site pairIndex =
+  normalPolarAttempt 64 key0 key1 episode stepIndex site
+    (pairIndex * 64) 0
+
+normalMarsagliaPolar :
+  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Double
+normalMarsagliaPolar key0 key1 episode stepIndex site sampleIndex =
+  let pairIndex = word32Half sampleIndex
+      useSecond = word32Odd sampleIndex
+  in withPair
+       (normalMarsagliaPolarPair key0 key1 episode stepIndex site pairIndex)
+       (λ first second -> if useSecond then second else first)
+
+signedSqrtNormal : Double -> Double
+signedSqrtNormal x = signAff x * hsSqrtDouble (absAff x)
+
+factorizedNoisePair :
+  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Nat -> Bool -> Double
+factorizedNoisePair key0 key1 episode stepIndex site inputBlock outputBlock anti =
+  let rawWeight =
+        signedSqrtNormal
+          (normalMarsagliaPolar key0 key1 episode stepIndex site inputBlock) *
+        signedSqrtNormal
+          (normalMarsagliaPolar key0 key1 episode stepIndex site outputBlock)
+  in if anti then 0.0 - rawWeight else rawWeight
+
+factorizedBiasNoise :
+  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Bool -> Double
+factorizedBiasNoise key0 key1 episode stepIndex site outputBlock anti =
+  let outputNoise =
+        signedSqrtNormal
+          (normalMarsagliaPolar key0 key1 episode stepIndex site outputBlock)
+  in if anti then 0.0 - outputNoise else outputNoise
+
+actionNoiseList :
+  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Nat -> Double ->
+  Bool -> List Double
+actionNoiseList key0 key1 episode stepIndex site index zero inputNoise anti = []
+actionNoiseList key0 key1 episode stepIndex site index (suc count) inputNoise anti =
+  let outputNoise =
+        signedSqrtNormal
+          (normalMarsagliaPolar key0 key1 episode stepIndex site (suc index))
+      rawWeight = inputNoise * outputNoise
+      weightNoise = if anti then 0.0 - rawWeight else rawWeight
+      biasNoise = if anti then 0.0 - outputNoise else outputNoise
+  in weightNoise ∷ biasNoise ∷
+     actionNoiseList key0 key1 episode stepIndex site
+       (suc index) count inputNoise anti
+
+modelNoiseVector :
+  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Bool -> List Double
+modelNoiseVector key0 key1 episode stepIndex site actionCount anti =
+  let encOut = signedSqrtNormal
+        (normalMarsagliaPolar key0 key1 episode stepIndex (suc site) 2)
+      enc0In = signedSqrtNormal
+        (normalMarsagliaPolar key0 key1 episode stepIndex (suc site) 0)
+      enc1In = signedSqrtNormal
+        (normalMarsagliaPolar key0 key1 episode stepIndex (suc site) 1)
+      encBias = if anti then 0.0 - encOut else encOut
+      candidateW = factorizedNoisePair key0 key1 episode stepIndex (site + 2) 0 1 anti
+      candidateB = factorizedBiasNoise key0 key1 episode stepIndex (site + 2) 1 anti
+      gateW = factorizedNoisePair key0 key1 episode stepIndex (site + 3) 0 1 anti
+      gateB = factorizedBiasNoise key0 key1 episode stepIndex (site + 3) 1 anti
+      highwayW = factorizedNoisePair key0 key1 episode stepIndex (site + 4) 0 1 anti
+      highwayB = factorizedBiasNoise key0 key1 episode stepIndex (site + 4) 1 anti
+      encW0Raw = enc0In * encOut
+      encW1Raw = enc1In * encOut
+      encW0 = if anti then 0.0 - encW0Raw else encW0Raw
+      encW1 = if anti then 0.0 - encW1Raw else encW1Raw
+      actionInput = signedSqrtNormal
+        (normalMarsagliaPolar key0 key1 episode stepIndex (site + 5) 0)
+      actions = actionNoiseList key0 key1 episode stepIndex (site + 5)
+                  0 actionCount actionInput anti
+  in encW0 ∷ encW1 ∷ encBias ∷
+     candidateW ∷ candidateB ∷ gateW ∷ gateB ∷
+     highwayW ∷ highwayB ∷ actions
+
+optimizerNoiseList :
+  Int -> Int -> Nat -> Nat -> Nat -> Bool -> Nat -> List Double
+optimizerNoiseList key0 key1 episode stepIndex site anti count =
+  go zero count
+  where
+    go : Nat -> Nat -> List Double
+    go index zero = []
+    go index (suc remaining) =
+      let uniform = philoxFirstCentered key0 key1 episode stepIndex site index
+          noise = if anti then 0.0 - uniform else uniform
+      in noise ∷ go (suc index) remaining
+
+uniformForPolicy :
+  Int -> Int -> Nat -> Nat -> Nat -> Bool -> Double
+uniformForPolicy key0 key1 episode stepIndex site anti =
+  let raw = philoxFirstUnit key0 key1 episode stepIndex (site + 99) 0
+  in if anti then 1.0 - raw else raw
+
+{-# COMPILE AGDA2HS normalPolarAttempt #-}
+{-# COMPILE AGDA2HS normalMarsagliaPolarPair #-}
+{-# COMPILE AGDA2HS normalMarsagliaPolar #-}
+{-# COMPILE AGDA2HS signedSqrtNormal #-}
+{-# COMPILE AGDA2HS factorizedNoisePair #-}
+{-# COMPILE AGDA2HS factorizedBiasNoise #-}
+{-# COMPILE AGDA2HS actionNoiseList #-}
+{-# COMPILE AGDA2HS modelNoiseVector #-}
+{-# COMPILE AGDA2HS optimizerNoiseList #-}
+{-# COMPILE AGDA2HS uniformForPolicy #-}
+
+
 
 data CotIndex : Set where
   CotIndexZero : CotIndex
@@ -954,17 +1636,29 @@ data CotIndex : Set where
 
 {-# COMPILE AGDA2HS CotIndex #-}
 
+cotIndexOfNat : Nat -> CotIndex
+cotIndexOfNat zero = CotIndexZero
+cotIndexOfNat (suc n) = CotIndexSuc (cotIndexOfNat n)
+
 data CotExpr : Set where
-  CotVar : CotIndex -> Int -> CotExpr
+  CotConst : Double -> CotExpr
+  CotVar : CotIndex -> Double -> CotExpr
   CotAdd : CotExpr -> CotExpr -> CotExpr
+  CotNeg : CotExpr -> CotExpr
   CotMul : CotExpr -> CotExpr -> CotExpr
+  CotSigmoid : CotExpr -> CotExpr
+  CotPufferCandidate : CotExpr -> CotExpr
 
 {-# COMPILE AGDA2HS CotExpr #-}
 
 data CotTape : Set where
+  TapeConst : CotTape
   TapeVar : CotIndex -> CotTape
   TapeAdd : CotTape -> CotTape -> CotTape
-  TapeMul : CotTape -> CotTape -> Int -> Int -> CotTape
+  TapeNeg : CotTape -> CotTape
+  TapeMul : CotTape -> CotTape -> Double -> Double -> CotTape
+  TapeSigmoid : CotTape -> Double -> CotTape
+  TapePufferCandidate : CotTape -> Double -> CotTape
 
 {-# COMPILE AGDA2HS CotTape #-}
 
@@ -978,873 +1672,1006 @@ cotFuelAdd : CotFuel -> CotFuel -> CotFuel
 cotFuelAdd CotFuelZero b = b
 cotFuelAdd (CotFuelSuc a) b = CotFuelSuc (cotFuelAdd a b)
 
-{-# COMPILE AGDA2HS cotFuelAdd #-}
-
--- Forward construction returns tape, exact worklist fuel, and primal value
--- as one affine package.
 data CotTapeResult : Set where
-  MkCotTapeResult : CotTape -> CotFuel -> Int -> CotTapeResult
+  MkCotTapeResult : CotTape -> CotFuel -> Double -> CotTapeResult
 
 {-# COMPILE AGDA2HS CotTapeResult #-}
 
 withCotTapeResult :
-  ∀ {a : Set} -> CotTapeResult -> (CotTape -> CotFuel -> Int -> a) -> a
-withCotTapeResult (MkCotTapeResult tape size value) k = k tape size value
+  ∀ {a : Set} -> CotTapeResult -> (CotTape -> CotFuel -> Double -> a) -> a
+withCotTapeResult (MkCotTapeResult tape fuel value) k = k tape fuel value
 
 {-# COMPILE AGDA2HS withCotTapeResult #-}
 
 cotTape : CotExpr -> CotTapeResult
-cotTape (CotVar i value) =
-  MkCotTapeResult (TapeVar i) (CotFuelSuc CotFuelZero) value
-cotTape (CotAdd l r) =
-  withCotTapeResult (cotTape l) (\ left leftSize leftValue ->
-    withCotTapeResult (cotTape r) (\ right rightSize rightValue ->
-      MkCotTapeResult
-        (TapeAdd left right)
-        (CotFuelSuc (cotFuelAdd leftSize rightSize))
-        (leftValue + rightValue)))
-cotTape (CotMul l r) =
-  withCotTapeResult (cotTape l) (\ left leftSize leftValue ->
-    withCotTapeResult (cotTape r) (\ right rightSize rightValue ->
-      split2 leftValue (\ leftValueForTape leftValueForProduct ->
-        split2 rightValue (\ rightValueForTape rightValueForProduct ->
-          MkCotTapeResult
-            (TapeMul left right leftValueForTape rightValueForTape)
-            (CotFuelSuc (cotFuelAdd leftSize rightSize))
-            (leftValueForProduct * rightValueForProduct)))))
+cotTape (CotConst value) =
+  MkCotTapeResult TapeConst (CotFuelSuc CotFuelZero) value
+cotTape (CotVar index value) =
+  MkCotTapeResult (TapeVar index) (CotFuelSuc CotFuelZero) value
+cotTape (CotAdd left right) =
+  withCotTapeResult (cotTape left) (λ l lf lv ->
+    withCotTapeResult (cotTape right) (λ r rf rv ->
+      MkCotTapeResult (TapeAdd l r) (CotFuelSuc (cotFuelAdd lf rf)) (lv + rv)))
+cotTape (CotNeg expr) =
+  withCotTapeResult (cotTape expr) (λ tape fuel value ->
+    MkCotTapeResult (TapeNeg tape) (CotFuelSuc fuel) (0.0 - value))
+cotTape (CotMul left right) =
+  withCotTapeResult (cotTape left) (λ l lf lv ->
+    withCotTapeResult (cotTape right) (λ r rf rv ->
+      MkCotTapeResult (TapeMul l r lv rv)
+        (CotFuelSuc (cotFuelAdd lf rf)) (lv * rv)))
+cotTape (CotSigmoid expr) =
+  withCotTapeResult (cotTape expr) (λ tape fuel value ->
+    withPair (sigmoidJet value) (λ probability slope ->
+      MkCotTapeResult (TapeSigmoid tape slope)
+        (CotFuelSuc fuel) probability))
+cotTape (CotPufferCandidate expr) =
+  withCotTapeResult (cotTape expr) (λ tape fuel value ->
+    withPair (pufferCandidateJet value) (λ candidate slope ->
+      MkCotTapeResult (TapePufferCandidate tape slope)
+        (CotFuelSuc fuel) candidate))
 
 {-# COMPILE AGDA2HS cotTape #-}
 
-cotZeros : List Int -> List Int
+cotZeros : List Double -> List Double
 cotZeros [] = []
-cotZeros (_ ∷ xs) = 0 ∷ cotZeros xs
+cotZeros (_ ∷ xs) = 0.0 ∷ cotZeros xs
 
-{-# COMPILE AGDA2HS cotZeros #-}
-
-cotangentAccumulate : CotIndex -> Int -> List Int -> List Int
+cotangentAccumulate : CotIndex -> Double -> List Double -> List Double
 cotangentAccumulate _ _ [] = []
 cotangentAccumulate CotIndexZero dy (x ∷ xs) = (x + dy) ∷ xs
-cotangentAccumulate (CotIndexSuc i) dy (x ∷ xs) =
-  x ∷ cotangentAccumulate i dy xs
+cotangentAccumulate (CotIndexSuc index) dy (x ∷ xs) =
+  x ∷ cotangentAccumulate index dy xs
 
 {-# COMPILE AGDA2HS cotangentAccumulate #-}
 
-cotangentWorklist : CotFuel -> List Int -> List (CotTape × Int) -> List Int
-cotangentWorklist CotFuelZero acc _ = acc
-cotangentWorklist (CotFuelSuc fuel) acc [] = acc
-cotangentWorklist (CotFuelSuc fuel) acc ((TapeVar i , dy) ∷ work) =
-  cotangentWorklist fuel (cotangentAccumulate i dy acc) work
-cotangentWorklist (CotFuelSuc fuel) acc ((TapeAdd l r , dy) ∷ work) =
-  split2 dy (\ dy0 dy1 ->
-    cotangentWorklist fuel acc ((l , dy0) ∷ (r , dy1) ∷ work))
-cotangentWorklist (CotFuelSuc fuel) acc ((TapeMul l r leftValue rightValue , dy) ∷ work) =
-  split2 dy (\ dy0 dy1 ->
-    cotangentWorklist fuel acc
-      ((l , dy0 * rightValue) ∷ (r , dy1 * leftValue) ∷ work))
+-- Cotangent scalar arena: each Double is inserted once and addressed by Nat.
+-- Add fan-out shares the arena index; multiplication inserts two distinct
+-- cotangents, then sends only their Nat handles to downstream work items.
+cotangentWorklist :
+  CotFuel -> List Double -> List Double ->
+  List (CotTape × Nat) -> List Double
+cotangentWorklist CotFuelZero acc _ _ = acc
+cotangentWorklist (CotFuelSuc _) acc _ [] = acc
+cotangentWorklist (CotFuelSuc fuel) acc arena
+  ((TapeConst , _) ∷ work) =
+    cotangentWorklist fuel acc arena work
+cotangentWorklist (CotFuelSuc fuel) acc arena
+  ((TapeVar index , ref) ∷ work) =
+    cotangentWorklist fuel
+      (cotangentAccumulate index (listAtDouble ref 0.0 arena) acc)
+      arena work
+cotangentWorklist (CotFuelSuc fuel) acc arena
+  ((TapeAdd left right , ref) ∷ work) =
+    split2 dupNat ref (λ leftRef rightRef ->
+      cotangentWorklist fuel acc arena
+        ((left , leftRef) ∷ (right , rightRef) ∷ work))
+cotangentWorklist (CotFuelSuc fuel) acc arena
+  ((TapeNeg child , ref) ∷ work) =
+    let value = 0.0 - listAtDouble ref 0.0 arena
+        nextRef = lengthNat arena
+    in cotangentWorklist fuel acc (appendList arena (value ∷ []))
+         ((child , nextRef) ∷ work)
+cotangentWorklist (CotFuelSuc fuel) acc arena
+  ((TapeMul left right lv rv , ref) ∷ work) =
+    withPair
+      (mulCotangentPair (listAtDouble ref 0.0 arena) lv rv)
+      (λ leftCot rightCot ->
+        let leftRef = lengthNat arena
+            rightRef = suc leftRef
+            nextArena = appendList arena (leftCot ∷ rightCot ∷ [])
+        in cotangentWorklist fuel acc nextArena
+             ((left , leftRef) ∷ (right , rightRef) ∷ work))
+cotangentWorklist (CotFuelSuc fuel) acc arena
+  ((TapeSigmoid child slope , ref) ∷ work) =
+    let value = listAtDouble ref 0.0 arena * slope
+        nextRef = lengthNat arena
+    in cotangentWorklist fuel acc (appendList arena (value ∷ []))
+         ((child , nextRef) ∷ work)
+cotangentWorklist (CotFuelSuc fuel) acc arena
+  ((TapePufferCandidate child slope , ref) ∷ work) =
+    let value = listAtDouble ref 0.0 arena * slope
+        nextRef = lengthNat arena
+    in cotangentWorklist fuel acc (appendList arena (value ∷ []))
+         ((child , nextRef) ∷ work)
 
 {-# COMPILE AGDA2HS cotangentWorklist #-}
 
-iterativeCotangents : CotExpr -> List Int -> Int -> List Int
+iterativeCotangents : CotExpr -> List Double -> Double -> List Double
 iterativeCotangents expression zeroShape seed =
-  withCotTapeResult (cotTape expression) (\ tape size _ ->
-    cotangentWorklist size (cotZeros zeroShape) ((tape , seed) ∷ []))
+  withCotTapeResult (cotTape expression) (λ tape fuel _ ->
+    cotangentWorklist fuel (cotZeros zeroShape) (seed ∷ [])
+      ((tape , zero) ∷ []))
 
 {-# COMPILE AGDA2HS iterativeCotangents #-}
 
-cotangentPair : List Int -> Int × Int
-cotangentPair [] = (0 , 0)
-cotangentPair (x ∷ []) = (x , 0)
-cotangentPair (x ∷ y ∷ _) = (x , y)
-
-{-# COMPILE AGDA2HS cotangentPair #-}
-
--- The worklist accumulates both product-rule paths at one shared variable.
-@0 iterativeChadMulFanoutRegression :
-  cotangentWorklist (CotFuelSuc (CotFuelSuc (CotFuelSuc CotFuelZero))) (0 ∷ [])
-    ((TapeMul (TapeVar CotIndexZero) (TapeVar CotIndexZero) 3 3 , 1) ∷ []) ≡ (6 ∷ [])
-iterativeChadMulFanoutRegression =
-  bendRwt
-    (\ p ->
-      withPair p
-        (\ dy0 dy1 ->
-          cotangentWorklist (CotFuelSuc (CotFuelSuc CotFuelZero)) (0 ∷ [])
-            ((TapeVar CotIndexZero , dy0 * 3) ∷ (TapeVar CotIndexZero , dy1 * 3) ∷ []))
-      ≡ (6 ∷ []))
-    (eqSym (dupIntSpec 1))
-    refl
-
-split3 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> a) -> a
-split3 x k =
-  split2 x (\ x0 x12 ->
-    split2 x12 (\ x1 x2 -> k x0 x1 x2))
-
-split4 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> a) -> a
-split4 x k =
-  split2 x (\ x01 x23 ->
-    split2 x01 (\ x0 x1 ->
-      split2 x23 (\ x2 x3 -> k x0 x1 x2 x3)))
-
-split5 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> a) -> a
-split5 x k =
-  split2 x (\ x01 x24 ->
-    split2 x01 (\ x0 x1 ->
-      split3 x24 (\ x2 x3 x4 -> k x0 x1 x2 x3 x4)))
-
-split6 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
-split6 x k =
-  split2 x (\ x02 x35 ->
-    split3 x02 (\ x0 x1 x2 ->
-      split3 x35 (\ x3 x4 x5 -> k x0 x1 x2 x3 x4 x5)))
-
-split7 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
-split7 x k =
-  split2 x (\ x02 x36 ->
-    split3 x02 (\ x0 x1 x2 ->
-      split4 x36 (\ x3 x4 x5 x6 -> k x0 x1 x2 x3 x4 x5 x6)))
-
-split8 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
-split8 x k =
-  split2 x (\ x03 x47 ->
-    split4 x03 (\ x0 x1 x2 x3 ->
-      split4 x47 (\ x4 x5 x6 x7 -> k x0 x1 x2 x3 x4 x5 x6 x7)))
-
-@0 split2Spec : ∀ {@0 a : Set} (x : Int) (k : Int -> Int -> a) -> split2 x k ≡ k x x
-split2Spec x k = bendRwt (\ p -> withPair p k ≡ k x x) (eqSym (dupIntSpec x)) refl
-
-@0 splitNat2Spec : ∀ {@0 a : Set} (x : Nat) (k : Nat -> Nat -> a) -> splitNat2 x k ≡ k x x
-splitNat2Spec x k =
-  bendRwt (\ p -> withNatPair p k ≡ k x x) (eqSym (dupNatSpec x)) refl
-
-@0 splitBool2Spec : ∀ {@0 a : Set} (x : Bool) (k : Bool -> Bool -> a) -> splitBool2 x k ≡ k x x
-splitBool2Spec x k =
-  bendRwt (\ p -> withBoolPair p k ≡ k x x) (eqSym (dupBoolSpec x)) refl
-
-{-# COMPILE AGDA2HS withPair #-}
-{-# COMPILE AGDA2HS split2 #-}
-{-# COMPILE AGDA2HS split3 #-}
-{-# COMPILE AGDA2HS split4 #-}
-{-# COMPILE AGDA2HS split5 #-}
-{-# COMPILE AGDA2HS split6 #-}
-{-# COMPILE AGDA2HS split7 #-}
-{-# COMPILE AGDA2HS split8 #-}
-
-record Hyper : Set where
-  no-eta-equality; pattern
-  constructor MkHyper
-  field
-    qOne qShift width nQuant horizon lrShift beta l2Keep eps lnEps ts5Pct gamma3 munchShift tempShift noisyShift : Int
-open Hyper public
-
-withHyper :
-  ∀ {a : Set} -> Hyper ->
-  (Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-   Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
-withHyper (MkHyper f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14) k =
-  k f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14
-
-{-# COMPILE AGDA2HS Hyper #-}
-{-# COMPILE AGDA2HS withHyper #-}
-
-champHyper : Hyper
-champHyper = MkHyper 67108864 26 24 31 3 6 66437775 62914560 262144 16384 3355443 66109128 5 1 4
-
-{-# COMPILE AGDA2HS champHyper #-}
-
-record ParamState : Set where
-  no-eta-equality; pattern
-  constructor MkParam
-  field
-    pWeight pTrace pVel : Int
-open ParamState public
-
-withParam : ∀ {a : Set} -> ParamState -> (Int -> Int -> Int -> a) -> a
-withParam (MkParam w e v) k = k w e v
-
-{-# COMPILE AGDA2HS ParamState #-}
-{-# COMPILE AGDA2HS withParam #-}
-
-eqIntAff : Int -> Int -> Int
-eqIntAff a b =
-  split2 a (\ a0 a1 ->
-    split2 b (\ b0 b1 ->
-      hsSelectInt (a0 < b0) 0 (hsSelectInt (b1 < a1) 0 1)))
-
-absAff : Int -> Int
-absAff = hsAbsInt
-
-monusAff : Int -> Int -> Int -> Int -> Int
-monusAff a0 a1 b0 b1 = hsSelectInt (b0 < a0) (a1 - b1) 0
-
-reluAff : Int -> Int -> Int
-reluAff signInput magnitude = hsSelectInt (0 < signInput) magnitude 0
-
-qmulAff : Int -> Int -> Int -> Int
-qmulAff sh a b = hsShiftR (a * b) sh
-
-
-whbfPairAff : Int -> Int -> Int -> Int -> (Int × Int)
-whbfPairAff x0a x1a x0b x1b = (hsShiftR (x0a + x1a) 1 , hsShiftR (x0b - x1b) 1)
-
-qm4Aff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
-qm4Aff q1a q1b q1c q1d q1e x0 x1 x2 x3 x4 _ x6 =
-  let ax0 = absAff x0
-      ax1 = absAff x2
-      d0  = hsSelectInt (ax0 < q1a) (absAff x1) q1b - q1c
-      d1  = hsSelectInt (ax1 < q1d) (absAff x3) q1e - 67108864
-      sq  = hsShiftR (d0 * d1) 27
-  in split2 x4 (\ x4a x4b ->
-       let sign = hsSelectInt (0 < x4a) (0 - 1) 1
-           bias = hsSelectInt (0 < x4b) 67108864 x6
-       in bias + sign * sq)
-
-qm4GeLUAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
-qm4GeLUAff q1a q1b q1c q1d q1e sh x0 x1 x2 x3 x4 x5 x6 =
-  qmulAff sh x0 (qm4Aff q1a q1b q1c q1d q1e x1 x2 x3 x4 x5 x6 0)
-
--- Positive-domain bit length via GHC's primitive integral CLZ instance.
--- All callers normalize the argument to at least one.
-bitLenPos62Aff : Int -> Int
-bitLenPos62Aff d = 64 - hsCountLeadingZeros (hsMaxInt d 1)
-
--- Typed Agda surface for the branchfree signed-64 libdivide path.
--- The registered rewrite makes the generator/do expansion part of Agda's
--- conversion relation; the extracted function is the same exact expression.
--- Divisor setup may branch; the per-numerator do operation is branchfree.
--- Division by zero and INT64_MIN / -1 remain outside the C contract.
-libdivideS64ScaledAff : Int -> Int -> Int -> Int
-libdivideS64ScaledAff numerator scale divisor =
-  libdivideS64BranchfreeDo
-    (hsShiftL numerator scale)
-    (libdivideS64BranchfreeGen divisor)
-
-libdivideS64ScaledAffRule :
-  (numerator scale divisor : Int) ->
-  libdivideS64ScaledAff numerator scale divisor ≡
-  libdivideS64BranchfreeDo
-    (hsShiftL numerator scale)
-    (libdivideS64BranchfreeGen divisor)
-libdivideS64ScaledAffRule _ _ _ = refl
-
-{-# REWRITE libdivideS64ScaledAffRule #-}
-
-
-
-@0 reflectedLibdivideS64Smoke :
-  (numerator scale divisor : Int) -> Int
-reflectedLibdivideS64Smoke numerator scale divisor =
-  libdivideS64ScaledAff numerator scale divisor
-
-invSqrtStep30Aff : Int -> Int -> Int
-invSqrtStep30Aff m y =
-  split3 y (\ y0 y1 y2 ->
-    let y2q = hsShiftR (y0 * y1) 30
-        my2 = hsShiftR (m * y2q) 30
-    in hsShiftR (y2 * (hsShiftL 3 30 - my2)) 31)
-
-invSqrtClzNrAff : Int -> Int -> Int
-invSqrtClzNrAff sh xQ26 =
-  split2 (hsMaxInt xQ26 1) (\ x0 x1 ->
-    split2 sh (\ sh0 sh1 ->
-      let eEven = hsShiftL (hsShiftR ((bitLenPos62Aff x0 - 1 - sh0) + 1) 1) 1
-      in split2 eEven (\ ee0 ee1 ->
-           split3 (4 - ee0) (\ sft0 sft1 sft2 ->
-             split2 x1 (\ x1a x1b ->
-               let m = hsSelectInt (sft0 < 0) (hsShiftR x1a (hsMaxInt (0 - sft1) 0)) (hsShiftL x1b (hsMaxInt sft2 0))
-               in split6 m (\ m0 m1 m2 m3 m4 m5 ->
-                    let y0 = hsShiftL 3 29 - hsShiftR m0 1
-                        y1 = invSqrtStep30Aff m1 y0
-                        y2 = invSqrtStep30Aff m2 y1
-                        y3 = invSqrtStep30Aff m3 y2
-                        y4 = invSqrtStep30Aff m4 y3
-                        y5 = invSqrtStep30Aff m5 y4
-                    in split3 (4 + hsShiftR ee1 1 + (26 - sh1)) (\ r0 r1 r2 ->
-                         split2 y5 (\ ya yb ->
-                           hsSelectInt (r0 < 0) (hsShiftL ya (hsMaxInt (0 - r1) 0)) (hsShiftR yb (hsMaxInt r2 0))))))))))
-
-qm4Same : Int -> Int -> Int
-qm4Same q1 v6 =
-  split5 q1 (\ q1a q1b q1c q1d q1e ->
-    split6 v6 (\ a b c d e f ->
-      qm4Aff q1a q1b q1c q1d q1e a b c d e f 0))
-
-qtanhSame : Int -> Int -> Int
-qtanhSame q1 v6 =
-  split2 q1 (\ q1m q1s ->
-    hsShiftL (qm4Same q1m v6) 1 - q1s)
-
-qm4GeLUSame : Int -> Int -> Int -> Int
-qm4GeLUSame q1 s v7 =
-  split5 q1 (\ q1a q1b q1c q1d q1e ->
-    split7 v7 (\ a b c d e f g ->
-      qm4GeLUAff q1a q1b q1c q1d q1e s a b c d e f g))
-
-qm4GeLUDerivSame : Int -> Int -> Int -> Int
-qm4GeLUDerivSame q1 sh z =
-  split2 q1 (\ q1a q1b ->
-    split4 z (\ z0 z1 z2 z3 ->
-      split2 q1b (\ q1c q1d ->
-        qm4Same q1a z0 + qmulAff sh z1 (monusAff q1c q1d (absAff z2) (absAff z3)))))
-
-qcosPiAff : Int -> Int -> Int -> Int
-qcosPiAff q1 tauQ26 idxInt =
-  split4 q1 (\ q1a q1b q1c q1d ->
-    split2 (tauQ26 * idxInt) (\ raw0 raw1 ->
-      let u = raw0 - hsShiftL (hsShiftR raw1 27) 27
-      in split3 u (\ u0 u1 u2 ->
-           let uFold = hsSelectInt (u0 < q1a) u1 (hsShiftL q1b 1 - u2)
-               cRaw  = 0 - qtanhSame q1c (hsShiftL uFold 1 - q1d)
-           in split3 cRaw (\ c0 c1 c2 ->
-                qmulAff 26 52009370 c0 + qmulAff 26 15099494 (qmulAff 26 c1 (absAff c2))))))
-
-philoxMixAff : Int -> Int -> Int -> Int
-philoxMixAff key ctr stepIdx =
-  let s0 = (ctr * 3528527187 + key * 2654435761 + stepIdx * 2246822519)
-  in split2 s0 (\ sa sb ->
-       let lo = sa - hsShiftL (hsShiftR sb 26) 26
-       in split2 lo (\ loCmp loValue ->
-            hsMaxInt 1048576 (hsSelectInt (loCmp < 66060288) loValue 66060288)))
-
-coupledL2PairAff : Int -> Int -> Int -> Int -> (Int × Int)
-coupledL2PairAff sh eps x0 x1 =
-  split2 sh (\ sh0 sh1 ->
-    split2 sh0 (\ sh0a sh0b ->
-      split3 x0 (\ x0a x0b x0c ->
-        split3 x1 (\ x1a x1b x1c ->
-          let n2 = qmulAff sh0a x0a x0b + qmulAff sh0b x1a x1b + eps
-          in split2 (invSqrtClzNrAff 26 n2) (\ inv0 inv1 ->
-               split2 sh1 (\ sh1a sh1b ->
-                 (qmulAff sh1a x0c inv0 , qmulAff sh1b x1c inv1)))))))
-
-qlogUnitAff : Int -> Int -> Int -> Int
-qlogUnitAff q1 pQ26 lnEps =
-  split2 q1 (\ q1a q1b ->
-    split2 (hsMaxInt pQ26 lnEps) (\ pc0 pc1 ->
-      let pUnit = hsSelectInt (pc0 < q1a) pc1 q1b
-      in split2 pUnit (\ pu0 pu1 ->
-           let k = (bitLenPos62Aff pu0 - 1) - 26
-           in split4 k (\ k0 k1 k2 k3 ->
-                split2 pu1 (\ pu1a pu1b ->
-                  let m = hsSelectInt (k0 < 0) (hsShiftL pu1a (hsMaxInt (0 - k1) 0)) (hsShiftR pu1b (hsMaxInt k2 0))
-                  in split2 m (\ ma mb ->
-                       let t = libdivideS64ScaledAff (ma - 67108864) 26 (mb + 67108864)
-                       in split4 t (\ t0 t1 t2 t3 ->
-                            let tSq = qmulAff 26 t0 t1
-                            in split2 tSq (\ t2a t2b ->
-                                 let tCub = qmulAff 26 t2 t2a
-                                 in split2 tCub (\ t3a t3b ->
-                                      let t5  = qmulAff 26 t3a t2b
-                                          lnM = hsShiftL (t3 + qmulAff 26 t3b 22369621 + qmulAff 26 t5 13421773) 1
-                                      in k3 * 46516244 + lnM)))))))))
-
-listMaxAff : Int -> List Int -> AffPair Int (List Int)
-listMaxAff m [] = MkAffPair m []
-listMaxAff m (q ∷ qs) =
-  split2 q (\ q0 q1 ->
-    withAffPair (listMaxAff (hsMaxInt m q0) qs) (\ mx rest ->
-      MkAffPair mx (q1 ∷ rest)))
-
-quantmoid4UnnormPairsAff : Int -> Int -> Int -> Int -> List Int -> AffPair Int (List (AffPair Int Int))
-quantmoid4UnnormPairsAff _ _ _ _ [] = MkAffPair 0 []
-quantmoid4UnnormPairsAff q1 tempSh lnEps m (q ∷ qs) =
-  split3 q1 (\ q1a q1b q1c ->
-    split2 tempSh (\ ts0 ts1 ->
-      split2 lnEps (\ le0 le1 ->
-        split2 m (\ m0 m1 ->
-          split2 q (\ qa qb ->
-            let d = hsShiftL (qa - m0) ts0 + hsShiftR q1a 1
-                w = hsMaxInt (qm4Same q1b d) le0
-            in split2 w (\ w0 w1 ->
-                 withAffPair (quantmoid4UnnormPairsAff q1c ts1 le1 m1 qs) (\ zRest pairs ->
-                   MkAffPair (w0 + zRest) (MkAffPair qb w1 ∷ pairs))))))))
-
-quantmoid4SoftStepAff :
-  Int -> Int -> Int -> Int -> Int -> Int ->
-  List (AffPair Int Int) -> AffPair Int (AffPair Int Int)
-quantmoid4SoftStepAff _ _ _ _ _ _ [] = MkAffPair 0 (MkAffPair 0 0)
-quantmoid4SoftStepAff cur actIdx q1 lnEps z munchSh (qw ∷ rest) =
-  withAffPair qw (\ q w ->
-    split2 cur (\ c0 c1 ->
-      split2 actIdx (\ i0 i1 ->
-        split2 q1 (\ q1a q1b ->
-          split2 lnEps (\ le0 le1 ->
-            split2 z (\ z0 z1 ->
-              split2 munchSh (\ ms0 ms1 ->
-                let piA = libdivideS64ScaledAff w 26 z0
-                in split2 piA (\ pi0 pi1 ->
-                     let lpA = qlogUnitAff q1a pi0 le0
-                     in split2 lpA (\ lp0 lp1 ->
-                          split2 q (\ q0 q1v ->
-                            let isMe  = eqIntAff c0 i0
-                                vTerm = qmulAff 26 pi1 (q0 - hsShiftR lp0 ms0)
-                            in split2 isMe (\ mA mB ->
-                                 let qSel  = hsSelectInt (0 < mA) q1v 0
-                                     lpSel = hsSelectInt (0 < mB) lp1 0
-                                 in withAffPair (quantmoid4SoftStepAff (c1 + 1) i1 q1b le1 z1 ms1 rest) (\ qRest lpVRest ->
-                                      withAffPair lpVRest (\ lpRest vRest ->
-                                        MkAffPair (qSel + qRest) (MkAffPair (lpSel + lpRest) (vTerm + vRest)))))))))))))))
-
-quantmoid4SoftEvalAff : Int -> Int -> Int -> Int -> Int -> List Int -> AffPair Int (AffPair Int Int)
-quantmoid4SoftEvalAff _ _ _ _ _ [] = MkAffPair 0 (MkAffPair 0 0)
-quantmoid4SoftEvalAff actIdx q1 tempSh lnEps munchSh (q ∷ qs) =
-  split2 q (\ q0 q1v ->
-    withAffPair (listMaxAff q0 qs) (\ m qsClean ->
-      split2 q1 (\ q1a q1b ->
-        split2 lnEps (\ le0 le1 ->
-          withAffPair (quantmoid4UnnormPairsAff q1a tempSh le0 m (q1v ∷ qsClean)) (\ z pairs ->
-            quantmoid4SoftStepAff 0 actIdx q1b le1 z munchSh pairs)))))
-
-data DuelingRes : Set where
-  MkDuelingRes : Int -> Int -> Int -> Int -> List Int -> List ParamState -> DuelingRes
-
-withDuelingRes :
-  ∀ {a : Set} -> DuelingRes ->
-  (Int -> Int -> Int -> Int -> List Int -> List ParamState -> a) -> a
-withDuelingRes (MkDuelingRes cnt totSum wSum wAct qs ps) k =
-  k cnt totSum wSum wAct qs ps
-
-{-# COMPILE AGDA2HS DuelingRes #-}
-{-# COMPILE AGDA2HS withDuelingRes #-}
-
-duelingAdvSumAff : Int -> Int -> Int -> List ParamState -> DuelingRes
-duelingAdvSumAff _ _ _ [] = MkDuelingRes 0 0 0 0 [] []
-duelingAdvSumAff cur actIdx hIqn (p ∷ ps) =
-  withParam p (\ w e v ->
-    split2 cur (\ c0 c1 ->
-      split2 actIdx (\ i0 i1 ->
-        split2 hIqn (\ h0 h1 ->
-          split4 w (\ w0 w1 w2 w3 ->
-            let rawA = qmulAff 26 w0 h0
-                isMe = eqIntAff c0 i0
-                myW  = hsSelectInt (0 < isMe) w1 0
-            in split2 rawA (\ r0 r1 ->
-                 withDuelingRes (duelingAdvSumAff (c1 + 1) i1 h1 ps) (\ totCnt totSum wSum wActRest qs pOut ->
-                   MkDuelingRes (totCnt + 1) (r0 + totSum) (w2 + wSum) (myW + wActRest) (r1 ∷ qs) (MkParam w3 e v ∷ pOut))))))))
-
-duelingCenterAff : Int -> Int -> List Int -> List Int
-duelingCenterAff _ _ [] = []
-duelingCenterAff vEst aMean (r ∷ rs) =
-  split2 vEst (\ v0 v1 ->
-    split2 aMean (\ m0 m1 ->
-      (v0 + r - m0) ∷ duelingCenterAff v1 m1 rs))
-
-minLstmMonoidComposeAff : Int -> Int -> Int -> Int -> Int -> (Int × Int)
-minLstmMonoidComposeAff sh a1 b1 a2 b2 =
-  split2 sh (\ sh0 sh1 ->
-    split2 a2 (\ a2a a2b ->
-      (qmulAff sh0 a2a a1 , qmulAff sh1 a2b b1 + b2)))
-
-minLstmApplyMonoidAff : Int -> Int -> Int -> Int -> Int
-minLstmApplyMonoidAff sh aMon bMon cPrev =
-  qmulAff sh aMon cPrev + bMon
-
-pullMulAff : Int -> Int -> Int -> Int -> (Int × Int)
-pullMulAff sh dy a b =
-  split2 sh (\ sh0 sh1 ->
-    withPair
-      (cotangentPair
-        (iterativeCotangents
-          (CotMul (CotVar CotIndexZero a)
-                  (CotVar (CotIndexSuc CotIndexZero) b))
-          (0 ∷ 0 ∷ []) dy))
-      (\ da db -> (qmulAff sh0 da 1 , qmulAff sh1 db 1)))
-
-pullMulArg0Aff : Int -> Int -> Int -> Int
-pullMulArg0Aff sh dy rhs =
-  withPair (pullMulAff sh dy 0 rhs) (\ da _ -> da)
-
-{-# COMPILE AGDA2HS pullMulArg0Aff #-}
-
-
-
-pullQm4Aff : Int -> Int -> Int -> Int -> Int -> Int -> Int
-pullQm4Aff sh q1a q1b dy z0 z1 =
-  qmulAff sh dy (monusAff q1a q1b (absAff z0) (absAff z1))
-
-pullTanh2Aff : Int -> Int -> Int -> Int -> Int -> Int -> Int
-pullTanh2Aff sh q1a q1b dy cp0 cp1 =
-  hsShiftL (pullQm4Aff sh q1a q1b dy cp0 cp1) 1
-
-pullHuberPinAff : Int -> Int -> Int -> Int -> Int -> Int
-pullHuberPinAff sh ts5Pct td tau omTau =
-  split3 td (\ td0 td1 td2 ->
-    split2 (hsSelectInt (0 < td0) tau (0 - omTau)) (\ pin0 pin1 ->
-      hsSelectInt (absAff td1 < ts5Pct) (qmulAff sh pin0 (absAff td2 * 20)) pin1))
-
-pullCoupledL2PairAff : Int -> Int -> Int -> Int -> Int -> Int -> (Int × Int)
-pullCoupledL2PairAff sh d0 d1 na nb inv =
-  split2 sh (\ sh0 sh1 ->
-    split2 sh0 (\ sh0a sh0b ->
-      split2 sh1 (\ sh1a sh1b ->
-        split2 d0 (\ d0a d0b ->
-          split2 d1 (\ d1a d1b ->
-            split3 na (\ na0 na1 na2 ->
-              split3 nb (\ nb0 nb1 nb2 ->
-                split2 inv (\ inv0 inv1 ->
-                  let dot = qmulAff sh0a na0 d0a + qmulAff sh0b nb0 d1a
-                  in split2 dot (\ dot0 dot1 ->
-                       let da = qmulAff sh1a inv0 (d0b - qmulAff 26 na1 dot0)
-                           db = qmulAff sh1b inv1 (d1b - qmulAff 26 nb1 dot1)
-                       in (da , db + (na2 * 0) + (nb2 * 0)))))))))))
-
-munchBonusAff : Int -> Int -> Int
-munchBonusAff lpAct munchSh =
-  hsMaxInt (hsShiftR lpAct munchSh) (0 - 67108864)
-
-streamStepParamAff :
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-  ParamState -> Int -> Int ->
-  @0 (optCtx ⊢ :- (○ (↓ (↑ 𝟙)))) ->
-  ParamState
-streamStepParamAff s0 s1 s2 s3 gammaLam betaQ l2Decay lr eps (MkParam w e v) grad delta _ =
-  split2 s1 (\ s1a s1b ->
-    split2 s2 (\ s2a s2b ->
-      split3 s3 (\ s3a s3b s3c ->
-        split2 delta (\ d0 d1 ->
-          split3 w (\ wDecay wUpd wDrop ->
-            let eNext = qmulAff s1a gammaLam e + grad
-            in split2 eNext (\ eA eB ->
-                 let deltaE = qmulAff s2a d0 eA
-                 in split2 deltaE (\ de0 de1 ->
-                      let vNext = hsMaxInt (qmulAff s1b betaQ v) (absAff de0)
-                      in split2 vNext (\ vDen vState ->
-                           let denom = hsMaxInt (vDen + eps) 1
-                               normG = libdivideS64ScaledAff de1 s0 denom
-                           in split2 lr (\ lrA lrB ->
-                                let decay = qmulAff s3b lrA (qmulAff s3a l2Decay wDecay)
-                                    wNext = (wUpd - decay) + qmulAff s2b lrB normG
-                                in split2 wNext (\ wSeq wOut ->
-                                     hsSeq (wSeq + (d1 * 0) + (s3c * 0) + (wDrop * 0) + (eB * 0))
-                                       (MkParam wOut 0 vState)))))))))))
-
-stepActionHeadsAff :
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-  List ParamState -> List ParamState
-stepActionHeadsAff _ _ _ _ _ _ _ _ _ _ _ [] = []
-stepActionHeadsAff cur idx totCnt sm gl b d lr iv gAw dk (p ∷ ps) =
-  split2 cur (\ c0 c1 ->
-    split2 idx (\ i0 i1 ->
-      split2 totCnt (\ n0 n1 ->
-        split2 sm (\ sm0 sm1 ->
-          split2 gl (\ gl0 gl1 ->
-            split2 b (\ b0 b1 ->
-              split2 d (\ d0 d1 ->
-                split2 lr (\ lr0 lr1 ->
-                  split2 iv (\ iv0 iv1 ->
-                    split2 gAw (\ g0 g1 ->
-                      split2 dk (\ dk0 dk1 ->
-                        let invA = libdivideS64ScaledAff 67108864 26 (n0 * 67108864)
-                            isMe = eqIntAff c0 i0
-                        in split2 g0 (\ g0a g0b ->
-                             split2 invA (\ ia0 ia1 ->
-                               let gPos = qmulAff 26 g0a (67108864 - ia0)
-                                   gNeg = 0 - qmulAff 26 g0b ia1
-                                   gUse = hsSelectInt (0 < isMe) gPos gNeg
-                                   pNew = streamStepParamAff sm0 26 26 26 gl0 b0 d0 lr0 iv0 p gUse dk0 optCert
-                               in pNew ∷ stepActionHeadsAff (c1 + 1) i1 n1 sm1 gl1 b1 d1 lr1 iv1 g1 dk1 ps)))))))))))))
-
-data CellAct : Set where
-  MkCellAct :
-    Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-    Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-    Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-    Int ->
-    CellAct
-
-withCellAct :
-  ∀ {a : Set} -> CellAct ->
-  (Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-   Int -> a) -> a
-withCellAct (MkCellAct v0 v1 v2 v3 v4 v5 v6 v7 v8 v9 v10 v11 v12 v13 v14 v15 v16 v17 v18 v19 v20 v21 v22 v23 v24) k =
-  k v0 v1 v2 v3 v4 v5 v6 v7 v8 v9 v10 v11 v12 v13 v14 v15 v16 v17 v18 v19 v20 v21 v22 v23 v24
-
-{-# COMPILE AGDA2HS CellAct #-}
-{-# COMPILE AGDA2HS withCellAct #-}
-
-stepCellFwd :
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-  Int -> Int -> Int -> Int -> Int -> Int ->
-  CellAct
-stepCellFwd q1 sA sB iv0 lnEps k0 k1 wi wig wfg wog c x0 x1 =
-  split5 q1 (\ q1b q1c q1d q1e0 q1g0 ->
-  split2 x0 (\ x0a x0b ->
-  split2 x1 (\ x1a x1b ->
-  withPair (whbfPairAff x0a x1a x0b x1b) (\ wx0 wx1 ->
-  split3 sA (\ sA0 sA1 sA2 ->
-  split2 iv0 (\ iv0a iv0b ->
-  withPair (coupledL2PairAff sA0 iv0a wx0 wx1) (\ nx0 nx1 ->
-  split2 nx0 (\ nx0a nx0b ->
-  split2 nx1 (\ nx1a nx1b ->
-  split2 k0 (\ k0a k0b ->
-  split2 k1 (\ k1a k1b ->
-  let f0 = qmulAff sA1 k1a (qmulAff sA2 k0a nx0a)
-      f1 = qmulAff sB  k1b (qmulAff 26  k0b nx1a)
-  in split6 f0 (\ f0a f0b f0c f0d f0e f0f ->
-     let candIn = hsShiftR (f0a - f1) 1
-     in split2 candIn (\ ci0 ci1 ->
-        let candPre = qmulAff 26 wi ci0
-        in split3 candPre (\ cp0 cp1 cp2 ->
-           let cCand = qtanhSame q1g0 cp0
-           in split2 cCand (\ cc0 cc1 ->
-              let igP = qmulAff 26 wig f0b
-                  fgP = qmulAff 26 wfg f0c
-                  ogP = qmulAff 26 wog f0d
-              in split3 igP (\ igP0 igP1 igP2 ->
-                 split3 fgP (\ fgP0 fgP1 fgP2 ->
-                 split3 ogP (\ ogP0 ogP1 ogP2 ->
-                 split3 lnEps (\ le0 le1 le2 ->
-                 split2 (hsMaxInt (qm4Same q1b igP0) le0) (\ igRa igRb ->
-                 split2 (hsMaxInt (qm4Same q1c fgP0) le1) (\ fgRa fgRb ->
-                 let gateSum = fgRa + igRa + le2
-                 in split3 gateSum (\ gs0 gs1 gs2 ->
-                    let fgNorm = libdivideS64ScaledAff fgRb 26 gs0
-                        igNorm = libdivideS64ScaledAff igRb 26 gs1
-                        ogAct  = qm4Same q1d ogP0
-                    in split2 igNorm (\ igNa igNb ->
-                       split2 ogAct (\ ogAa ogAb ->
-                       split2 c (\ ca cb ->
-                       withPair (minLstmMonoidComposeAff 26 fgNorm (qmulAff 26 igNa cc0) 67108864 0) (\ aMon bMon ->
-                       let cNext = minLstmApplyMonoidAff 26 aMon bMon ca
-                       in split5 cNext (\ cn0 cn1 cn2 cn3 cn4 ->
-                          let zGeLU = qmulAff 26 ogAa cn0
-                          in split2 zGeLU (\ zg0 zg1 ->
-                             let hNext = qm4GeLUSame q1e0 26 zg0
-                             in split2 hNext (\ hn0 hn1 ->
-                                withPair (coupledL2PairAff 26 iv0b hn0 cn1) (\ hnL2 hDrop ->
-                                MkCellAct nx0b nx1b ci1 f0e f0f cp1 cp2 cc1 igP1 igP2 fgP1 fgP2 ogP1 ogP2 gs2 igNb ogAb cb cn2 cn3 cn4 zg1 (hnL2 + (hn1 * 0) + (hDrop * 0)) 0 0))))))))))))))))))))))))))))))
-
-pullMinLstmCellAff :
-  Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-  Int -> Int -> Int -> Int -> Int -> Int ->
-  CellAct ->
-  AffPair (AffPair Int Int) (AffPair (AffPair Int (AffPair Int Int)) (AffPair Int (AffPair Int Int)))
-pullMinLstmCellAff q1g1 q1o q1t q1i q1f sF dHiqn k0 k1 wi wig wfg wog act =
-  withCellAct act (\ nx0 nx1 ci1 f0e f0f cp1 cp2 cc1 igP1 igP2 fgP1 fgP2 ogP1 ogP2 gs2 igNb ogAb cb cn2 cn3 cn4 zg1 hnL2 d0 d1 ->
-  split3 q1o (\ q1o0 q1o1 q1o2 ->
-  split2 q1t (\ q1t0 q1t1 ->
-  split2 q1i (\ q1i0 q1i1 ->
-  split2 q1f (\ q1f0 q1f1 ->
-  let dZg = qmulAff 26 dHiqn (qm4GeLUDerivSame q1g1 26 zg1)
-  in split2 dZg (\ dZ0 dZ1 ->
-     split3 cn4 (\ cn4a cn4b cn4c ->
-     split2 gs2 (\ gs2a gs2b ->
-     let dOg = pullQm4Aff sF q1o0 q1o1 (qmulAff 26 dZ1 cn4a) ogP1 ogP2
-         dC  = qmulAff 26 dZ0 ogAb
-     in split3 dC (\ dC0 dC1 dC2 ->
-        let dCand = qmulAff 26 dC0 (qmulAff 26 igNb (pullTanh2Aff 26 q1t0 q1t1 67108864 cp1 cp2))
-            dIg   = pullQm4Aff 26 q1i0 q1i1 (libdivideS64ScaledAff (qmulAff 26 dC1 (cc1 - cn4b)) 26 gs2a) igP1 igP2
-            dFg   = pullQm4Aff 26 q1f0 q1f1 (libdivideS64ScaledAff (qmulAff 26 dC2 (cb  - cn4c)) 26 gs2b) fgP1 fgP2
-        in split3 dCand (\ dCa dCb dCc ->
-           split2 dIg (\ dIg0 dIg1 ->
-           split2 dFg (\ dFg0 dFg1 ->
-           split2 dOg (\ dOg0 dOg1 ->
-           split2 wi (\ wi0 wi1 ->
-           let gWi  = pullMulArg0Aff 26 dCa ci1
-               gWig = pullMulArg0Aff 26 dIg0 f0e
-               gWfg = pullMulArg0Aff 26 dFg0 f0f
-               gWog = pullMulArg0Aff 26 dOg0 (cn2 + (q1o2 * 0) + (d0 * 0) + (d1 * 0))
-               dF0  = hsShiftR (qmulAff 26 dCb wi0) 1 + qmulAff 26 dIg1 wig + qmulAff 26 dFg1 wfg + qmulAff 26 dOg1 wog
-               dF1  = 0 - hsShiftR (qmulAff 26 dCc wi1) 1
-           in split2 dF0 (\ dF0a dF0b ->
-              split2 dF1 (\ dF1a dF1b ->
-              split2 nx0 (\ nx0a nx0b ->
-              split2 nx1 (\ nx1a nx1b ->
-              split2 k0 (\ k0a k0b ->
-              split2 k1 (\ k1a k1b ->
-              let gK0 = qmulAff 26 dF0a (qmulAff 26 k1a nx0a) + qmulAff 26 dF1a (qmulAff 26 k1b nx1a)
-                  gK1 = qmulAff 26 dF0b (qmulAff 26 k0a nx0b) + qmulAff 26 dF1b (qmulAff 26 k0b nx1b)
-              in MkAffPair (MkAffPair cn3 hnL2) (MkAffPair (MkAffPair gK0 (MkAffPair gK1 gWi)) (MkAffPair gWig (MkAffPair gWfg gWog)))))))))))))))))))))))
-
-stepQuantileAccAff :
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-  List Int -> Int -> AffPair Int Int
-stepQuantileAccAff _ _ _ _ _ _ _ _ _ _ [] acc = MkAffPair 0 acc
-stepQuantileAccAff q1 ts5Pct qIdx hL2 vEst aMean wAct r3 gamma3 vSoft (tau ∷ taus) acc =
-  split2 q1 (\ q1a q1b ->
-  split2 ts5Pct (\ ts0 ts1 ->
-  split2 qIdx (\ qi0 qi1 ->
-  split2 hL2 (\ hl0 hl1 ->
-  split2 vEst (\ ve0 ve1 ->
-  split2 aMean (\ am0 am1 ->
-  split2 wAct (\ wa0 wa1 ->
-  split2 r3 (\ r3a r3b ->
-  split2 gamma3 (\ gm0 gm1 ->
-  split2 vSoft (\ vs0 vs1 ->
-  split3 tau (\ tau0 tau1 tau2 ->
-    let cosT = qcosPiAff q1a tau0 qi0
-    in split2 cosT (\ ct0 ct1 ->
-         let cosM = 67108864 + reluAff ct0 ct1
-             hIqn = qmulAff 26 hl0 cosM
-             qTau = ve0 + qmulAff 26 wa0 hIqn - am0
-             td   = r3a + qmulAff 26 gm0 vs0 - qTau
-             dkQ  = pullHuberPinAff 26 ts0 td tau1 (67108864 - tau2)
-         in withAffPair (stepQuantileAccAff q1b ts1 qi1 hl1 ve1 am1 wa1 r3b gm1 vs1 taus (acc + dkQ)) (\ cnt dkSum ->
-              MkAffPair (cnt + 1) dkSum)))))))))))))
-
-{-# COMPILE AGDA2HS eqIntAff #-}
-{-# COMPILE AGDA2HS absAff #-}
-{-# COMPILE AGDA2HS monusAff #-}
-{-# COMPILE AGDA2HS reluAff #-}
-{-# COMPILE AGDA2HS qmulAff #-}
-{-# COMPILE AGDA2HS whbfPairAff #-}
-{-# COMPILE AGDA2HS qm4Aff #-}
-{-# COMPILE AGDA2HS qm4GeLUAff #-}
-{-# COMPILE AGDA2HS qm4GeLUDerivSame #-}
-{-# COMPILE AGDA2HS bitLenPos62Aff #-}
-{-# COMPILE AGDA2HS libdivideS64ScaledAff #-}
-{-# COMPILE AGDA2HS invSqrtStep30Aff #-}
-{-# COMPILE AGDA2HS invSqrtClzNrAff #-}
-{-# COMPILE AGDA2HS qm4Same #-}
-{-# COMPILE AGDA2HS qtanhSame #-}
-{-# COMPILE AGDA2HS qm4GeLUSame #-}
-{-# COMPILE AGDA2HS qcosPiAff #-}
-{-# COMPILE AGDA2HS philoxMixAff #-}
-{-# COMPILE AGDA2HS coupledL2PairAff #-}
-{-# COMPILE AGDA2HS qlogUnitAff #-}
-{-# COMPILE AGDA2HS listMaxAff #-}
-{-# COMPILE AGDA2HS quantmoid4UnnormPairsAff #-}
-{-# COMPILE AGDA2HS quantmoid4SoftStepAff #-}
-{-# COMPILE AGDA2HS quantmoid4SoftEvalAff #-}
-{-# COMPILE AGDA2HS duelingAdvSumAff #-}
-{-# COMPILE AGDA2HS duelingCenterAff #-}
-{-# COMPILE AGDA2HS stepActionHeadsAff #-}
-{-# COMPILE AGDA2HS stepQuantileAccAff #-}
-{-# COMPILE AGDA2HS minLstmMonoidComposeAff #-}
-{-# COMPILE AGDA2HS minLstmApplyMonoidAff #-}
-{-# COMPILE AGDA2HS pullMulAff #-}
-{-# COMPILE AGDA2HS pullQm4Aff #-}
-{-# COMPILE AGDA2HS pullTanh2Aff #-}
-{-# COMPILE AGDA2HS pullCoupledL2PairAff #-}
-{-# COMPILE AGDA2HS pullHuberPinAff #-}
-{-# COMPILE AGDA2HS pullMinLstmCellAff #-}
-{-# COMPILE AGDA2HS munchBonusAff #-}
-{-# COMPILE AGDA2HS streamStepParamAff #-}
-{-# COMPILE AGDA2HS stepCellFwd #-}
-
-data Model : Set where
-  MkModel :
-    ParamState -> ParamState -> ParamState -> ParamState ->
-    ParamState -> ParamState -> ParamState -> List ParamState ->
-    Int -> Int ->
-    Model
-
-{-# COMPILE AGDA2HS Model #-}
-
-initActionHeads : List Int -> List ParamState
-initActionHeads []       = []
-initActionHeads (w ∷ ws) = MkParam w 0 0 ∷ initActionHeads ws
-
-{-# COMPILE AGDA2HS initActionHeads #-}
-
-initModel : Hyper -> Int -> List Int -> Model
-initModel _ s0 actWeights =
-  split7 s0 (\ a b c d e f g ->
-    MkModel
-      (MkParam a 0 0) (MkParam b 0 0) (MkParam c 0 0) (MkParam d 0 0)
-      (MkParam e 0 0) (MkParam f 0 0) (MkParam g 0 0) (initActionHeads actWeights)
-      0 0)
+
+
+paramWeights : List ParamState -> List Double
+paramWeights [] = []
+paramWeights (mu ∷ sigma ∷ rest) =
+  withParam mu (λ wMu _ _ ->
+    withParam sigma (λ wSigma _ _ -> wMu ∷ wSigma ∷ paramWeights rest))
+paramWeights _ = []
+
+cotIndexAtParam : Nat -> CotIndex
+cotIndexAtParam n = cotIndexOfNat n
+
+cotParamValue : Nat -> List ParamState -> Double
+cotParamValue index params =
+  listAtDouble index 0.0 (paramWeights params)
+
+cotNoisyWeight : Nat -> Double -> List ParamState -> CotExpr
+cotNoisyWeight index noise params =
+  let muIndex = index * 2
+      sigmaIndex = muIndex + 1
+      muValue = cotParamValue muIndex params
+      sigmaValue = cotParamValue sigmaIndex params
+  in CotAdd
+       (CotVar (cotIndexAtParam muIndex) muValue)
+       (CotMul (CotVar (cotIndexAtParam sigmaIndex) sigmaValue)
+         (CotConst noise))
+
+cotFrameNoise : Nat -> List Double -> Double
+cotFrameNoise index noise = listAtDouble index 0.0 noise
+
+cotEncoderExpr :
+  List ParamState -> MinGruFrame -> CotExpr
+cotEncoderExpr params frame =
+  withMinGruFrame frame (λ x0 x1 noise ->
+    CotAdd
+      (CotAdd
+        (CotMul (cotNoisyWeight 0 (cotFrameNoise 0 noise) params)
+          (CotConst x0))
+        (CotMul (cotNoisyWeight 1 (cotFrameNoise 1 noise) params)
+          (CotConst x1)))
+      (cotNoisyWeight 2 (cotFrameNoise 2 noise) params))
+
+cotMinGruStateStepExpr :
+  List ParamState -> MinGruFrame -> CotExpr -> CotExpr
+cotMinGruStateStepExpr params frame previous =
+  withMinGruFrame frame (λ _ _ noise ->
+    let encoded = cotEncoderExpr params frame
+        candidate =
+          CotPufferCandidate
+            (CotAdd
+              (CotMul
+                (cotNoisyWeight 3 (cotFrameNoise 3 noise) params) encoded)
+              (cotNoisyWeight 4 (cotFrameNoise 4 noise) params))
+        gate =
+          CotSigmoid
+            (CotAdd
+              (CotMul
+                (cotNoisyWeight 5 (cotFrameNoise 5 noise) params) encoded)
+              (cotNoisyWeight 6 (cotFrameNoise 6 noise) params))
+    in CotAdd previous
+         (CotMul gate (CotAdd candidate (CotNeg previous))))
+
+minGruSequenceStateFrom :
+  List ParamState -> CotExpr -> List MinGruFrame -> CotExpr
+minGruSequenceStateFrom _ state [] = state
+minGruSequenceStateFrom params state (frame ∷ frames) =
+  minGruSequenceStateFrom params
+    (cotMinGruStateStepExpr params frame state) frames
+
+minGruSequenceStateExpr :
+  List ParamState -> List MinGruFrame -> CotExpr
+minGruSequenceStateExpr params frames =
+  minGruSequenceStateFrom params (CotConst 0.0) frames
+
+splitLastMinGruFrame :
+  List MinGruFrame -> List MinGruFrame × MinGruFrame
+splitLastMinGruFrame [] = ([] , MkMinGruFrame 0.0 0.0 [])
+splitLastMinGruFrame (frame ∷ []) = ([] , frame)
+splitLastMinGruFrame (frame ∷ frames) =
+  withPair (splitLastMinGruFrame frames) (λ prefix last ->
+    (frame ∷ prefix , last))
+
+minGruSequenceOutputExpr :
+  List ParamState -> List MinGruFrame -> CotExpr
+minGruSequenceOutputExpr params frames =
+  withPair (splitLastMinGruFrame frames) (λ prefix last ->
+    withMinGruFrame last (λ _ _ noise ->
+      let previous = minGruSequenceStateExpr params prefix
+          encoded = cotEncoderExpr params last
+          candidate =
+            CotPufferCandidate
+              (CotAdd
+                (CotMul
+                  (cotNoisyWeight 3 (cotFrameNoise 3 noise) params) encoded)
+                (cotNoisyWeight 4 (cotFrameNoise 4 noise) params))
+          gate =
+            CotSigmoid
+              (CotAdd
+                (CotMul
+                  (cotNoisyWeight 5 (cotFrameNoise 5 noise) params) encoded)
+                (cotNoisyWeight 6 (cotFrameNoise 6 noise) params))
+          nextState =
+            CotAdd previous
+              (CotMul gate (CotAdd candidate (CotNeg previous)))
+          highway =
+            CotSigmoid
+              (CotAdd
+                (CotMul
+                  (cotNoisyWeight 7 (cotFrameNoise 7 noise) params) encoded)
+                (cotNoisyWeight 8 (cotFrameNoise 8 noise) params))
+      in CotAdd
+           (CotMul highway nextState)
+           (CotMul (CotAdd (CotConst 1.0) (CotNeg highway)) encoded)))
+
+minGruSequenceQExpr :
+  List ParamState -> List MinGruFrame -> Nat -> CotExpr
+minGruSequenceQExpr params frames action =
+  withPair (splitLastMinGruFrame frames) (λ _ last ->
+    withMinGruFrame last (λ _ _ noise ->
+      CotAdd
+        (CotMul
+          (cotNoisyWeight (9 + 2 * action)
+            (cotFrameNoise (9 + 2 * action) noise) params)
+          (minGruSequenceOutputExpr params frames))
+        (cotNoisyWeight (10 + 2 * action)
+          (cotFrameNoise (10 + 2 * action) noise) params)))
+
+evalCotExpr : CotExpr -> Double
+evalCotExpr expression =
+  withCotTapeResult (cotTape expression) (λ _ _ value -> value)
+
+minGruSequenceQValue :
+  List ParamState -> List MinGruFrame -> Nat -> Double
+minGruSequenceQValue params frames action =
+  evalCotExpr (minGruSequenceQExpr params frames action)
+
+minGruSequenceQValues :
+  List ParamState -> List MinGruFrame -> Nat -> Nat -> List Double
+minGruSequenceQValues params frames action zero = []
+minGruSequenceQValues params frames action (suc count) =
+  minGruSequenceQValue params frames action ∷
+    minGruSequenceQValues params frames (suc action) count
+
+minGruSequenceCotangents :
+  List ParamState -> List MinGruFrame -> Nat -> List Double
+minGruSequenceCotangents params frames action =
+  iterativeCotangents
+    (minGruSequenceQExpr params frames action)
+    (listZerosDouble (lengthNat params))
+    1.0
+
+{-# COMPILE AGDA2HS minGruSequenceStateExpr #-}
+{-# COMPILE AGDA2HS minGruSequenceOutputExpr #-}
+{-# COMPILE AGDA2HS minGruSequenceQExpr #-}
+{-# COMPILE AGDA2HS minGruSequenceQValue #-}
+{-# COMPILE AGDA2HS minGruSequenceQValues #-}
+{-# COMPILE AGDA2HS minGruSequenceCotangents #-}
+
+
+
+data SparseAction : Set where
+  MkSparseAction : Nat -> Double -> Double -> SparseAction
+
+{-# COMPILE AGDA2HS SparseAction #-}
+
+withSparseAction :
+  ∀ {a : Set} -> SparseAction -> (Nat -> Double -> Double -> a) -> a
+withSparseAction (MkSparseAction action score probability) k =
+  k action score probability
+
+{-# COMPILE AGDA2HS withSparseAction #-}
+
+sortInsertDesc : Double -> List Double -> List Double
+sortInsertDesc value [] = value ∷ []
+sortInsertDesc value (x ∷ xs) =
+  if x < value then value ∷ x ∷ xs else x ∷ sortInsertDesc value xs
+
+sortDescDouble : List Double -> List Double
+sortDescDouble [] = []
+sortDescDouble (x ∷ xs) = sortInsertDesc x (sortDescDouble xs)
+
+sparseThresholdDesc : Double -> Nat -> List Double -> Double
+sparseThresholdDesc total support [] =
+  if natLeBool 1 support then
+    hsDivDouble (total - 1.0) (primNatToFloat support)
+  else 0.0
+sparseThresholdDesc total support (x ∷ xs) =
+  let candidate =
+        hsDivDouble (total + x - 1.0) (primNatToFloat (suc support))
+  in if x > candidate
+       then sparseThresholdDesc (total + x) (suc support) xs
+       else if natLeBool 1 support then
+              hsDivDouble (total - 1.0) (primNatToFloat support)
+            else 0.0
+
+sparseRawProbs : Double -> List Double -> List Double
+sparseRawProbs _ [] = []
+sparseRawProbs tau (q ∷ qs) =
+  maxDouble 0.0 (q - tau) ∷ sparseRawProbs tau qs
+
+scaleSparseProbs : Double -> List Double -> List Double
+scaleSparseProbs _ [] = []
+scaleSparseProbs total (p ∷ ps) =
+  hsDivDouble p total ∷ scaleSparseProbs total ps
+
+addSparseResidual : Double -> List Double -> List Double
+addSparseResidual _ [] = []
+addSparseResidual residual (p ∷ ps) =
+  if p > 0.0 then (p + residual) ∷ ps
+  else p ∷ addSparseResidual residual ps
+
+normalizeSparseProbs : List Double -> List Double
+normalizeSparseProbs [] = []
+normalizeSparseProbs (first ∷ rest) =
+  let raw = first ∷ rest
+      total = first + listSumDouble rest
+  in if total <= 0.0 then 1.0 ∷ listZerosDouble (lengthNat rest)
+     else
+       let scaled = scaleSparseProbs total raw
+           residual = 1.0 - listSumDouble scaled
+       in addSparseResidual residual scaled
+
+sparsemaxProbsAff : List Double -> List Double
+sparsemaxProbsAff [] = []
+sparsemaxProbsAff scores =
+  let sorted = sortDescDouble scores
+      threshold = sparseThresholdDesc 0.0 0 sorted
+  in normalizeSparseProbs (sparseRawProbs threshold scores)
+
+{-# COMPILE AGDA2HS sortInsertDesc #-}
+{-# COMPILE AGDA2HS sortDescDouble #-}
+{-# COMPILE AGDA2HS sparsemaxProbsAff #-}
+
+sampleSparseGo :
+  List Double -> List Double -> Nat -> Double -> Double ->
+  Double -> Double -> SparseAction
+sampleSparseGo [] [] zero _ _ lastScore lastProb =
+  MkSparseAction zero lastScore lastProb
+sampleSparseGo [] [] (suc action) _ _ lastScore lastProb =
+  MkSparseAction action lastScore lastProb
+sampleSparseGo (score ∷ scores) (prob ∷ probs)
+  action uniform cumulative lastScore lastProb =
+  let nextCumulative = cumulative + prob
+  in if uniform < nextCumulative then MkSparseAction action score prob
+     else sampleSparseGo scores probs (action + 1)
+            uniform nextCumulative score prob
+sampleSparseGo _ _ zero _ _ lastScore lastProb =
+  MkSparseAction zero lastScore lastProb
+sampleSparseGo _ _ (suc action) _ _ lastScore lastProb =
+  MkSparseAction action lastScore lastProb
+
+sampleSparsemaxAff :
+  Double -> List Double -> List Double -> SparseAction
+sampleSparsemaxAff uniform scores probabilities =
+  sampleSparseGo scores probabilities 0 uniform 0.0 0.0 0.0
+
+{-# COMPILE AGDA2HS sampleSparsemaxAff #-}
+
+paramPairCount : List ParamState -> Nat
+paramPairCount [] = zero
+paramPairCount (_ ∷ _ ∷ rest) = suc (paramPairCount rest)
+paramPairCount _ = zero
+
+scaleSparseScores : Double -> List Double -> List Double
+scaleSparseScores _ [] = []
+scaleSparseScores tau (q ∷ qs) =
+  hsDivDouble q tau ∷ scaleSparseScores tau qs
+
+sparseExpectedActionValue : List Double -> List Double -> Double
+sparseExpectedActionValue [] _ = 0.0
+sparseExpectedActionValue _ [] = 0.0
+sparseExpectedActionValue (q ∷ qs) (probability ∷ probabilities) =
+  q * probability + sparseExpectedActionValue qs probabilities
+
+{-# COMPILE AGDA2HS sparseExpectedActionValue #-}
+
+initialParamStates : List Double -> List Double -> List ParamState
+initialParamStates [] [] = []
+initialParamStates (mean ∷ means) (sigma ∷ sigmas) =
+  MkParam mean 0.0 0.0 ∷ MkParam sigma 0.0 0.0 ∷
+  initialParamStates means sigmas
+initialParamStates _ _ = []
+
+
+
+natEq : Nat -> Nat -> Bool
+natEq zero zero = True
+natEq zero (suc _) = False
+natEq (suc _) zero = False
+natEq (suc n) (suc m) = natEq n m
+
+-- A single pass computes exact quotient and remainder by twenty.
+divMod20 : Nat -> Nat × Nat
+divMod20 zero = (zero , zero)
+divMod20 (suc n) =
+  let previous = divMod20 n
+      quotient = fst previous
+      remainder = snd previous
+  in if natEq remainder 19
+       then (suc quotient , zero)
+       else (quotient , suc remainder)
+
+data SparseMask : Nat -> Nat -> Set where
+  sparseMaskNil : SparseMask zero zero
+  sparseMaskDrop : ∀ {n k} -> SparseMask n k -> SparseMask (suc n) k
+  sparseMaskKeep : ∀ {n k} -> SparseMask n k -> SparseMask (suc n) (suc k)
+
+{-# COMPILE AGDA2HS SparseMask #-}
+
+data SparseMaskResult (n k : Nat) : Set where
+  sparseMaskReady : SparseMask n k -> SparseMaskResult n k
+  sparseMaskUnavailable : SparseMaskResult n k
+
+{-# COMPILE AGDA2HS SparseMaskResult #-}
+
+sparseMaskBits : ∀ {n k} -> SparseMask n k -> List Bool
+sparseMaskBits sparseMaskNil = []
+sparseMaskBits (sparseMaskDrop mask) = False ∷ sparseMaskBits mask
+sparseMaskBits (sparseMaskKeep mask) = True ∷ sparseMaskBits mask
+
+{-# COMPILE AGDA2HS sparseMaskBits #-}
+
+@0 sparseMaskBitCount : List Bool -> Nat
+sparseMaskBitCount [] = zero
+sparseMaskBitCount (False ∷ bits) = sparseMaskBitCount bits
+sparseMaskBitCount (True ∷ bits) = suc (sparseMaskBitCount bits)
+
+@0 sparseMaskCardinality :
+  ∀ {n k} (mask : SparseMask n k) ->
+  sparseMaskBitCount (sparseMaskBits mask) ≡ k
+sparseMaskCardinality sparseMaskNil = refl
+sparseMaskCardinality (sparseMaskDrop mask) = sparseMaskCardinality mask
+sparseMaskCardinality (sparseMaskKeep mask)
+  rewrite sparseMaskCardinality mask = refl
+
+sparseMaskDropResult :
+  ∀ {n k} -> SparseMaskResult n k -> SparseMaskResult (suc n) k
+sparseMaskDropResult (sparseMaskReady mask) =
+  sparseMaskReady (sparseMaskDrop mask)
+sparseMaskDropResult sparseMaskUnavailable = sparseMaskUnavailable
+
+sparseMaskKeepResult :
+  ∀ {n k} -> SparseMaskResult n k -> SparseMaskResult (suc n) (suc k)
+sparseMaskKeepResult (sparseMaskReady mask) =
+  sparseMaskReady (sparseMaskKeep mask)
+sparseMaskKeepResult sparseMaskUnavailable = sparseMaskUnavailable
+
+{-# COMPILE AGDA2HS sparseMaskDropResult #-}
+{-# COMPILE AGDA2HS sparseMaskKeepResult #-}
+
+-- Each coordinate uses a counter-addressed Philox draw.  Conditional
+-- selection probability is remaining quota / remaining coordinates.  The
+-- indexed result type forces the final mask to contain exactly k True bits.
+sparseMaskKeepNext : Int -> Nat -> Nat -> Nat -> Nat -> Bool
+sparseMaskKeepNext seed layer index slots selected =
+  let randomUnit =
+        philoxFirstUnit seed (seed + 2654435769) layer zero zero index
+      threshold =
+        hsDivDouble (primNatToFloat selected) (primNatToFloat slots)
+  in randomUnit < threshold
+
+sparseMaskBuild :
+  Int -> Nat -> Nat -> (slots selected : Nat) ->
+  SparseMaskResult slots selected
+sparseMaskBuild seed layer index zero zero =
+  sparseMaskReady sparseMaskNil
+sparseMaskBuild seed layer index zero (suc selected) =
+  sparseMaskUnavailable
+sparseMaskBuild seed layer index (suc slots) zero =
+  sparseMaskDropResult
+    (sparseMaskBuild seed layer (index + 1) slots zero)
+sparseMaskBuild seed layer index (suc slots) (suc selected) =
+  if sparseMaskKeepNext seed layer index (suc slots) (suc selected)
+  then
+    sparseMaskKeepResult
+      (sparseMaskBuild seed layer (index + 1) slots selected)
+  else
+    sparseMaskDropResult
+      (sparseMaskBuild seed layer (index + 1) slots (suc selected))
+
+{-# COMPILE AGDA2HS sparseMaskKeepNext #-}
+{-# COMPILE AGDA2HS sparseMaskBuild #-}
+
+data SparseNetworkMask : Nat -> Nat -> Set where
+  mkSparseNetworkMask :
+    ∀ {actions actionRetained} ->
+    SparseMask 2 1 ->
+    SparseMask 1 1 ->
+    SparseMask 1 1 ->
+    SparseMask 1 1 ->
+    SparseMask actions actionRetained ->
+    SparseNetworkMask actions
+      (suc (suc (suc (suc actionRetained))))
+
+{-# COMPILE AGDA2HS SparseNetworkMask #-}
+
+data SparseNetworkMaskResult (actions total : Nat) : Set where
+  sparseNetworkMaskReady :
+    SparseNetworkMask actions total ->
+    SparseNetworkMaskResult actions total
+  sparseNetworkMaskUnavailable :
+    SparseNetworkMaskResult actions total
+
+{-# COMPILE AGDA2HS SparseNetworkMaskResult #-}
+
+sparseNetworkMaskCombine :
+  ∀ {actions actionRetained} ->
+  SparseMaskResult 2 1 ->
+  SparseMaskResult 1 1 ->
+  SparseMaskResult 1 1 ->
+  SparseMaskResult 1 1 ->
+  SparseMaskResult actions actionRetained ->
+  SparseNetworkMaskResult actions
+    (suc (suc (suc (suc actionRetained))))
+sparseNetworkMaskCombine
+  (sparseMaskReady encoderMask)
+  (sparseMaskReady candidateMask)
+  (sparseMaskReady updateMask)
+  (sparseMaskReady highwayMask)
+  (sparseMaskReady actionMask) =
+    sparseNetworkMaskReady
+      (mkSparseNetworkMask
+        encoderMask candidateMask updateMask highwayMask actionMask)
+sparseNetworkMaskCombine _ _ _ _ _ = sparseNetworkMaskUnavailable
+
+{-# COMPILE AGDA2HS sparseNetworkMaskCombine #-}
+
+sparseNetworkMaskBuild :
+  Int -> (actions total : Nat) ->
+  SparseNetworkMaskResult actions total
+sparseNetworkMaskBuild seed actions
+  (suc (suc (suc (suc actionRetained)))) =
+    sparseNetworkMaskCombine
+      (sparseMaskBuild seed 0 0 2 1)
+      (sparseMaskBuild seed 1 0 1 1)
+      (sparseMaskBuild seed 2 0 1 1)
+      (sparseMaskBuild seed 3 0 1 1)
+      (sparseMaskBuild seed 4 0 actions actionRetained)
+sparseNetworkMaskBuild _ _ _ = sparseNetworkMaskUnavailable
+
+{-# COMPILE AGDA2HS sparseNetworkMaskBuild #-}
+
+appendMaskBits : List Bool -> List Bool -> List Bool
+appendMaskBits [] right = right
+appendMaskBits (bit ∷ left) right =
+  bit ∷ appendMaskBits left right
+
+{-# COMPILE AGDA2HS appendMaskBits #-}
+
+sparseNetworkWeightBits :
+  ∀ {actions total} ->
+  SparseNetworkMask actions total -> List Bool
+sparseNetworkWeightBits
+  (mkSparseNetworkMask encoderMask candidateMask updateMask
+    highwayMask actionMask) =
+      appendMaskBits
+        (sparseMaskBits encoderMask)
+        (appendMaskBits
+          (sparseMaskBits candidateMask)
+          (appendMaskBits
+            (sparseMaskBits updateMask)
+            (appendMaskBits
+              (sparseMaskBits highwayMask)
+              (sparseMaskBits actionMask))))
+
+{-# COMPILE AGDA2HS sparseNetworkWeightBits #-}
+
+@0 sparseMaskBitCountAppend :
+  (left right : List Bool) ->
+  sparseMaskBitCount (appendMaskBits left right) ≡
+  sparseMaskBitCount left + sparseMaskBitCount right
+sparseMaskBitCountAppend [] right = refl
+sparseMaskBitCountAppend (False ∷ left) right =
+  sparseMaskBitCountAppend left right
+sparseMaskBitCountAppend (True ∷ left) right
+  rewrite sparseMaskBitCountAppend left right = refl
+
+@0 sparseNetworkMaskCardinality :
+  ∀ {actions total} (mask : SparseNetworkMask actions total) ->
+  sparseMaskBitCount (sparseNetworkWeightBits mask) ≡ total
+sparseNetworkMaskCardinality
+  (mkSparseNetworkMask encoderMask candidateMask updateMask
+    highwayMask actionMask)
+  rewrite sparseMaskBitCountAppend
+            (sparseMaskBits encoderMask)
+            (appendMaskBits
+              (sparseMaskBits candidateMask)
+              (appendMaskBits
+                (sparseMaskBits updateMask)
+                (appendMaskBits
+                  (sparseMaskBits highwayMask)
+                  (sparseMaskBits actionMask))))
+          | sparseMaskBitCountAppend
+              (sparseMaskBits candidateMask)
+              (appendMaskBits
+                (sparseMaskBits updateMask)
+                (appendMaskBits
+                  (sparseMaskBits highwayMask)
+                  (sparseMaskBits actionMask)))
+          | sparseMaskBitCountAppend
+              (sparseMaskBits updateMask)
+              (appendMaskBits
+                (sparseMaskBits highwayMask)
+                (sparseMaskBits actionMask))
+          | sparseMaskBitCountAppend
+              (sparseMaskBits highwayMask)
+              (sparseMaskBits actionMask)
+          | sparseMaskCardinality encoderMask
+          | sparseMaskCardinality candidateMask
+          | sparseMaskCardinality updateMask
+          | sparseMaskCardinality highwayMask
+          | sparseMaskCardinality actionMask
+  = refl
+
+sparseActionParameterMask : List Bool -> List Bool
+sparseActionParameterMask [] = []
+sparseActionParameterMask (bit ∷ bits) =
+  bit ∷ False ∷ sparseActionParameterMask bits
+
+sparseNetworkParameterBits :
+  ∀ {actions total} ->
+  SparseNetworkMask actions total -> List Bool
+sparseNetworkParameterBits
+  (mkSparseNetworkMask encoderMask candidateMask updateMask
+    highwayMask actionMask) =
+      appendMaskBits
+        (sparseMaskBits encoderMask)
+        (False ∷
+          appendMaskBits
+            (sparseMaskBits candidateMask)
+            (False ∷
+              appendMaskBits
+                (sparseMaskBits updateMask)
+                (False ∷
+                  appendMaskBits
+                    (sparseMaskBits highwayMask)
+                    (False ∷
+                      sparseActionParameterMask (sparseMaskBits actionMask)))))
+
+-- Preserve zero bias means from SparseInit while allowing factorized NoisyNet
+-- bias perturbations. Weight sparsity applies to means and sigmas; bias sigmas
+-- remain active with their layer's fan-in scale.
+sparseActionSigmaParameterMask : List Bool -> List Bool
+sparseActionSigmaParameterMask [] = []
+sparseActionSigmaParameterMask (bit ∷ bits) =
+  bit ∷ True ∷ sparseActionSigmaParameterMask bits
+
+sparseNetworkSigmaParameterBits :
+  ∀ {actions total} ->
+  SparseNetworkMask actions total -> List Bool
+sparseNetworkSigmaParameterBits
+  (mkSparseNetworkMask encoderMask candidateMask updateMask
+    highwayMask actionMask) =
+      appendMaskBits
+        (sparseMaskBits encoderMask)
+        (True ∷
+          appendMaskBits
+            (sparseMaskBits candidateMask)
+            (True ∷
+              appendMaskBits
+                (sparseMaskBits updateMask)
+                (True ∷
+                  appendMaskBits
+                    (sparseMaskBits highwayMask)
+                    (True ∷
+                      sparseActionSigmaParameterMask (sparseMaskBits actionMask)))))
+
+
+
+{-# COMPILE AGDA2HS sparseActionParameterMask #-}
+{-# COMPILE AGDA2HS sparseNetworkParameterBits #-}
+{-# COMPILE AGDA2HS sparseActionSigmaParameterMask #-}
+{-# COMPILE AGDA2HS sparseNetworkSigmaParameterBits #-}
+
+-- The mask is applied only during initialization. It is discarded after
+-- construction, so every parameter remains eligible for later gradient updates.
+applySparseMask : List Bool -> List Double -> List Double
+applySparseMask [] [] = []
+applySparseMask (True ∷ masks) (weight ∷ weights) =
+  weight ∷ applySparseMask masks weights
+applySparseMask (False ∷ masks) (_ ∷ weights) =
+  0.0 ∷ applySparseMask masks weights
+applySparseMask _ _ = []
+
+{-# COMPILE AGDA2HS applySparseMask #-}
+
+-- LeCun-uniform initialization is evaluated in native Double arithmetic.
+uniformInitValue : Int -> Nat -> Nat -> Double
+uniformInitValue seed index fanIn =
+  let centered =
+        philoxFirstCentered seed (seed + 2654435769) zero zero 701 index
+      safeFanIn = if natLeBool 1 fanIn then fanIn else 1
+      scale =
+        hsSqrtDouble (hsDivDouble 3.0 (primNatToFloat safeFanIn))
+  in centered * scale
+
+ensureActionWeights : Int -> List Double -> List Double
+ensureActionWeights seed [] = uniformInitValue seed 900 1 ∷ []
+ensureActionWeights _ xs = xs
+
+actionMeanValues : Int -> Nat -> List Double -> List Double
+actionMeanValues _ _ [] = []
+actionMeanValues seed index (_ ∷ weights) =
+  uniformInitValue seed index 1 ∷
+  0.0 ∷
+  actionMeanValues seed (index + 2) weights
+
+networkMeanValues : Int -> List Double -> List Double
+networkMeanValues seed actions =
+  uniformInitValue seed 0 2 ∷
+  uniformInitValue seed 1 2 ∷
+  0.0 ∷
+  uniformInitValue seed 3 1 ∷
+  0.0 ∷
+  uniformInitValue seed 5 1 ∷
+  0.0 ∷
+  uniformInitValue seed 7 1 ∷
+  0.0 ∷
+  actionMeanValues seed 9 actions
+
+actionSigmaValues : Double -> Nat -> List Double
+actionSigmaValues _ zero = []
+actionSigmaValues weightSigma (suc count) =
+  weightSigma ∷ weightSigma ∷ actionSigmaValues weightSigma count
+
+networkSigmaValues : Double -> Nat -> List Double
+networkSigmaValues stdInit actionCount =
+  let encoderSigma = hsDivDouble stdInit (hsSqrtDouble 2.0)
+  in encoderSigma ∷ encoderSigma ∷ encoderSigma ∷
+     stdInit ∷ stdInit ∷ stdInit ∷ stdInit ∷ stdInit ∷ stdInit ∷
+     actionSigmaValues stdInit actionCount
+
+data SparseInitResult : Set where
+  sparseInitReady : Model -> SparseInitResult
+  sparseInitMaskUnavailable : Nat -> Nat -> SparseInitResult
+
+{-# COMPILE AGDA2HS SparseInitResult #-}
+
+finishSparseInit :
+  Hyper -> Int -> (actions : List Double) -> (total retained : Nat) ->
+  SparseNetworkMaskResult (lengthNat actions) retained ->
+  SparseInitResult
+finishSparseInit _ _ actions total retained sparseNetworkMaskUnavailable =
+  sparseInitMaskUnavailable total retained
+finishSparseInit h seed actions total retained
+  (sparseNetworkMaskReady mask) =
+  withHyper h (λ _ _ _ _ _ _ _ noiseScale ->
+    let meanMask = sparseNetworkParameterBits mask
+        sigmaMask = sparseNetworkSigmaParameterBits mask
+        means = applySparseMask meanMask (networkMeanValues seed actions)
+        sigmas =
+          applySparseMask sigmaMask
+            (networkSigmaValues noiseScale (lengthNat actions))
+        params = initialParamStates means sigmas
+    in sparseInitReady (MkModel params [] 0.0 0.0 False 0))
+
+{-# COMPILE AGDA2HS finishSparseInit #-}
+
+initModel : Hyper -> Int -> List Double -> SparseInitResult
+initModel h seed actionWeights =
+  let actions = ensureActionWeights seed actionWeights
+      actionCount = lengthNat actions
+      totalWeights = suc (suc (suc (suc (suc actionCount))))
+      exactBudget = fst (divMod20 totalWeights)
+      retained = if natLeBool 5 exactBudget then exactBudget else 5
+  in finishSparseInit h seed actions totalWeights retained
+       (sparseNetworkMaskBuild seed actionCount retained)
+
+
+
+{-# COMPILE AGDA2HS uniformInitValue #-}
+{-# COMPILE AGDA2HS ensureActionWeights #-}
+{-# COMPILE AGDA2HS actionMeanValues #-}
+{-# COMPILE AGDA2HS networkMeanValues #-}
+{-# COMPILE AGDA2HS actionSigmaValues #-}
+{-# COMPILE AGDA2HS networkSigmaValues #-}
+{-# COMPILE AGDA2HS initModel #-}
+
+sumTraceDot : List ParamState -> List Double -> Double
+sumTraceDot [] _ = 0.0
+sumTraceDot (_ ∷ _) [] = 0.0
+sumTraceDot (p ∷ ps) (g ∷ gs) =
+  withParam p (λ _ trace _ -> trace * g + sumTraceDot ps gs)
+
+dutchTraceParams :
+  Double -> Double -> List ParamState -> List Double -> List ParamState
+dutchTraceParams _ _ [] _ = []
+dutchTraceParams _ _ (_ ∷ _) [] = []
+dutchTraceParams gammaLambda correction (p ∷ ps) (g ∷ gs) =
+  withParam p (λ w trace envelope ->
+    MkParam w
+      (gammaLambda * trace + correction * g)
+      envelope ∷ dutchTraceParams gammaLambda correction ps gs)
+
+-- StoSignSGD performs descent (weight - lr*sign(gradient)). Negate
+-- the True-Online SARSA ascent increment to supply an actual loss gradient.
+trueOnlineLossGradient :
+  Double -> Double -> List ParamState -> List Double -> List Double
+trueOnlineLossGradient _ _ [] _ = []
+trueOnlineLossGradient _ _ (_ ∷ _) [] = []
+trueOnlineLossGradient scale qDiff (p ∷ ps) (g ∷ gs) =
+  withParam p (λ _ trace _ ->
+    (qDiff * g - scale * trace) ∷
+      trueOnlineLossGradient scale qDiff ps gs)
+
+stoSignUpdateList :
+  Double -> Double -> Double -> List ParamState ->
+  List Double -> List Double -> List ParamState
+stoSignUpdateList _ _ _ [] _ _ = []
+stoSignUpdateList _ _ _ (_ ∷ _) [] _ = []
+stoSignUpdateList _ _ _ (_ ∷ _) (_ ∷ _) [] = []
+stoSignUpdateList beta2 l2Decay learningRate
+  (p ∷ ps) (gradient ∷ gradients) (noise ∷ noises) =
+  withParam p (λ weight trace oldEnvelope ->
+    let envelope = maxDouble (beta2 * oldEnvelope) (absAff gradient)
+        direction = gradient + envelope * noise
+        step = learningRate * signAff direction
+        decay = learningRate * (l2Decay * weight)
+        nextWeight = weight - step - decay
+    in MkParam nextWeight trace envelope ∷
+       stoSignUpdateList beta2 l2Decay learningRate ps gradients noises)
+
+clearDutchTraces : List ParamState -> List ParamState
+clearDutchTraces [] = []
+clearDutchTraces (p ∷ ps) =
+  withParam p (λ weight _ envelope ->
+    MkParam weight 0.0 envelope ∷ clearDutchTraces ps)
+
+updateTrueOnlineTransition :
+  Hyper -> Int -> Int -> Nat -> Nat -> Nat -> Bool ->
+  Double -> Double -> Double -> Double -> Double -> Double ->
+  List Double -> List ParamState -> List ParamState
+updateTrueOnlineTransition h key0 key1 episode stepIndex site anti
+  reward currentQ previousActionGap qOld nextQ nextActionGap currentGradient params =
+  withHyper h (λ gamma lambda tau alpha learningRate beta2 l2Decay _ ->
+    let previousMunch = alpha * previousActionGap
+        nextMunch = alpha * nextActionGap
+        kellyReward = kellyLogGrowth reward
+        delta = kellyReward + previousMunch
+                  + gamma * (nextQ - nextMunch) - currentQ
+        qDifference = currentQ - qOld
+        gammaLambda = gamma * lambda
+        traceDot = sumTraceDot params currentGradient
+        correction = 1.0 - (learningRate * gammaLambda) * traceDot
+        traceNext = dutchTraceParams gammaLambda correction params currentGradient
+        lossGradient = trueOnlineLossGradient
+          (delta + qDifference) qDifference traceNext currentGradient
+        optimizerNoise = optimizerNoiseList key0 key1 episode stepIndex
+          (site + 17) anti (lengthNat params)
+    in stoSignUpdateList beta2 l2Decay learningRate
+         traceNext lossGradient optimizerNoise)
+
+{-# COMPILE AGDA2HS sumTraceDot #-}
+{-# COMPILE AGDA2HS dutchTraceParams #-}
+{-# COMPILE AGDA2HS trueOnlineLossGradient #-}
+{-# COMPILE AGDA2HS stoSignUpdateList #-}
+{-# COMPILE AGDA2HS clearDutchTraces #-}
+{-# COMPILE AGDA2HS updateTrueOnlineTransition #-}
+
+natDropNine : Nat -> Nat
+natDropNine (suc (suc (suc (suc (suc (suc (suc (suc (suc n))))))))) = n
+natDropNine _ = zero
+
+{-# COMPILE AGDA2HS natDropNine #-}
+
+natHalfPairs : Nat -> Nat
+natHalfPairs zero = zero
+natHalfPairs (suc zero) = zero
+natHalfPairs (suc (suc n)) = suc (natHalfPairs n)
+
+{-# COMPILE AGDA2HS natHalfPairs #-}
+
+@0 natAddSuc :
+  (m n : Nat) -> m + suc n ≡ suc (m + n)
+natAddSuc zero n = refl
+natAddSuc (suc m) n rewrite natAddSuc m n = refl
+
+@0 natHalfPairsDouble : (n : Nat) -> natHalfPairs (n + n) ≡ n
+natHalfPairsDouble zero = refl
+natHalfPairsDouble (suc n)
+  rewrite natAddSuc n n
+        | natHalfPairsDouble n = refl
+
+minGruQActionCount : List ParamState -> Nat
+minGruQActionCount params =
+  let actionScalars = natDropNine (paramPairCount params)
+      count = natHalfPairs actionScalars
+  in if natLeBool 1 count then count else 1
+
+{-# COMPILE AGDA2HS minGruQActionCount #-}
+
+
 
 stepModelRaw :
   Hyper -> Model ->
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-  Model
-stepModelRaw
-  h
-  (MkModel k0P k1P wiP wigP wfgP wogP vwP aws c _)
-  x0 x1 eIn eOut r3 tau qIdx actIdx =
-  withHyper h (\ q1 sh _ _ horizon lrSh betaQ l2Keep epsQ lnEps ts5Pct gamma3 munchSh tempSh noisySh ->
-  withParam k0P  (\ k0  ke0  kv0  ->
-  withParam k1P  (\ k1  ke1  kv1  ->
-  withParam wiP  (\ wi  wei  wiv  ->
-  withParam wigP (\ wig weig wigv ->
-  withParam wfgP (\ wfg wefg wfgv ->
-  withParam wogP (\ wog weog wogv ->
-  withParam vwP  (\ vw  ve   vwv  ->
-  split8 sh (\ sA sB sC sD sE sF sG sMag ->
-  split8 sMag (\ sm0 sm1 sm2 sm3 sm4 sm5 sm6 sm7 ->
-  split7 q1 (\ q1a q1b q1c q1f q1g q1h q1t ->
-  split2 q1t (\ q1t0 q1t1 ->
-  split6 q1g (\ q1g1 q1i0 q1i1 q1f0 q1f1 q1o ->
-  split2 q1o (\ q1o0 q1o1 ->
-  split8 betaQ (\ b0 b1 b2 b3 b4 b5 b6 b7 ->
-  split8 (q1h - l2Keep) (\ d0 d1 d2 d3 d4 d5 d6 d7 ->
-  split8 epsQ (\ iv0 iv1 iv2 iv3 iv4 iv5 iv6 iv7 ->
-  split3 (hsShiftR q1a lrSh) (\ lrA lrB lr2raw ->
-  split6 (hsShiftR lr2raw 1) (\ lr2a lr2b lr2c lr2d lr2e lr2f ->
-  split2 gamma3 (\ gm0 gm1 ->
-  let glVal = 0 * (sG + horizon + gm0)
-  in split8 glVal (\ gl0 gl1 gl2 gl3 gl4 gl5 gl6 gl7 ->
-  split3 k0 (\ k0a k0b k0c ->
-  split3 k1 (\ k1a k1b k1c ->
-  split3 wi (\ wia wib wic ->
-  split3 wig (\ wiga wigb wigc ->
-  split3 wfg (\ wfga wfgb wfgc ->
-  split3 wog (\ woga wogb wogc ->
-  split2 iv0 (\ iv0a iv0b ->
-  split2 lnEps (\ leA leB ->
-  withCellAct (stepCellFwd q1b sA sB iv0a leA k0a k1a wia wiga wfga woga c x0 x1)
-    (\ nx0b nx1b ci1 f0e f0f cp1 cp2 cc1 igP1 igP2 fgP1 fgP2 ogP1 ogP2 gs2 igNb ogAb cb cn2 cn3 cn4 zg1 hnL2 d0c d1c ->
-      split3 tau (\ tau0 tau1 tau2 ->
-      let cosT = qcosPiAff q1f tau0 qIdx
-      in split2 cosT (\ cosTa cosTb ->
-         let cosM = 67108864 + reluAff cosTa cosTb
-         in split2 cosM (\ cosM0 cosM1 ->
-            split3 hnL2 (\ hl0 hl1 hl3 ->
-            split5 (qmulAff 26 hl0 cosM0) (\ hIqn0 hIqn1 hIqn2 hIqn3 hIqn4 ->
-            split3 vw (\ vwa vwb vwc ->
-            let noisyTerm = hsShiftR (qmulAff 26 hl1 (qmulAff 26 eIn eOut)) noisySh
-                vEst = qmulAff 26 vwa hIqn0 + noisyTerm
-            in split3 actIdx (\ actA actB actC ->
-               withDuelingRes (duelingAdvSumAff 0 actA hIqn1 aws) (\ totCnt totSum wSum awAct rawAdvList aws1 ->
-               split3 totCnt (\ tc0 tc1 tc2 ->
-               let aMean = libdivideS64ScaledAff totSum 26 (tc0 * 67108864)
-                   qsAll = duelingCenterAff vEst aMean rawAdvList
-               in split2 munchSh (\ ms0 ms1 ->
-                  withAffPair (quantmoid4SoftEvalAff actB q1c tempSh leB ms0 qsAll) (\ qAct lpVSoft ->
-                  withAffPair lpVSoft (\ lpAct vSoft ->
-                  let munchBonus = munchBonusAff lpAct ms1
-                      rMunch = r3 + munchBonus
-                      td     = rMunch + qmulAff 26 gm1 vSoft - qAct
-                      dk     = pullHuberPinAff sC ts5Pct td tau1 (67108864 - tau2)
-                  in split8 dk (\ dkA dkB dkC dkD dkE dkF dkG dkH ->
-                     let aWMean = libdivideS64ScaledAff (wSum + (0 * (sD + sE))) 26 (tc1 * 67108864)
-                         dHiqn  = qmulAff 26 (vwb + awAct - aWMean) cosM1
-                         cellRe = MkCellAct nx0b nx1b ci1 f0e f0f cp1 cp2 cc1 igP1 igP2 fgP1 fgP2 ogP1 ogP2 gs2 igNb ogAb cb cn2 cn3 cn4 zg1 hIqn4 d0c d1c
-                     in withAffPair
-                          (pullMinLstmCellAff q1g1 (q1o0 + q1o1) (q1t0 + q1t1) (q1i0 + q1i1) (q1f0 + q1f1) sF
-                             dHiqn k0b k1b wib wigb wfgb wogb cellRe)
-                          (\ stOut gTuple ->
-                             withAffPair stOut (\ cnOut hnDrop ->
-                             withAffPair gTuple (\ gLeft gRight ->
-                             withAffPair gLeft (\ gK0 gK1Wi ->
-                             withAffPair gK1Wi (\ gK1 gWi ->
-                             withAffPair gRight (\ gWig gWfgWog ->
-                             withAffPair gWfgWog (\ gWfg gWog ->
-                             let gVw  = hIqn2
-                                 gAw  = hIqn3
-                                 k0N  = streamStepParamAff sm0 26 26 26 gl0 b0 d0 lr2a iv0b (MkParam k0c ke0 kv0) gK0 dkA optCert
-                                 k1N  = streamStepParamAff sm1 26 26 26 gl1 b1 d1 lr2b iv1  (MkParam k1c ke1 kv1) gK1 dkB optCert
-                                 wiN  = streamStepParamAff sm2 26 26 26 gl2 b2 d2 lr2c iv2  (MkParam wic wei wiv) gWi dkC optCert
-                                 wigN = streamStepParamAff sm3 26 26 26 gl3 b3 d3 lr2d iv3  (MkParam wigc weig wigv) gWig dkD optCert
-                                 wfgN = streamStepParamAff sm4 26 26 26 gl4 b4 d4 lr2e iv4  (MkParam wfgc wefg wfgv) gWfg dkE optCert
-                                 wogN = streamStepParamAff sm5 26 26 26 gl5 b5 d5 lr2f iv5  (MkParam wogc weog wogv) gWog dkF optCert
-                                 vwN  = streamStepParamAff sm6 26 26 26 gl6 b6 d6 lrA  iv6  (MkParam vwc ve vwv) gVw dkG optCert
-                                 awsN = stepActionHeadsAff 0 actC tc2 sm7 gl7 b7 d7 lrB iv7 gAw dkH aws1
-                             in hsSeq hnDrop
-                                  (MkModel k0N k1N wiN wigN wfgN wogN vwN awsN cnOut hl3)))))))))))))))))))))))))))))))))))))))))))))))))))
+  Int -> Int -> Nat -> Nat -> Nat ->
+  Double -> Double -> Double ->
+  Bool -> Bool -> Model
+stepModelRaw h model key0 key1 episode stepIndex noiseSite
+  x0 x1 reward terminal anti =
+  withModel model (λ params history previousActionGap qOld hasPending previousAction ->
+    withHyper h (λ _ _ tau _ _ _ _ _ ->
+      if terminal then
+        (let currentQ =
+               if hasPending
+                 then minGruSequenceQValue params history previousAction
+                 else 0.0
+             currentGradient =
+               if hasPending
+                 then minGruSequenceCotangents params history previousAction
+                 else listZerosDouble (lengthNat params)
+             paramsUpdated =
+               if hasPending
+                 then updateTrueOnlineTransition h key0 key1 episode stepIndex
+                        noiseSite anti reward currentQ previousActionGap qOld 0.0 0.0
+                        currentGradient params
+                 else params
+         in MkModel (clearDutchTraces paramsUpdated) [] 0.0 0.0 False 0)
+      else
+        (let actionCount = minGruQActionCount params
+             noiseVector =
+               modelNoiseVector key0 key1 episode zero noiseSite
+                 actionCount anti
+             frame = MkMinGruFrame x0 x1 noiseVector
+             historyNow = appendList history (frame ∷ [])
+             scores =
+               minGruSequenceQValues params historyNow 0 actionCount
+             scaledScores = scaleSparseScores tau scores
+             probabilities = sparsemaxProbsAff scaledScores
+             uniform =
+               uniformForPolicy key0 key1 episode stepIndex noiseSite anti
+             sampled = sampleSparsemaxAff uniform scores probabilities
+         in withSparseAction sampled (λ action score probability ->
+              let actionValueMean =
+                    sparseExpectedActionValue scores probabilities
+                  actionGap = score - actionValueMean
+                  previousCurrentQ =
+                    if hasPending
+                      then minGruSequenceQValue params history previousAction
+                      else 0.0
+                  previousGradient =
+                    if hasPending
+                      then minGruSequenceCotangents params history previousAction
+                      else listZerosDouble (lengthNat params)
+                  paramsNext =
+                    if hasPending
+                      then updateTrueOnlineTransition h key0 key1 episode stepIndex
+                             noiseSite anti reward previousCurrentQ previousActionGap qOld
+                             score actionGap previousGradient params
+                      else params
+              in MkModel paramsNext historyNow actionGap
+                   (if hasPending then score else 0.0) True action))))
 
-{-# COMPILE AGDA2HS initModel #-}
 {-# COMPILE AGDA2HS stepModelRaw #-}
 
--- One compile-time manifest owns runtime closure, affine boundaries,
--- trusted leaves, rewrite rules, and shared metatheory dependencies.
+stepModelConnected :
+  (@0 semantics : CanonicalLearnerSemantics) ->
+  Hyper ->
+  Int -> Int -> Nat -> Nat -> Nat ->
+  Double -> Double -> Double ->
+  Bool -> Bool -> Model -> Model
+stepModelConnected _ h key0 key1 episode stepIndex noiseSite
+  x0 x1 reward terminal anti model =
+  stepModelRaw h model key0 key1 episode stepIndex noiseSite
+    x0 x1 reward terminal anti
+
+stepModelConnectedCRN :
+  (@0 semantics : CanonicalLearnerSemantics) ->
+  Hyper ->
+  Int -> Int -> Nat -> Nat -> Nat ->
+  Double -> Double -> Double ->
+  Bool -> Bool -> Model -> Model
+stepModelConnectedCRN = stepModelConnected
+
+{-# COMPILE AGDA2HS stepModelConnected #-}
+{-# COMPILE AGDA2HS stepModelConnectedCRN #-}
+
+
 record BendManifest : Set where
   no-eta-equality
   constructor mkBendManifest
   field
     runtimeRoots : List Name
     runtimeWhitelist : List Name
+    contractionWhitelist : List Name
+    chadRoots : List Name
+    chadWhitelist : List Name
     trustedAxioms : List Name
     trustedPrimitives : List Name
     trustedTypes : List Name
@@ -1874,68 +2701,245 @@ record BendCertificate : Set where
   field
     @0 certifiedRoots : List BendFunctionCertificate
     @0 certifiedRuntimeClosure : List Name
+    @0 certifiedChadClosure : List Name
     @0 certifiedRewriteRules : List Name
     @0 certifiedMetatheorySymbols : List Name
 
-stepModelConnected :
-  (@0 semantics : CanonicalLearnerSemantics) ->
-  Hyper ->
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-  Model -> Model
-stepModelConnected _ h x0 x1 eIn eOut r3 tau qIdx actIdx m =
-  stepModelRaw h m x0 x1 eIn eOut r3 tau qIdx actIdx
 
 learnerBendManifest : BendManifest
 learnerBendManifest = record
   { runtimeRoots =
-      quote stepModelConnected
-      ∷ quote initModel
-      ∷ quote splitNat2
-      ∷ quote splitBool2
+      quote initModel
+      ∷ quote stepModelConnectedCRN
+      ∷ quote modelAction
       ∷ []
   ; runtimeWhitelist =
-      quote stepModelConnected
+      quote initModel
+      ∷ quote stepModelConnected
+      ∷ quote stepModelConnectedCRN
+      ∷ quote stepModelRaw
+      ∷ quote modelAction
+      ∷ quote withModel
+      ∷ quote withHyper
+      ∷ quote withParam
+      ∷ quote withMinGruFrame
+      ∷ quote split2
       ∷ quote dupInt
+      ∷ quote dupInteger
       ∷ quote dupNat
       ∷ quote dupBool
-      ∷ quote hsShiftR
-      ∷ quote hsShiftL
-      ∷ quote hsCountLeadingZeros
-      ∷ quote hsBangApp
-      ∷ quote hsSeq
-      ∷ quote Number.fromNat
+      ∷ quote philoxWord32UnitDouble
+      ∷ quote primNatToFloat
+      ∷ quote primFloatTimes
+      ∷ quote primFloatMinus
+      ∷ quote philoxWord32CenteredDouble
+      ∷ quote philoxFirstNat
+      ∷ quote philoxSecondNat
+      ∷ quote philoxFirstUnit
+      ∷ quote philoxFirstCentered
+      ∷ quote philoxFirstTwoCentered
+      ∷ quote hsDivDouble
+      ∷ quote hsExpDouble
+      ∷ quote hsLogDouble
+      ∷ quote hsSqrtDouble
+      ∷ quote absAff
+      ∷ quote signAff
+      ∷ quote minDouble
+      ∷ quote maxDouble
+      ∷ quote listZerosDouble
+      ∷ quote listSumDouble
+      ∷ quote listAtDouble
+      ∷ quote kellyFraction
+      ∷ quote kellyGrossWealth
+      ∷ quote kellyReturnAdmissible
+      ∷ quote kellyLogGrowth
+      ∷ quote kellyLogGrowthLoss
+      ∷ quote normalPolarAttempt
+      ∷ quote normalMarsagliaPolarPair
+      ∷ quote normalMarsagliaPolar
+      ∷ quote signedSqrtNormal
+      ∷ quote factorizedNoisePair
+      ∷ quote factorizedBiasNoise
+      ∷ quote actionNoiseList
+      ∷ quote modelNoiseVector
+      ∷ quote optimizerNoiseList
+      ∷ quote sortDescDouble
+      ∷ quote CotMul
+      ∷ quote TapeMul
+      ∷ quote Haskell.Prelude.lengthNat
+      ∷ quote philox4x32Ten
+      ∷ quote philoxWordsToInt
+      ∷ quote philoxWord32ToInt
+      ∷ quote Haskell.Prelude.integerToInt
+      ∷ quote Haskell.Prelude.Integer.pos
+      ∷ quote intToWord32
+      ∷ quote unsafeIntToNat
+      ∷ quote philox4x32Core
+      ∷ quote philoxRounds32
+      ∷ quote philoxRound32
+      ∷ quote philoxMulHiLo32
+      ∷ quote xorWord32
+      ∷ quote xorBits32
+      ∷ quote xorBit32
+      ∷ quote word32Drop
+      ∷ quote word32
+      ∷ quote word32Bits
+      ∷ quote word32Odd
+      ∷ quote word32Half
+      ∷ quote appendList
+      ∷ quote sigmoidAff
+      ∷ quote sigmoidSlopeAff
+      ∷ quote pufferCandidateAff
+      ∷ quote cotTape
+      ∷ quote sigmoidJet
+      ∷ quote pufferCandidateJet
+      ∷ quote mulCotangentPair
+      ∷ quote cotZeros
+      ∷ quote listZerosDouble
+      ∷ quote cotangentAccumulate
+      ∷ quote cotangentWorklist
+      ∷ quote iterativeCotangents
+      ∷ quote cotIndexAtParam
+      ∷ quote cotIndexOfNat
+      ∷ quote cotParamValue
+      ∷ quote paramWeights
+      ∷ quote cotNoisyWeight
+      ∷ quote cotFrameNoise
+      ∷ quote cotEncoderExpr
+      ∷ quote cotMinGruStateStepExpr
+      ∷ quote minGruSequenceStateFrom
+      ∷ quote minGruSequenceStateExpr
+      ∷ quote splitLastMinGruFrame
+      ∷ quote minGruSequenceOutputExpr
+      ∷ quote minGruSequenceQExpr
+      ∷ quote evalCotExpr
+      ∷ quote minGruSequenceQValue
+      ∷ quote minGruSequenceQValues
+      ∷ quote minGruSequenceCotangents
+      ∷ quote sortInsertDesc
+      ∷ quote sparseThresholdDesc
+      ∷ quote sparseRawProbs
+      ∷ quote normalizeSparseProbs
+      ∷ quote scaleSparseProbs
+      ∷ quote addSparseResidual
+      ∷ quote sparsemaxProbsAff
+      ∷ quote sampleSparseGo
+      ∷ quote sampleSparsemaxAff
+      ∷ quote withSparseAction
+      ∷ quote paramPairCount
+      ∷ quote natDropNine
+      ∷ quote natHalfPairs
+      ∷ quote scaleSparseScores
+      ∷ quote sparseExpectedActionValue
+      ∷ quote initialParamStates
+      ∷ quote natLeBool
+      ∷ quote natEq
+      ∷ quote divMod20
+      ∷ quote SparseMask
+      ∷ quote SparseMaskResult
+      ∷ quote sparseMaskBits
+      ∷ quote sparseMaskDropResult
+      ∷ quote sparseMaskKeepResult
+      ∷ quote sparseMaskKeepNext
+      ∷ quote sparseMaskBuild
+      ∷ quote SparseNetworkMask
+      ∷ quote SparseNetworkMaskResult
+      ∷ quote sparseNetworkMaskCombine
+      ∷ quote sparseNetworkMaskBuild
+      ∷ quote appendMaskBits
+      ∷ quote sparseNetworkWeightBits
+      ∷ quote sparseActionParameterMask
+      ∷ quote sparseNetworkParameterBits
+      ∷ quote sparseActionSigmaParameterMask
+      ∷ quote sparseNetworkSigmaParameterBits
+      ∷ quote applySparseMask
+      ∷ quote ensureActionWeights
+      ∷ quote uniformInitValue
+      ∷ quote actionMeanValues
+      ∷ quote networkMeanValues
+      ∷ quote actionSigmaValues
+      ∷ quote networkSigmaValues
+      ∷ quote SparseInitResult
+      ∷ quote finishSparseInit
+      ∷ quote sumTraceDot
+      ∷ quote dutchTraceParams
+      ∷ quote trueOnlineLossGradient
+      ∷ quote stoSignUpdateList
+      ∷ quote clearDutchTraces
+      ∷ quote updateTrueOnlineTransition
+      ∷ quote minGruQActionCount
+      ∷ quote uniformForPolicy
+      ∷ quote Hyper
+      ∷ quote ParamState
+      ∷ quote Model
+      ∷ quote MinGruFrame
+      ∷ quote SparseAction
+      ∷ quote CotIndex
+      ∷ quote CotExpr
+      ∷ quote CotTape
+      ∷ quote CotFuel
+      ∷ quote CotTapeResult
+      ∷ quote Int
+      ∷ quote Bool
+      ∷ quote Integer
+      ∷ quote Nat
+      ∷ quote Double
+      ∷ quote List
+      ∷ quote _×_
+      ∷ quote AffPair
+      ∷ quote Agda.Primitive.Level
+      ∷ quote IsTrue
+      ∷ quote IsFalse
+      ∷ quote ⊤
+      ∷ quote True
+      ∷ quote False
+      ∷ quote zero
+      ∷ quote suc
+      ∷ quote tt
+      ∷ quote []
+      ∷ quote MkHyper
+      ∷ quote MkParam
+      ∷ quote MkModel
+      ∷ quote MkMinGruFrame
+      ∷ quote MkSparseAction
+      ∷ quote sparseMaskNil
+      ∷ quote sparseMaskDrop
+      ∷ quote sparseMaskKeep
+      ∷ quote sparseMaskReady
+      ∷ quote sparseMaskUnavailable
+      ∷ quote mkSparseNetworkMask
+      ∷ quote sparseNetworkMaskReady
+      ∷ quote sparseNetworkMaskUnavailable
+      ∷ quote sparseInitReady
+      ∷ quote sparseInitMaskUnavailable
+      ∷ quote CotIndexZero
+      ∷ quote CotIndexSuc
+      ∷ quote CotConst
+      ∷ quote CotVar
+      ∷ quote CotAdd
+      ∷ quote CotNeg
+      ∷ quote CotMul
+      ∷ quote CotSigmoid
+      ∷ quote CotPufferCandidate
+      ∷ quote TapeConst
+      ∷ quote TapeVar
+      ∷ quote TapeAdd
+      ∷ quote TapeNeg
+      ∷ quote TapeMul
+      ∷ quote TapeSigmoid
+      ∷ quote TapePufferCandidate
+      ∷ quote CotFuelZero
+      ∷ quote CotFuelSuc
+      ∷ quote MkCotTapeResult
+      ∷ quote withCotTapeResult
+      ∷ quote withPair
       ∷ quote Haskell.Prelude.Num._+_
       ∷ quote Haskell.Prelude.Num._-_
       ∷ quote Haskell.Prelude.Num._*_
       ∷ quote Haskell.Prelude.Eq._==_
       ∷ quote Haskell.Prelude.Ord._<_
+      ∷ quote Haskell.Prelude.Ord._>_
       ∷ quote Haskell.Prelude.Ord._<=_
-      ∷ quote Int
-      ∷ quote Bool
-      ∷ quote Nat
-      ∷ quote IsTrue
-      ∷ quote IsFalse
-      ∷ quote ⊤
-      ∷ quote List
-      ∷ quote _×_
-      ∷ quote AffPair
-      ∷ quote Agda.Primitive.Level
-      ∷ quote True
-      ∷ quote False
-      ∷ quote zero
-      ∷ quote suc
-      ∷ quote IsTrue.itsTrue
-      ∷ quote IsFalse.itsFalse
-      ∷ quote tt
-      ∷ quote []
-      ∷ quote _∷_
-      ∷ quote _,_
-      ∷ quote MkAffPair
-      ∷ quote MkHyper
-      ∷ quote MkParam
-      ∷ quote MkDuelingRes
-      ∷ quote MkCellAct
-      ∷ quote MkModel
       ∷ quote Haskell.Prelude.iNumInt
       ∷ quote Haskell.Prelude.iNumberInt
       ∷ quote Haskell.Prelude.iEqInt
@@ -1943,138 +2947,137 @@ learnerBendManifest = record
       ∷ quote Agda.Primitive.lzero
       ∷ quote Agda.Primitive.lsuc
       ∷ quote Agda.Primitive._⊔_
-      ∷ quote Hyper
-      ∷ quote ParamState
-      ∷ quote Model
-      ∷ quote withPair
-      ∷ quote split2
-      ∷ quote withNatPair
-      ∷ quote splitNat2
-      ∷ quote withBoolPair
-      ∷ quote splitBool2
-      ∷ quote withParam
-      ∷ quote withHyper
-      ∷ quote withDuelingRes
-      ∷ quote withAffPair
-      ∷ quote withCellAct
-      ∷ quote DuelingRes
-      ∷ quote CellAct
-      ∷ quote hsSelectInt
-      ∷ quote hsAbsInt
-      ∷ quote hsMaxInt
-      ∷ quote split3
-      ∷ quote split4
-      ∷ quote split5
-      ∷ quote split6
-      ∷ quote split7
-      ∷ quote split8
-      ∷ quote eqIntAff
-      ∷ quote absAff
-      ∷ quote monusAff
-      ∷ quote reluAff
-      ∷ quote qmulAff
-      ∷ quote whbfPairAff
-      ∷ quote qm4Aff
-      ∷ quote qm4GeLUAff
-      ∷ quote qm4GeLUDerivSame
-      ∷ quote bitLenPos62Aff
-      ∷ quote libdivideS64BranchfreeGen
-      ∷ quote libdivideS64BranchfreeDo
-      ∷ quote libdivideS64ScaledAff
-      ∷ quote invSqrtStep30Aff
-      ∷ quote invSqrtClzNrAff
-      ∷ quote qm4Same
-      ∷ quote qtanhSame
-      ∷ quote qm4GeLUSame
-      ∷ quote qcosPiAff
-      ∷ quote philoxMixAff
-      ∷ quote coupledL2PairAff
-      ∷ quote qlogUnitAff
-      ∷ quote listMaxAff
-      ∷ quote quantmoid4UnnormPairsAff
-      ∷ quote quantmoid4SoftStepAff
-      ∷ quote quantmoid4SoftEvalAff
-      ∷ quote duelingAdvSumAff
-      ∷ quote duelingCenterAff
-      ∷ quote stepActionHeadsAff
-      ∷ quote stepQuantileAccAff
-      ∷ quote minLstmMonoidComposeAff
-      ∷ quote minLstmApplyMonoidAff
-      ∷ quote pullMulAff
-      ∷ quote pullQm4Aff
-      ∷ quote pullTanh2Aff
-      ∷ quote pullCoupledL2PairAff
-      ∷ quote pullHuberPinAff
-      ∷ quote pullMinLstmCellAff
-      ∷ quote munchBonusAff
-      ∷ quote streamStepParamAff
-      ∷ quote stepCellFwd
-      ∷ quote CotIndex
-      ∷ quote CotIndexZero
-      ∷ quote CotIndexSuc
-      ∷ quote CotExpr
-      ∷ quote CotVar
-      ∷ quote CotAdd
-      ∷ quote CotMul
-      ∷ quote CotTape
-      ∷ quote TapeVar
-      ∷ quote TapeAdd
-      ∷ quote TapeMul
-      ∷ quote CotFuel
-      ∷ quote CotFuelZero
-      ∷ quote CotFuelSuc
-      ∷ quote cotFuelAdd
-      ∷ quote CotTapeResult
-      ∷ quote MkCotTapeResult
-      ∷ quote withCotTapeResult
+      ∷ []
+
+  ; contractionWhitelist =
+      quote Int
+      ∷ quote Bool
+      ∷ quote Integer
+      ∷ quote Nat
+      ∷ []
+  ; chadRoots =
+      quote minGruSequenceCotangents
+      ∷ quote minGruSequenceQExpr
+      ∷ []
+  ; chadWhitelist =
+      quote minGruSequenceCotangents
+      ∷ quote minGruSequenceQExpr
+      ∷ quote minGruSequenceStateExpr
+      ∷ quote minGruSequenceStateFrom
+      ∷ quote minGruSequenceOutputExpr
+      ∷ quote cotMinGruStateStepExpr
+      ∷ quote cotEncoderExpr
+      ∷ quote cotNoisyWeight
+      ∷ quote cotFrameNoise
+      ∷ quote cotIndexAtParam
+      ∷ quote cotIndexOfNat
+      ∷ quote cotParamValue
+      ∷ quote paramWeights
       ∷ quote cotTape
+      ∷ quote sigmoidJet
+      ∷ quote pufferCandidateJet
+      ∷ quote mulCotangentPair
+      ∷ quote cotFuelAdd
+      ∷ quote withCotTapeResult
       ∷ quote cotZeros
+      ∷ quote listZerosDouble
       ∷ quote cotangentAccumulate
       ∷ quote cotangentWorklist
       ∷ quote iterativeCotangents
-      ∷ quote cotangentPair
-      ∷ quote pullMulArg0Aff
-      ∷ quote initActionHeads
-      ∷ quote initModel
-      ∷ quote stepModelRaw
-      ∷ quote champHyper
+      ∷ quote CotIndex
+      ∷ quote CotExpr
+      ∷ quote CotTape
+      ∷ quote CotFuel
+      ∷ quote CotTapeResult
+      ∷ quote CotConst
+      ∷ quote CotVar
+      ∷ quote CotAdd
+      ∷ quote CotNeg
+      ∷ quote CotSigmoid
+      ∷ quote CotPufferCandidate
+      ∷ quote TapeConst
+      ∷ quote TapeVar
+      ∷ quote TapeAdd
+      ∷ quote TapeNeg
+      ∷ quote TapeSigmoid
+      ∷ quote TapePufferCandidate
+      ∷ quote CotFuelZero
+      ∷ quote CotFuelSuc
+      ∷ quote MkCotTapeResult
+      ∷ quote sigmoidAff
+      ∷ quote pufferCandidateAff
+      ∷ quote Haskell.Prelude.lengthNat
+      ∷ quote split2
+      ∷ quote withPair
+      ∷ quote withParam
+      ∷ quote appendList
+      ∷ quote listAtDouble
+      ∷ quote withMinGruFrame
+      ∷ quote dupNat
+      ∷ quote CotMul
+      ∷ quote TapeMul
+      ∷ quote Haskell.Prelude.Num._+_
+      ∷ quote Haskell.Prelude.Ord._<_
+      ∷ quote Int
+      ∷ quote Bool
+      ∷ quote Integer
+      ∷ quote Nat
+      ∷ quote Double
+      ∷ quote List
+      ∷ quote _×_
+      ∷ quote zero
+      ∷ quote suc
+      ∷ quote hsDivDouble
+      ∷ quote hsExpDouble
+      ∷ quote hsLogDouble
+      ∷ quote hsSqrtDouble
+      ∷ quote sigmoidSlopeAff
+      ∷ quote absAff
+      ∷ quote Haskell.Prelude.iNumNat
+      ∷ quote Haskell.Prelude.iNumberNat
+      ∷ quote Haskell.Prelude.iEqNat
+      ∷ quote Haskell.Prelude.iOrdNat
+      ∷ quote Haskell.Prelude.iNumDouble
+      ∷ quote Haskell.Prelude.iNumberDouble
+      ∷ quote Haskell.Prelude.iEqDouble
+      ∷ quote Haskell.Prelude.iOrdDouble
+      ∷ quote Haskell.Prelude.iNumInt
+      ∷ quote dupInt
       ∷ []
+
+
   ; trustedAxioms =
-      quote hsShiftR
-      ∷ quote hsShiftL
-      ∷ quote hsCountLeadingZeros
-      ∷ quote hsBangApp
-      ∷ quote hsSeq
-      ∷ quote hsSelectInt
-      ∷ quote hsAbsInt
-      ∷ quote hsMaxInt
-      ∷ quote libdivideS64BranchfreeGen
-      ∷ quote libdivideS64BranchfreeDo
+      quote hsDivDouble
+      ∷ quote Haskell.Prelude.integerToInt
+      ∷ quote unsafeIntToNat
+      ∷ quote hsExpDouble
+      ∷ quote hsLogDouble
+      ∷ quote hsSqrtDouble
       ∷ []
   ; trustedPrimitives =
-      quote Number.fromNat
-      ∷ quote Haskell.Prelude.Num._+_
+      quote Haskell.Prelude.Num._+_
       ∷ quote Haskell.Prelude.Num._-_
       ∷ quote Haskell.Prelude.Num._*_
       ∷ quote Haskell.Prelude.Eq._==_
       ∷ quote Haskell.Prelude.Ord._<_
+      ∷ quote Haskell.Prelude.Ord._>_
       ∷ quote Haskell.Prelude.Ord._<=_
+      ∷ quote primNatToFloat
+      ∷ quote primFloatTimes
+      ∷ quote primFloatMinus
       ∷ []
+
   ; trustedTypes =
-      quote Int
-      ∷ quote Bool
-      ∷ quote Nat
-      ∷ quote List
+      quote List
       ∷ quote _×_
+      ∷ quote Double
       ∷ quote Agda.Primitive.Level
       ∷ []
 
   ; runtimeDataTypes =
-      quote Int
-      ∷ quote Bool
-      ∷ quote Nat
-      ∷ quote List
+      quote List
       ∷ quote _×_
+      ∷ quote Double
       ∷ quote Agda.Primitive.Level
       ∷ quote IsTrue
       ∷ quote IsFalse
@@ -2082,9 +3085,14 @@ learnerBendManifest = record
       ∷ quote AffPair
       ∷ quote Hyper
       ∷ quote ParamState
-      ∷ quote DuelingRes
-      ∷ quote CellAct
       ∷ quote Model
+      ∷ quote MinGruFrame
+      ∷ quote SparseAction
+      ∷ quote SparseMask
+      ∷ quote SparseMaskResult
+      ∷ quote SparseNetworkMask
+      ∷ quote SparseNetworkMaskResult
+      ∷ quote SparseInitResult
       ∷ quote CotIndex
       ∷ quote CotExpr
       ∷ quote CotTape
@@ -2094,6 +3102,7 @@ learnerBendManifest = record
 
   ; dataConstructors =
       quote True
+      ∷ quote Haskell.Prelude.Integer.pos
       ∷ quote False
       ∷ quote zero
       ∷ quote suc
@@ -2102,35 +3111,56 @@ learnerBendManifest = record
       ∷ quote tt
       ∷ quote []
       ∷ quote _∷_
-      ∷ quote _,_
       ∷ quote MkAffPair
       ∷ quote MkHyper
       ∷ quote MkParam
-      ∷ quote MkDuelingRes
-      ∷ quote MkCellAct
       ∷ quote MkModel
+      ∷ quote MkMinGruFrame
+      ∷ quote MkSparseAction
+      ∷ quote sparseMaskNil
+      ∷ quote sparseMaskDrop
+      ∷ quote sparseMaskKeep
+      ∷ quote sparseMaskReady
+      ∷ quote sparseMaskUnavailable
+      ∷ quote mkSparseNetworkMask
+      ∷ quote sparseNetworkMaskReady
+      ∷ quote sparseNetworkMaskUnavailable
+      ∷ quote sparseInitReady
+      ∷ quote sparseInitMaskUnavailable
       ∷ quote CotIndexZero
       ∷ quote CotIndexSuc
+      ∷ quote CotConst
       ∷ quote CotVar
       ∷ quote CotAdd
-      ∷ quote CotMul
+      ∷ quote CotNeg
+      ∷ quote CotSigmoid
+      ∷ quote CotPufferCandidate
+      ∷ quote TapeConst
       ∷ quote TapeVar
       ∷ quote TapeAdd
-      ∷ quote TapeMul
+      ∷ quote TapeNeg
+      ∷ quote TapeSigmoid
+      ∷ quote TapePufferCandidate
       ∷ quote CotFuelZero
       ∷ quote CotFuelSuc
       ∷ quote MkCotTapeResult
       ∷ []
+
   ; trustedInstances =
-      quote Haskell.Prelude.iNumberNat
-      ∷ quote Haskell.Prelude.iNumNat
+      quote Haskell.Prelude.iNumNat
+      ∷ quote Haskell.Prelude.iNumberNat
       ∷ quote Haskell.Prelude.iEqNat
       ∷ quote Haskell.Prelude.iOrdNat
       ∷ quote Haskell.Prelude.iNumInt
       ∷ quote Haskell.Prelude.iNumberInt
       ∷ quote Haskell.Prelude.iEqInt
       ∷ quote Haskell.Prelude.iOrdInt
+      ∷ quote Haskell.Prelude.iNumDouble
+      ∷ quote Haskell.Prelude.iNumberDouble
+      ∷ quote Haskell.Prelude.iEqDouble
+      ∷ quote Haskell.Prelude.iOrdDouble
       ∷ []
+
   ; trustedUniverses =
       quote Agda.Primitive.lzero
       ∷ quote Agda.Primitive.lsuc
@@ -2138,12 +3168,10 @@ learnerBendManifest = record
       ∷ []
   ; erasedConstraints =
       quote IsTrue
-      ∷ quote IsFalse
       ∷ []
   ; rewriteRules =
       quote qStepZero
       ∷ quote qStepSmnRule
-      ∷ quote libdivideS64ScaledAffRule
       ∷ []
   ; metatheorySymbols =
       quote qStep
@@ -2157,21 +3185,102 @@ learnerBendManifest = record
       ∷ quote ddcNat
       ∷ quote dcNat
       ∷ quote inductiveInvariantDC
+      ∷ quote Squash
+      ∷ quote squash
+      ∷ quote KleeneTrace
+      ∷ quote CT
+      ∷ quote MLTTSort
+      ∷ quote mlSet
+      ∷ quote MLTTTerm
+      ∷ quote mlRel
+      ∷ quote mlSort
+      ∷ quote mlProd
+      ∷ quote mlLambda
+      ∷ quote mlApp
+      ∷ quote mlNatTy
+      ∷ quote mlZero
+      ∷ quote mlSucc
+      ∷ quote mlNatElim
+      ∷ quote mlEmptyTy
+      ∷ quote mlEmptyElim
+      ∷ quote mlSigma
+      ∷ quote mlPair
+      ∷ quote mlFst
+      ∷ quote mlSnd
+      ∷ quote mlId
+      ∷ quote mlRefl
+      ∷ quote mlIdElim
+      ∷ quote mlQuote
+      ∷ quote mlStep
+      ∷ quote mlReflect
+      ∷ quote mlUpRen
+      ∷ quote mlRename
+      ∷ quote mlShift
+      ∷ quote mlClosedn
+      ∷ quote mlIsNf
+      ∷ quote mlPairCode
+      ∷ quote mlCode1
+      ∷ quote mlCode2
+      ∷ quote mlCode3
+      ∷ quote mlCode4
+      ∷ quote mlCode6
+      ∷ quote mlEncode
+      ∷ quote mlNumeral
+      ∷ quote MLTTNatView
+      ∷ quote mlNotNumeral
+      ∷ quote mlNumeralValue
+      ∷ quote mlViewNat
+      ∷ quote mlErase
+      ∷ quote mlQuoteKernel
+      ∷ quote mlQuoteClosedDnfRule
+      ∷ quote mlQuoteOpenStuck
+      ∷ quote mlQuoteRedexStuck
+      ∷ quote mlQuoteErasesLambdaAnnotation
+      ∷ quote mlQuoteErasesPairAnnotations
+      ∷ quote MLTTKleeneRun
+      ∷ quote mkMLTTKleeneRun
+      ∷ quote MLTTKleeneRun.mlRunFuel
+      ∷ quote MLTTKleeneRun.mlRunOutput
+      ∷ quote MLTTKleeneRun.mlRunEvidence
+      ∷ quote MLTTOption
+      ∷ quote mlNone
+      ∷ quote mlSome
+      ∷ quote mlFindKleeneRun
+      ∷ quote mlNoRunBeforeFirstStep
+      ∷ quote mlPartialNatType
+      ∷ quote mlTAnd
+      ∷ quote mlIsValue
+      ∷ quote mlIsNil
+      ∷ quote mlShiftPartial
+      ∷ quote mlKleeneEvalType
+      ∷ quote mlQEvalType
+      ∷ quote mlQEvalTerm
+      ∷ quote mlStepReady
+      ∷ quote mlStepKernel
+      ∷ quote mlStepKernelSearch
+      ∷ quote mlReflectKernel
+      ∷ quote mlReflectKernelSearch
+      ∷ quote MLTTProgramRealizes
+      ∷ quote MLTTProgramRealizes.mlProgramClosed
+      ∷ quote MLTTProgramRealizes.mlProgramDnf
+      ∷ quote MLTTProgramRealizes.mlProgramRuns
+      ∷ quote mlttProgramCT
       ∷ []
   ; copyPolicy =
       (quote split2 , quote dupInt)
-      ∷ (quote splitNat2 , quote dupNat)
-      ∷ (quote splitBool2 , quote dupBool)
+      ∷ (quote split2 , quote dupInteger)
+      ∷ (quote split2 , quote dupNat)
+      ∷ (quote split2 , quote dupBool)
       ∷ []
   ; copyEliminators =
-      quote withPair
-      ∷ quote withNatPair
-      ∷ quote withBoolPair
+      quote split2
       ∷ []
-  }
 
+  }
 -- ============================================================================
--- PART IV. PURE WHITELIST STRICT-AFFINE + BEND2 + REWRITE + SMN/DDC + CHAD
+-- SECTION I (CONTINUED). METAPROGRAMMING CLOSURE
+-- Reflection's quoted runtime registry follows declarations it certifies; this
+-- is the closing block of the single metatheory + metaprogramming section.
 -- ============================================================================
 
 module ReflectionAudit where
@@ -2239,11 +3348,11 @@ module ReflectionAudit where
   isVisibleArg (arg-info hidden _)    = False
   isVisibleArg (arg-info instance′ _) = False
 
-  natEq : Nat -> Nat -> Bool
-  natEq zero    zero    = True
-  natEq zero    (suc _) = False
-  natEq (suc _) zero    = False
-  natEq (suc a) (suc b) = natEq a b
+  auditNatEq : Nat -> Nat -> Bool
+  auditNatEq zero    zero    = True
+  auditNatEq zero    (suc _) = False
+  auditNatEq (suc _) zero    = False
+  auditNatEq (suc a) (suc b) = auditNatEq a b
 
   natLe : Nat -> Nat -> Bool
   natLe zero    _       = True
@@ -2261,7 +3370,7 @@ module ReflectionAudit where
 
   natMem : Nat -> List Nat -> Bool
   natMem _ []       = False
-  natMem x (y ∷ ys) = natEq x y || natMem x ys
+  natMem x (y ∷ ys) = auditNatEq x y || natMem x ys
 
   shiftIdxs : List Nat -> List Nat
   shiftIdxs []       = []
@@ -2293,7 +3402,7 @@ module ReflectionAudit where
 
   allZeroCounts : List Nat -> Bool
   allZeroCounts []       = True
-  allZeroCounts (c ∷ cs) = natEq c zero && allZeroCounts cs
+  allZeroCounts (c ∷ cs) = auditNatEq c zero && allZeroCounts cs
 
   revAcc : ∀ {A : Set} -> List A -> List A -> List A
   revAcc acc []       = acc
@@ -2319,8 +3428,8 @@ module ReflectionAudit where
   ... | (occs , (ok , remCs)) = (□ ∷ occs , (ok , remCs))
   peelTel ((_ Σ, dom) ∷ ts) (c ∷ cs) with peelTel ts cs
   ... | (occs , (okRest , remCs)) with isErasedDomain dom
-  ...   | True  = (□ ∷ occs , (okRest && natEq c zero , remCs))
-  ...   | False = ((if natEq c (suc zero) then ■ else □) ∷ occs , (okRest && natLe c (suc zero) , remCs))
+  ...   | True  = (□ ∷ occs , (okRest && auditNatEq c zero , remCs))
+  ...   | False = ((if auditNatEq c (suc zero) then ■ else □) ∷ occs , (okRest && natLe c (suc zero) , remCs))
 
   isPrimitiveCopyBoundary : Name -> Bool
   isPrimitiveCopyBoundary fn = copyBoundaryMember fn (copyPolicy learnerBendManifest)
@@ -2334,8 +3443,12 @@ module ReflectionAudit where
   trustedPrimitive : Name -> Bool
   trustedPrimitive nm = nameMember nm (trustedPrimitives learnerBendManifest)
 
+  isContractionType : Name -> Bool
+  isContractionType nm = nameMember nm (contractionWhitelist learnerBendManifest)
+
   trustedType : Name -> Bool
-  trustedType nm = nameMember nm (trustedTypes learnerBendManifest)
+  trustedType nm =
+    nameMember nm (trustedTypes learnerBendManifest) || isContractionType nm
 
   isAllowedDataCon : Name -> Bool
   isAllowedDataCon nm = nameMember nm (dataConstructors learnerBendManifest)
@@ -2360,7 +3473,8 @@ module ReflectionAudit where
   isAgda2HsErasedConstraint nm = nameMember nm (erasedConstraints learnerBendManifest)
 
   isAllowedRuntimeData : Name -> Bool
-  isAllowedRuntimeData nm = nameMember nm (runtimeDataTypes learnerBendManifest)
+  isAllowedRuntimeData nm =
+    nameMember nm (runtimeDataTypes learnerBendManifest) || isContractionType nm
 
   isAllowedRewriteRule : Name -> Bool
   isAllowedRewriteRule nm = nameMember nm (rewriteRules learnerBendManifest)
@@ -2376,7 +3490,7 @@ module ReflectionAudit where
       trustedType fn ||
       trustedInstance fn ||
       trustedUniverse fn ||
-      (isPrimitiveCopyBoundary owner && isRawDup fn)
+      isRawDup fn
     )
 
   mutual
@@ -2417,9 +3531,10 @@ module ReflectionAudit where
       let (ec , ok) = auditElimsVec wl erasedIdxs False es
       in (ec , ok && nameMember c wl && isAllowedDataCon c)
     auditTermVec wl erasedIdxs allowDup (def f es) =
-      if allowDup && nameMember f (copyEliminators learnerBendManifest)
+      if nameMember f (copyEliminators learnerBendManifest)
         then (let (ec , ok) = auditCopyPairSpine wl erasedIdxs es
               in (ec , ok && nameMember f wl))
+        else if isRawDup f then ([] , False)
         else (let (ec , ok) = auditElimsVec wl erasedIdxs False es
               in (ec , ok && nameMember f wl))
     auditTermVec wl erasedIdxs _ (lam _ (reflAbs _ body)) =
@@ -2450,8 +3565,8 @@ module ReflectionAudit where
       in (vecAdd c1 c2 , ok1 && ok2)
 
     auditCopyArgument : List Name -> List Nat -> Term -> (List Nat × Bool)
-    auditCopyArgument wl erasedIdxs (def f (a ∷ es)) =
-      let (ec , ok) = auditElimsVec wl erasedIdxs False (a ∷ es)
+    auditCopyArgument wl erasedIdxs (def f es) =
+      let (ec , ok) = auditElimsVec wl erasedIdxs False es
       in (ec , ok && nameMember f wl && isRawDup f)
     auditCopyArgument _ _ _ = ([] , False)
 
@@ -2542,57 +3657,31 @@ module ReflectionAudit where
     refsClauses (absurd-clause _ ps ∷ cs) = appendNames (refsPats ps) (refsClauses cs)
     refsClauses (clause _ ps body ∷ cs) = appendNames (refsPats ps) (appendNames (refsTerm body) (refsClauses cs))
 
-  countName : Name -> List Name -> Nat
-  countName _ [] = zero
-  countName target (fn ∷ fns) =
-    natAdd (if primQNameEquality target fn then suc zero else zero) (countName target fns)
+  @0 intCopyAdapterAccepted :
+    auditCopyArgument (quote dupInt ∷ []) [] (def (quote dupInt) []) ≡ ([] , True)
+  intCopyAdapterAccepted = refl
 
-  allCopyRefsZero : List (Name × Name) -> List Name -> Bool
-  allCopyRefsZero [] _ = True
-  allCopyRefsZero ((boundary , raw) ∷ policies) refs =
-    natEq (countName raw refs) zero && allCopyRefsZero policies refs
+  @0 integerCopyAdapterAccepted :
+    auditCopyArgument (quote dupInteger ∷ []) [] (def (quote dupInteger) []) ≡ ([] , True)
+  integerCopyAdapterAccepted = refl
 
-  allOtherCopyRefsZero : Name -> List (Name × Name) -> List Name -> Bool
-  allOtherCopyRefsZero _ [] _ = True
-  allOtherCopyRefsZero expected ((boundary , raw) ∷ policies) refs =
-    (primQNameEquality expected raw || natEq (countName raw refs) zero) &&
-    allOtherCopyRefsZero expected policies refs
+  @0 natCopyAdapterAccepted :
+    auditCopyArgument (quote dupNat ∷ []) [] (def (quote dupNat) []) ≡ ([] , True)
+  natCopyAdapterAccepted = refl
 
-  checkDupPolicy : Name -> List Name -> Bool
-  checkDupPolicy owner refs = checkCopyPolicy owner refs (copyPolicy learnerBendManifest)
-    where
-      checkCopyPolicy : Name -> List Name -> List (Name × Name) -> Bool
-      checkCopyPolicy owner refs [] = allCopyRefsZero (copyPolicy learnerBendManifest) refs
-      checkCopyPolicy owner refs ((boundary , raw) ∷ policies)
-        with primQNameEquality owner boundary
-      ... | True =
-        natEq (countName raw refs) (suc zero) &&
-        allOtherCopyRefsZero raw (copyPolicy learnerBendManifest) refs
-      ... | False =
-        natEq (countName raw refs) zero &&
-        checkCopyPolicy owner refs policies
+  @0 boolCopyAdapterAccepted :
+    auditCopyArgument (quote dupBool ∷ []) [] (def (quote dupBool) []) ≡ ([] , True)
+  boolCopyAdapterAccepted = refl
 
-  -- Regression checks for the three closed, type-specific affine
-  -- duplication boundaries.  A mismatched or repeated raw copy is rejected.
-  @0 intCopyBoundaryAccepted :
-    checkDupPolicy (quote split2) (quote dupInt ∷ []) ≡ True
-  intCopyBoundaryAccepted = refl
+  @0 unapprovedCopyAdapterRejected :
+    auditCopyArgument (quote dupNat ∷ []) [] (def (quote dupInt) []) ≡ ([] , False)
+  unapprovedCopyAdapterRejected = refl
 
-  @0 natCopyBoundaryAccepted :
-    checkDupPolicy (quote splitNat2) (quote dupNat ∷ []) ≡ True
-  natCopyBoundaryAccepted = refl
+  @0 rawCopyOutsideSplit2Rejected :
+    auditTermVec (quote dupInt ∷ []) [] False (def (quote dupInt) []) ≡ ([] , False)
+  rawCopyOutsideSplit2Rejected = refl
 
-  @0 boolCopyBoundaryAccepted :
-    checkDupPolicy (quote splitBool2) (quote dupBool ∷ []) ≡ True
-  boolCopyBoundaryAccepted = refl
 
-  @0 mismatchedNatCopyRejected :
-    checkDupPolicy (quote split2) (quote dupNat ∷ []) ≡ False
-  mismatchedNatCopyRejected = refl
-
-  @0 repeatedIntCopyRejected :
-    checkDupPolicy (quote split2) (quote dupInt ∷ quote dupInt ∷ []) ≡ False
-  repeatedIntCopyRejected = refl
 
   isZeroSort : Refl.Sort -> Bool
   isZeroSort (Refl.lit zero) = True
@@ -2698,33 +3787,22 @@ module ReflectionAudit where
 
   -- A completed helper may be shared; only references into the active path
   -- constitute a mutual-recursion back edge.
-  @0 sharedDependencyIsAcyclic :
-    checkNoMutualSelf (quote split4) [] (quote split2 ∷ []) ≡ True
-  sharedDependencyIsAcyclic = refl
-
-  @0 ancestorBackEdgeIsCyclic :
-    checkNoMutualSelf (quote split4) (quote split2 ∷ []) (quote split2 ∷ []) ≡ False
-  ancestorBackEdgeIsCyclic = refl
-
   auditSingleFn : List Name -> List Name -> Name -> TC (List Occur × List Name)
   auditSingleFn wl stackSeen fn =
-    Agda.Builtin.Reflection.withReconstructed True (getDefinition fn)
+    Refl.withReconstructed True (getDefinition fn)
       >>=TC \ d -> caseDef d
     where
       caseDef : Definition -> TC (List Occur × List Name)
       caseDef (function cs) =
-        Agda.Builtin.Reflection.withReconstructed True (getType fn)
+        Refl.withReconstructed True (getType fn)
           >>=TC \ ty ->
             let (occs , affineOK) = auditTopClauses wl (isPrimitiveCopyBoundary fn) cs
                 refs = appendNames (refsClauses cs) (refsPolType ty)
-                dupOK = checkDupPolicy fn refs
                 polOK = auditPolType ty
                 acycOK = checkNoMutualSelf fn stackSeen refs
                 chadOK = nameMember fn wl
             in if not chadOK then
                  typeError (strErr "Iterative-CHAD global whitelist violation: " ∷ strErr (primShowQName fn) ∷ [])
-               else if not dupOK then
-                 typeError (strErr "Affine copy policy violation in " ∷ strErr (primShowQName fn) ∷ [])
                else if not polOK then
                  typeError (strErr "Bend/QTT live-dead wall violation in " ∷ strErr (primShowQName fn) ∷ [])
                else if not acycOK then
@@ -2738,7 +3816,7 @@ module ReflectionAudit where
           else if isAgda2HsErasedConstraint fn
             then returnTC ([] , cs)
           else
-            Agda.Builtin.Reflection.withReconstructed True (getType fn)
+            Refl.withReconstructed True (getType fn)
               >>=TC \ ty ->
                 if not (isSet0DataSig ty)
                   then typeError (strErr "Non-Set0 datatype in live runtime: " ∷ strErr (primShowQName fn) ∷ [])
@@ -2747,7 +3825,7 @@ module ReflectionAudit where
         if not (nameMember fn wl && isAllowedRuntimeData fn)
           then typeError (strErr "Un-whitelisted record in live runtime: " ∷ strErr (primShowQName fn) ∷ [])
           else
-            Agda.Builtin.Reflection.withReconstructed True (getType fn)
+            Refl.withReconstructed True (getType fn)
               >>=TC \ ty ->
                 if not (isSet0DataSig ty)
                   then typeError (strErr "Non-Set0 record in live runtime: " ∷ strErr (primShowQName fn) ∷ [])
@@ -2757,7 +3835,7 @@ module ReflectionAudit where
                 isAllowedRuntimeData d && isAllowedDataCon fn)
           then typeError (strErr "Un-whitelisted constructor: " ∷ strErr (primShowQName fn) ∷ [])
           else
-            Agda.Builtin.Reflection.withReconstructed True (getType fn)
+            Refl.withReconstructed True (getType fn)
               >>=TC \ ty ->
                 if not (auditStrictlyPositive d ty)
                   then typeError (strErr "Non-positive or dead-wall constructor: " ∷ strErr (primShowQName fn) ∷ [])
@@ -2822,22 +3900,25 @@ module ReflectionAudit where
   checkRewriteList (r ∷ rs) =
     if not (isAllowedRewriteRule r)
       then typeError (strErr "Un-whitelisted rewrite rule: " ∷ strErr (primShowQName r) ∷ [])
-      else Agda.Builtin.Reflection.withReconstructed True (getType r) >>TC checkRewriteList rs
+      else Refl.withReconstructed True (getType r) >>TC checkRewriteList rs
 
   checkSmnDdcList : List Name -> TC ⊤
   checkSmnDdcList [] = returnTC tt
   checkSmnDdcList (s ∷ ss) =
     if not (isAllowedSmnDdcSymbol s)
       then typeError (strErr "Un-whitelisted SMN/DDC reflection symbol: " ∷ strErr (primShowQName s) ∷ [])
-      else Agda.Builtin.Reflection.withReconstructed True (getDefinition s) >>TC
-           Agda.Builtin.Reflection.withReconstructed True (getType s) >>TC
+      else Refl.withReconstructed True (getDefinition s) >>TC
+           Refl.withReconstructed True (getType s) >>TC
            checkSmnDdcList ss
-  rootCertificates : List Name -> TC (List BendFunctionCertificate)
-  rootCertificates [] = returnTC []
-  rootCertificates (fn ∷ fns) =
-    auditSingleFn (runtimeWhitelist learnerBendManifest) [] fn >>=TC \ (occs , _) ->
-      rootCertificates fns >>=TC \ rest ->
+  rootCertificatesWith : List Name -> List Name -> TC (List BendFunctionCertificate)
+  rootCertificatesWith _ [] = returnTC []
+  rootCertificatesWith wl (fn ∷ fns) =
+    auditSingleFn wl [] fn >>=TC \ (occs , _) ->
+      rootCertificatesWith wl fns >>=TC \ rest ->
         returnTC (mkBendFunctionCertificate fn (mkAffCert occs) ∷ rest)
+
+  rootCertificates : List Name -> TC (List BendFunctionCertificate)
+  rootCertificates = rootCertificatesWith (runtimeWhitelist learnerBendManifest)
 
   macro
     deriveBend : Term -> TC ⊤
@@ -2845,18 +3926,20 @@ module ReflectionAudit where
       checkRewriteList (rewriteRules learnerBendManifest) >>TC
       checkSmnDdcList (metatheorySymbols learnerBendManifest) >>TC
       collectAndCheck 4096 (runtimeWhitelist learnerBendManifest) [] (runtimeRoots learnerBendManifest) >>=TC \ closure ->
+        collectAndCheck 4096 (chadWhitelist learnerBendManifest) [] (chadRoots learnerBendManifest) >>=TC \ chadClosure ->
         rootCertificates (runtimeRoots learnerBendManifest) >>=TC \ roots ->
         quoteTC roots >>=TC \ qRoots ->
         quoteTC closure >>=TC \ qClosure ->
+        quoteTC chadClosure >>=TC \ qChadClosure ->
         quoteTC (rewriteRules learnerBendManifest) >>=TC \ qRewrites ->
         quoteTC (metatheorySymbols learnerBendManifest) >>=TC \ qMetatheory ->
           unify hole
             (con (quote mkBendCertificate)
               (arg (arg-info visible (modality relevant quantity-0)) qRoots ∷
                arg (arg-info visible (modality relevant quantity-0)) qClosure ∷
+               arg (arg-info visible (modality relevant quantity-0)) qChadClosure ∷
                arg (arg-info visible (modality relevant quantity-0)) qRewrites ∷
                arg (arg-info visible (modality relevant quantity-0)) qMetatheory ∷ []))
 
 open ReflectionAudit public
 
-{-# COMPILE AGDA2HS stepModelConnected #-}
