@@ -56,9 +56,9 @@ jobs:
             inside { print }
           ' CanonicalLearnerMonolith.agda)"
 
-          expected_imports="$(printf '%s\\n' 'import qualified Data.Bits as Bits' 'import qualified Prelude as RawPrelude' | sort)"
+          expected_imports="$(printf '%s\n' 'import qualified Data.Bits as Bits' 'import qualified Prelude as RawPrelude' | sort)"
           actual_imports="$(grep '^import qualified ' <<<"$foreign" | sort)"
-          diff -u <(printf '%s\\n' "$expected_imports") <(printf '%s\\n' "$actual_imports")
+          diff -u <(printf '%s\n' "$expected_imports") <(printf '%s\n' "$actual_imports")
 
           if grep -Eq 'Data[.](Int|Word)|(^|[^[:alnum:]_])(Int32|Int64|Word32|Word64)([^[:alnum:]_]|$)' <<<"$foreign"; then
             echo "Redundant fixed-width host import/type in Agda2HS boundary" >&2
@@ -127,7 +127,7 @@ jobs:
               *) expected="" ;;
             esac
             actual="$(rewrite_names "$file")"
-            diff -u <(printf '%s\\n' "$expected") <(printf '%s\\n' "$actual") || {
+            diff -u <(printf '%s\n' "$expected") <(printf '%s\n' "$actual") || {
               echo "Unwhitelisted or stale REWRITE pragma in $file" >&2
               exit 1
             }
