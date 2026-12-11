@@ -3418,12 +3418,12 @@ module ReflectionAudit where
   trustedPrimitive : Name -> Bool
   trustedPrimitive nm = nameMember nm (trustedPrimitives learnerBendManifest)
 
+  isContractionType : Name -> Bool
+  isContractionType nm = nameMember nm (contractionWhitelist learnerBendManifest)
+
   trustedType : Name -> Bool
   trustedType nm =
     nameMember nm (trustedTypes learnerBendManifest) || isContractionType nm
-
-  isContractionType : Name -> Bool
-  isContractionType nm = nameMember nm (contractionWhitelist learnerBendManifest)
 
   isAllowedDataCon : Name -> Bool
   isAllowedDataCon nm = nameMember nm (dataConstructors learnerBendManifest)
