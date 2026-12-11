@@ -1,6 +1,4 @@
 {-# OPTIONS
---type-in-type
---two-level
 --rewriting
 --confluence-check
 --no-eta-equality
