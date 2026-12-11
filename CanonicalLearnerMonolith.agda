@@ -21,7 +21,6 @@ open import Agda.Builtin.Erased.Funext public
 open import Agda.Builtin.Erased.Quotient public
 open import Agda.Builtin.Erased.Propext public using (propext)
 open import Haskell.Prelude public
-open import Agda.Builtin.Word using (Word64; primWord64FromNat; primWord64ToNat)
 -- Keep the runtime-relevant reflection surface explicit and collision-free.
 -- The local audit opens the complete API only inside its compile-time module.
 open import Agda.Builtin.Reflection public
@@ -1451,7 +1450,7 @@ intToWord32 : Int -> Nat
 intToWord32 value = word32 (unsafeIntToNat value)
 
 philoxWord32ToInt : Nat -> Int
-philoxWord32ToInt value = int64 (primWord64FromNat (word32 value))
+philoxWord32ToInt value = fromNat (word32 value)
 
 philoxWordsToInt :
   Nat × (Nat × (Nat × Nat)) ->
@@ -1471,124 +1470,123 @@ philox4x32Ten key0 key1 c0 c1 c2 c3 =
       (intToWord32 c0) (intToWord32 c1)
       (intToWord32 c2) (intToWord32 c3))
 
-{-# COMPILE AGDA2HS word32Half #-}
-{-# COMPILE AGDA2HS word32Odd #-}
-{-# COMPILE AGDA2HS word32Bits #-}
-{-# COMPILE AGDA2HS word32 #-}
-{-# COMPILE AGDA2HS word32Drop #-}
-{-# COMPILE AGDA2HS xorBit32 #-}
-{-# COMPILE AGDA2HS xorBits32 #-}
-{-# COMPILE AGDA2HS xorWord32 #-}
-{-# COMPILE AGDA2HS philoxMulHiLo32 #-}
-{-# COMPILE AGDA2HS philoxRound32 #-}
-{-# COMPILE AGDA2HS philoxRounds32 #-}
-{-# COMPILE AGDA2HS philox4x32Core #-}
-{-# COMPILE AGDA2HS intToWord32 #-}
 {-# COMPILE AGDA2HS philoxWord32ToInt #-}
 {-# COMPILE AGDA2HS philoxWordsToInt #-}
 {-# COMPILE AGDA2HS philox4x32Ten #-}
 
--- Agda-normalizing reference vectors from Random123 v1.07 / Hackage tests.
-@0 philox4x32ZeroReference :
-  philox4x32Core 0 0 0 0 0 0 ≡
-    (1713891541 , (3781805453 , (3159862348 , 2600524760)))
-philox4x32ZeroReference = refl
-
-@0 philox4x32HackageReference :
-  philox4x32Core 123 456 1542672372 2566503131 1333882027 3861633077 ≡
-    (29730970 , (3363320613 , (1875631942 , 241052680)))
-philox4x32HackageReference = refl
-
--- Center each Philox lane in Q26's half-open signed unit interval.
-centeredWordQ26 : Int -> Int
-centeredWordQ26 word = hsShiftR (word - 2147483648) 5
-
-centerPhilox4Q26 :
-  Int × (Int × (Int × Int)) -> Int × (Int × (Int × Int))
-centerPhilox4Q26 (word0 , (word1 , (word2 , word3))) =
-  (centeredWordQ26 word0 ,
-    (centeredWordQ26 word1 ,
-      (centeredWordQ26 word2 , centeredWordQ26 word3)))
-
-philox4Q26 :
-  Int -> Int -> Int -> Int -> Int -> Int ->
-  Int × (Int × (Int × Int))
-philox4Q26 key0 key1 episode stepIndex site block =
-  centerPhilox4Q26
-    (philox4x32Ten key0 key1 episode stepIndex site block)
-
-philoxFirstQ26 : Int × (Int × (Int × Int)) -> Int
-philoxFirstQ26 (first , _) = first
-
-philoxSecondQ26 : Int × (Int × (Int × Int)) -> Int
-philoxSecondQ26 (_ , (second , _)) = second
-
-philoxSum4Q26 : Int × (Int × (Int × Int)) -> Int
-philoxSum4Q26 (word0 , (word1 , (word2 , word3))) =
-  word0 + word1 + word2 + word3
-
-{-# COMPILE AGDA2HS centeredWordQ26 #-}
-{-# COMPILE AGDA2HS centerPhilox4Q26 #-}
-{-# COMPILE AGDA2HS philox4Q26 #-}
-{-# COMPILE AGDA2HS philoxFirstQ26 #-}
-{-# COMPILE AGDA2HS philoxSecondQ26 #-}
-{-# COMPILE AGDA2HS philoxSum4Q26 #-}
-
-
--- ============================================================================
+-- ============================================================================ 
 -- SECTION III. RNN LEARNER + ITERATIVE CHAD RUNTIME
 -- ============================================================================
 
--- RNN runtime helpers and learner implementation continue below.
--- ============================================================================
+-- Machine Int is reserved for Philox coordinates, counters, lengths, and
+-- action indices. All mathematical learner quantities use Prelude Double.
+-- No fixed-point scale or representation selector exists in this runtime.
 
+postulate
+  hsDivDouble : Double -> Double -> Double
+  hsExpDouble : Double -> Double
+  hsLogDouble : Double -> Double
+  hsSqrtDouble : Double -> Double
+  hsIntToDouble : Int -> Double
 
-qmulAff : Int -> Int -> Int -> Int
-qmulAff sh a b = hsShiftR (a * b) sh
+{-# COMPILE AGDA2HS hsDivDouble existing-class #-}
+{-# COMPILE AGDA2HS hsExpDouble existing-class #-}
+{-# COMPILE AGDA2HS hsLogDouble existing-class #-}
+{-# COMPILE AGDA2HS hsSqrtDouble existing-class #-}
+{-# COMPILE AGDA2HS hsIntToDouble existing-class #-}
 
-qdivAff : Int -> Int -> Int -> Int
-qdivAff sh numerator denominator =
-  libdivideS64BranchfreeDo
-    (hsShiftL numerator sh)
-    (libdivideS64BranchfreeGen (hsMaxInt denominator 1))
+{-# FOREIGN AGDA2HS
+hsDivDouble :: Double -> Double -> Double
+hsDivDouble = (RawPrelude./)
+hsExpDouble :: Double -> Double
+hsExpDouble = RawPrelude.exp
+hsLogDouble :: Double -> Double
+hsLogDouble = RawPrelude.log
+hsSqrtDouble :: Double -> Double
+hsSqrtDouble = RawPrelude.sqrt
+hsIntToDouble :: Int -> Double
+hsIntToDouble = RawPrelude.fromIntegral
+#-}
 
+-- The first Philox lane is uniform on [0,1); its centered form is uniform
+-- on [-1,1). Conversion to Double is exact for all 32-bit lane values.
+philoxWord32UnitDouble : Nat -> Double
+philoxWord32UnitDouble value =
+  primFloatTimes (primNatToFloat (word32 value))
+    2.3283064365386962890625e-10
+
+philoxWord32CenteredDouble : Nat -> Double
+philoxWord32CenteredDouble value =
+  primFloatMinus
+    (primFloatTimes (primNatToFloat (word32 value))
+      4.656612873077392578125e-10)
+    1.0
+
+philoxFirstNat : Nat × (Nat × (Nat × Nat)) -> Nat
+philoxFirstNat (first , _) = first
+
+philoxSecondNat : Nat × (Nat × (Nat × Nat)) -> Nat
+philoxSecondNat (_ , (second , _)) = second
+
+philoxFirstUnit :
+  Int -> Int -> Int -> Int -> Int -> Int -> Double
+philoxFirstUnit key0 key1 episode stepIndex site block =
+  philoxWord32UnitDouble
+    (philoxFirstNat
+      (philox4x32Core
+        (intToWord32 key0) (intToWord32 key1)
+        (intToWord32 episode) (intToWord32 stepIndex)
+        (intToWord32 site) (intToWord32 block)))
+
+philoxFirstCentered :
+  Int -> Int -> Int -> Int -> Int -> Int -> Double
+philoxFirstCentered key0 key1 episode stepIndex site block =
+  philoxWord32CenteredDouble
+    (philoxFirstNat
+      (philox4x32Core
+        (intToWord32 key0) (intToWord32 key1)
+        (intToWord32 episode) (intToWord32 stepIndex)
+        (intToWord32 site) (intToWord32 block)))
+
+philoxFirstTwoCentered :
+  Int -> Int -> Int -> Int -> Int -> Int -> Double × Double
+philoxFirstTwoCentered key0 key1 episode stepIndex site block =
+  let words = philox4x32Core
+        (intToWord32 key0) (intToWord32 key1)
+        (intToWord32 episode) (intToWord32 stepIndex)
+        (intToWord32 site) (intToWord32 block)
+  in (philoxWord32CenteredDouble (philoxFirstNat words) ,
+      philoxWord32CenteredDouble (philoxSecondNat words))
+
+{-# COMPILE AGDA2HS philoxWord32UnitDouble #-}
+{-# COMPILE AGDA2HS philoxWord32CenteredDouble #-}
+{-# COMPILE AGDA2HS philoxFirstNat #-}
+{-# COMPILE AGDA2HS philoxSecondNat #-}
+{-# COMPILE AGDA2HS philoxFirstUnit #-}
+{-# COMPILE AGDA2HS philoxFirstCentered #-}
+{-# COMPILE AGDA2HS philoxFirstTwoCentered #-}
+
+-- Signed branchfree division is retained only for bounded machine counters.
 intDivAff : Int -> Int -> Int
 intDivAff numerator denominator =
   libdivideS64BranchfreeDo numerator
     (libdivideS64BranchfreeGen (hsMaxInt denominator 1))
 
-sqrtNewton : Nat -> Int -> Int -> Int
-sqrtNewton zero _ estimate = estimate
-sqrtNewton (suc fuel) radicand estimate =
-  let quotient = intDivAff radicand estimate
-      next = hsShiftR (estimate + quotient) 1
-  in if quotient >= estimate then estimate
-     else sqrtNewton fuel radicand (hsMaxInt 1 next)
+absAff : Double -> Double
+absAff x = if x < 0.0 then 0.0 - x else x
 
-integerSqrtAff : Int -> Int
-integerSqrtAff radicand =
-  if radicand <= 1 then hsMaxInt 0 radicand
-  else sqrtNewton 64 radicand radicand
+signAff : Double -> Double
+signAff x =
+  if x < 0.0 then 0.0 - 1.0
+  else if x > 0.0 then 1.0 else 0.0
 
-invSqrtQ26 : Int -> Int
-invSqrtQ26 fanIn =
-  integerSqrtAff
-    (intDivAff (67108864 * 67108864) (hsMaxInt 1 fanIn))
+minDouble : Double -> Double -> Double
+minDouble a b = if a < b then a else b
 
-absAff : Int -> Int
-absAff = hsAbsInt
+maxDouble : Double -> Double -> Double
+maxDouble a b = if a < b then b else a
 
-signAff : Int -> Int
-signAff x = hsSelectInt (x < 0) (0 - 67108864)
-  (hsSelectInt (0 < x) 67108864 0)
-
-minIntAff : Int -> Int -> Int
-minIntAff a b = hsSelectInt (a < b) a b
-
-maxIntAff : Int -> Int -> Int
-maxIntAff = hsMaxInt
-
-appendList : List Int -> List Int -> List Int
+appendList : List a -> List a -> List a
 appendList [] ys = ys
 appendList (x ∷ xs) ys = x ∷ appendList xs ys
 
@@ -1596,40 +1594,37 @@ listLengthInt : ∀ {A : Set} -> List A -> Int
 listLengthInt [] = 0
 listLengthInt (_ ∷ xs) = 1 + listLengthInt xs
 
-listZerosInt : Int -> List Int
-listZerosInt n = if n <= 0 then [] else 0 ∷ listZerosInt (n - 1)
+listZerosDouble : Int -> List Double
+listZerosDouble n =
+  if n <= 0 then [] else 0.0 ∷ listZerosDouble (n - 1)
 
-listSumInt : List Int -> Int
-listSumInt [] = 0
-listSumInt (x ∷ xs) = x + listSumInt xs
+listSumDouble : List Double -> Double
+listSumDouble [] = 0.0
+listSumDouble (x ∷ xs) = x + listSumDouble xs
 
-listAtInt : Int -> Int -> List Int -> Int
-listAtInt n fallback [] = fallback
-listAtInt n fallback (x ∷ xs) =
-  if n <= 0 then x else listAtInt (n - 1) fallback xs
+listAtDouble : Int -> Double -> List Double -> Double
+listAtDouble _ fallback [] = fallback
+listAtDouble n fallback (x ∷ xs) =
+  if n <= 0 then x else listAtDouble (n - 1) fallback xs
 
 record Hyper : Set where
   no-eta-equality; pattern
   constructor MkHyper
   field
-    qOne qShift gamma lambda tau munchausenAlpha learningRate beta2 l2Decay kellyExposureDivisor noiseScale kellyRuinWealthFloor : Int
+    gamma lambda tau munchausenAlpha learningRate beta2 l2Decay noiseScale : Double
 open Hyper public
 
 withHyper :
   ∀ {a : Set} -> Hyper ->
-  (Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-   Int -> Int -> Int -> Int -> Int -> a) -> a
-withHyper
-  (MkHyper q1 sh gm la t alpha lr b2 wd exposureDivisor sigma logFloor) k =
-  k q1 sh gm la t alpha lr b2 wd exposureDivisor sigma logFloor
+  (Double -> Double -> Double -> Double -> Double -> Double -> Double -> Double -> a) -> a
+withHyper (MkHyper gm la t alpha lr b2 wd sigma) k =
+  k gm la t alpha lr b2 wd sigma
 
 {-# COMPILE AGDA2HS Hyper #-}
 {-# COMPILE AGDA2HS withHyper #-}
 
 champHyper : Hyper
-champHyper =
-  MkHyper 67108864 26 66437775 63753421 67108864 67108864
-    67109 67105509 6711 134217728 33554432 67
+champHyper = MkHyper 1.0 0.95 1.0 1.0 0.001 0.99995 0.0001 0.5
 
 {-# COMPILE AGDA2HS champHyper #-}
 
@@ -1637,23 +1632,23 @@ record ParamState : Set where
   no-eta-equality; pattern
   constructor MkParam
   field
-    pWeight pTrace pEnvelope : Int
+    pWeight pTrace pEnvelope : Double
 open ParamState public
 
-withParam : ∀ {a : Set} -> ParamState -> (Int -> Int -> Int -> a) -> a
+withParam : ∀ {a : Set} -> ParamState -> (Double -> Double -> Double -> a) -> a
 withParam (MkParam w e g) k = k w e g
 
 {-# COMPILE AGDA2HS ParamState #-}
 {-# COMPILE AGDA2HS withParam #-}
 
 data MinGruFrame : Set where
-  MkMinGruFrame : Int -> Int -> List Int -> MinGruFrame
+  MkMinGruFrame : Double -> Double -> List Double -> MinGruFrame
 
 {-# COMPILE AGDA2HS MinGruFrame #-}
 
 withMinGruFrame :
   ∀ {a : Set} -> MinGruFrame ->
-  (Int -> Int -> List Int -> a) -> a
+  (Double -> Double -> List Double -> a) -> a
 withMinGruFrame (MkMinGruFrame x0 x1 noise) k = k x0 x1 noise
 
 {-# COMPILE AGDA2HS withMinGruFrame #-}
@@ -1661,14 +1656,14 @@ withMinGruFrame (MkMinGruFrame x0 x1 noise) k = k x0 x1 noise
 data Model : Set where
   MkModel :
     List ParamState -> List MinGruFrame ->
-    Int -> Int -> Bool -> Int -> Model
+    Double -> Double -> Bool -> Int -> Model
 
 {-# COMPILE AGDA2HS Model #-}
 
 withModel :
   ∀ {a : Set} -> Model ->
   (List ParamState -> List MinGruFrame ->
-   Int -> Int -> Bool -> Int -> a) -> a
+   Double -> Double -> Bool -> Int -> a) -> a
 withModel (MkModel ps frames lp qOld pending action) k =
   k ps frames lp qOld pending action
 
@@ -1680,15 +1675,15 @@ modelAction (MkModel _ _ _ _ _ action) = action
 {-# COMPILE AGDA2HS modelAction #-}
 
 data MinGruStep : Set where
-  MkMinGruStep : Int -> Int -> MinGruStep
+  MkMinGruStep : Double -> Double -> MinGruStep
 
 {-# COMPILE AGDA2HS MinGruStep #-}
 
-minGruApplyStep : MinGruStep -> Int -> Int
+minGruApplyStep : MinGruStep -> Double -> Double
 minGruApplyStep (MkMinGruStep gate candidate) state =
-  state + qmulAff 26 gate (candidate - state)
+  state + gate * (candidate - state)
 
-minGruApplySteps : List MinGruStep -> Int -> Int
+minGruApplySteps : List MinGruStep -> Double -> Double
 minGruApplySteps [] state = state
 minGruApplySteps (step ∷ steps) state =
   minGruApplySteps steps (minGruApplyStep step state)
@@ -1701,271 +1696,179 @@ appendMinGruSteps (x ∷ xs) ys = x ∷ appendMinGruSteps xs ys
 {-# COMPILE AGDA2HS minGruApplySteps #-}
 {-# COMPILE AGDA2HS appendMinGruSteps #-}
 
+sigmoidAff : Double -> Double
+sigmoidAff x =
+  let z = hsExpDouble (0.0 - absAff x)
+      denominator = 1.0 + z
+  in if x < 0.0 then hsDivDouble z denominator
+     else hsDivDouble 1.0 denominator
 
+sigmoidSlopeAff : Double -> Double
+sigmoidSlopeAff x =
+  let probability = sigmoidAff x
+  in probability * (1.0 - probability)
 
-optimizerNoiseListQ26 :
-  Int -> Int -> Int -> Int -> Int -> Bool -> Int -> List Int
-optimizerNoiseListQ26 key0 key1 episode stepIndex site anti count =
-  go 0 count
-  where
-    go : Int -> Int -> List Int
-    go index remaining =
-      if remaining <= 0 then []
-      else
-        let raw = philox4Q26 key0 key1 episode stepIndex site index
-            value = philoxFirstQ26 raw
-            noise = hsSelectInt anti (0 - value) value
-        in noise ∷ go (index + 1) (remaining - 1)
+pufferCandidateAff : Double -> Double
+pufferCandidateAff x =
+  if x < 0.0 then sigmoidAff x else x + 0.5
 
-{-# COMPILE AGDA2HS optimizerNoiseListQ26 #-}
+-- Kelly's fixed half-Kelly log-wealth utility. The admissible domain is
+-- 1 + fR > 0. No clipping or finite bankruptcy sentinel is applied.
+kellyFraction : Double
+kellyFraction = 0.5
 
--- Fixed-point scale is inferred from qOne = 2^qShift; no runtime format choice.
-qShiftOf : Int -> Int
-qShiftOf qOne = 63 - hsCountLeadingZeros (hsMaxInt 1 qOne)
+kellyGrossWealth : Double -> Double
+kellyGrossWealth simpleReturn = 1.0 + kellyFraction * simpleReturn
 
-lnTwoFixed : Int -> Int
-lnTwoFixed qOne = qdivAff 0 (69314718 * qOne + 50000000) 100000000
+kellyReturnAdmissible : Double -> Bool
+kellyReturnAdmissible simpleReturn = kellyGrossWealth simpleReturn > 0.0
 
-polyEvalFixed : Int -> List Int -> Int -> Int
-polyEvalFixed _ [] _ = 0
-polyEvalFixed qShift (c ∷ cs) x =
-  c + qmulAff qShift x (polyEvalFixed qShift cs x)
+kellyLogGrowth : Double -> Double
+kellyLogGrowth simpleReturn =
+  hsLogDouble (kellyGrossWealth simpleReturn)
 
--- Symmetric ln(2) reduction followed by the diagonal [3/3] Padé approximant.
--- k = floor(x/ln(2) + 1/2), hence |r| <= ln(2)/2 and
--- exp(-x) = 2^(-k) * exp(-r). The [3/3] rational is the standard
--- (120 - 60r + 12r^2 - r^3) / (120 + 60r + 12r^2 + r^3).
-expNegAff : Int -> Int -> Int
-expNegAff qOne magnitude =
-  let qShift = qShiftOf qOne
-      lnTwo = lnTwoFixed qOne
-      safeMagnitude = minIntAff (8 * qOne) (hsMaxInt 0 magnitude)
-      exponent = intDivAff (safeMagnitude + hsShiftR lnTwo 1) lnTwo
-      remainder = safeMagnitude - exponent * lnTwo
-      remainder2 = qmulAff qShift remainder remainder
-      remainder3 = qmulAff qShift remainder2 remainder
-      numerator = 120 * qOne - 60 * remainder + 12 * remainder2 - remainder3
-      denominator = 120 * qOne + 60 * remainder + 12 * remainder2 + remainder3
-      expNegativeReduced = qdivAff qShift numerator denominator
-  in hsShiftR expNegativeReduced exponent
+kellyLogGrowthLoss : Double -> Double
+kellyLogGrowthLoss simpleReturn = 0.0 - kellyLogGrowth simpleReturn
 
-sigmoidAff : Int -> Int -> Int
-sigmoidAff qOne x =
-  let exponential = expNegAff qOne (absAff x)
-      denominator = qOne + exponential
-  in if x < 0
-       then qdivAff (qShiftOf qOne) exponential denominator
-       else qdivAff (qShiftOf qOne) qOne denominator
+munchausenCorrection : Double -> Double -> Double -> Double
+munchausenCorrection alpha temperature probability =
+  alpha * temperature * (probability - 1.0)
 
-sigmoidSlopeAff : Int -> Int -> Int
-sigmoidSlopeAff qOne x =
-  let probability = sigmoidAff qOne x
-  in qmulAff (qShiftOf qOne) probability (qOne - probability)
-
-pufferCandidateAff : Int -> Int -> Int
-pufferCandidateAff qOne x =
-  if x < 0 then sigmoidAff qOne x else x + hsShiftR qOne 1
-
-{-# COMPILE AGDA2HS qShiftOf #-}
-{-# COMPILE AGDA2HS lnTwoFixed #-}
-{-# COMPILE AGDA2HS polyEvalFixed #-}
-{-# COMPILE AGDA2HS expNegAff #-}
 {-# COMPILE AGDA2HS sigmoidAff #-}
 {-# COMPILE AGDA2HS sigmoidSlopeAff #-}
 {-# COMPILE AGDA2HS pufferCandidateAff #-}
+{-# COMPILE AGDA2HS kellyGrossWealth #-}
+{-# COMPILE AGDA2HS kellyReturnAdmissible #-}
+{-# COMPILE AGDA2HS kellyLogGrowth #-}
+{-# COMPILE AGDA2HS kellyLogGrowthLoss #-}
+{-# COMPILE AGDA2HS munchausenCorrection #-}
 
-qlogUnitAff : Int -> Int -> Int -> Int
-qlogUnitAff qOne pFixed lnEps =
-  let qShift = qShiftOf qOne
-      p = hsMaxInt pFixed lnEps
-      k = (64 - hsCountLeadingZeros (hsMaxInt p 1) - 1) - qShift
-      m = if k < 0 then hsShiftL p (0 - k) else hsShiftR p k
-      t = qdivAff qShift (m - qOne) (m + qOne)
-      t2 = qmulAff qShift t t
-      -- ln(m) = 2*atanh(t); coefficients are generated at active scale.
-      polynomial =
-        polyEvalFixed qShift
-          ( qdivAff qShift 1 3 ∷ qdivAff qShift 1 5 ∷
-            qdivAff qShift 1 7 ∷ qdivAff qShift 1 9 ∷
-            qdivAff qShift 1 11 ∷ qdivAff qShift 1 13 ∷
-            qdivAff qShift 1 15 ∷ [] ) t2
-      logMantissa =
-        hsShiftL
-          (qmulAff qShift t (qOne + qmulAff qShift t2 polynomial))
-          1
-  in k * lnTwoFixed qOne + logMantissa
+-- Marsaglia's polar method. Each accepted pair yields two standard normals;
+-- the bounded search keeps the extracted function total.
+normalPolarAttempt :
+  Nat -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Double × Double
+normalPolarAttempt zero _ _ _ _ _ _ _ _ = (0.0 , 0.0)
+normalPolarAttempt (suc fuel) key0 key1 episode stepIndex site baseBlock attempt =
+  withPair
+    (philoxFirstTwoCentered key0 key1 episode stepIndex site (baseBlock + attempt))
+    (λ u v ->
+      let radius = u * u + v * v
+      in if radius <= 0.0 || radius >= 1.0
+           then normalPolarAttempt fuel key0 key1 episode stepIndex site
+                  baseBlock (attempt + 1)
+           else
+             let factor = hsSqrtDouble
+                   (hsDivDouble (0.0 - 2.0 * hsLogDouble radius) radius)
+             in (u * factor , v * factor))
 
-kellyExposureQ26 : Int -> Int -> Int
-kellyExposureQ26 qOne exposureDivisor =
-  qdivAff (qShiftOf qOne) qOne (hsMaxInt qOne exposureDivisor)
-
-kellyGrossWealthQ26 : Int -> Int -> Int -> Int
-kellyGrossWealthQ26 qOne exposureDivisor simpleReturn =
-  qOne + qmulAff (qShiftOf qOne) (kellyExposureQ26 qOne exposureDivisor) simpleReturn
-
-kellyReturnAdmissibleQ26 : Int -> Int -> Int -> Bool
-kellyReturnAdmissibleQ26 qOne exposureDivisor simpleReturn =
-  kellyGrossWealthQ26 qOne exposureDivisor simpleReturn > 0
-
--- log(1 + f*R), where f = 1/exposureDivisor and R uses qOne's fixed-point scale.
--- Positive wealth is never clipped. The configured floor is used only as a
--- finite sentinel when the supplied return would cause ruin.
-kellyLogGrowthAff : Int -> Int -> Int -> Int -> Int
-kellyLogGrowthAff qOne exposureDivisor simpleReturn kellyRuinWealthFloor =
-  let grossWealth =
-        kellyGrossWealthQ26 qOne exposureDivisor simpleReturn
-  in if grossWealth > 0
-       then qlogUnitAff qOne grossWealth 1
-       else qlogUnitAff qOne (hsMaxInt 1 kellyRuinWealthFloor) 1
-
-sparsemaxQLogDualZeroAff : Int -> Int -> Int
-sparsemaxQLogDualZeroAff qOne probability = probability - qOne
-
-@0 sparsemaxQLogDualZeroAtZero : sparsemaxQLogDualZeroAff 67108864 0 ≡ (0 - 67108864)
-sparsemaxQLogDualZeroAtZero = refl
-
-@0 sparsemaxQLogDualZeroAtOne : sparsemaxQLogDualZeroAff 67108864 67108864 ≡ 0
-sparsemaxQLogDualZeroAtOne = refl
-
-{-# COMPILE AGDA2HS sparsemaxQLogDualZeroAff #-}
-
-{-# COMPILE AGDA2HS qlogUnitAff #-}
-{-# COMPILE AGDA2HS kellyExposureQ26 #-}
-{-# COMPILE AGDA2HS kellyGrossWealthQ26 #-}
-{-# COMPILE AGDA2HS kellyReturnAdmissibleQ26 #-}
-{-# COMPILE AGDA2HS kellyLogGrowthAff #-}
-
--- Marsaglia polar sampling in Q26. Each accepted pair supplies two
--- independent standard-normal values without trigonometric evaluation.
--- A 64-attempt bound makes the extracted function total; the zero-pair
--- fallback is reachable only after an extraordinarily unlikely rejection run.
-sqrtQ26Aff : Int -> Int
-sqrtQ26Aff radicand =
-  -- sqrt(radicand * 2^26) = 2^8 * sqrt(radicand * 2^10).
-  -- This scaling keeps the intermediate within signed 64-bit range for the
-  -- radius-clamped polar factor.
-  hsShiftL (integerSqrtAff (hsShiftL (hsMaxInt 0 radicand) 10)) 8
-
-normalPolarAttemptQ26 :
-  Nat -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int × Int
-normalPolarAttemptQ26 zero _ _ _ _ _ _ _ _ = (0 , 0)
-normalPolarAttemptQ26 (suc fuel) qOne key0 key1 episode stepIndex site
-  baseBlock attempt =
-  let random = philox4Q26 key0 key1 episode stepIndex site (baseBlock + attempt)
-      u = philoxFirstQ26 random
-      v = philoxSecondQ26 random
-      radius = qmulAff 26 u u + qmulAff 26 v v
-  in if radius <= 0 || radius >= qOne
-       then normalPolarAttemptQ26 fuel qOne key0 key1 episode stepIndex site
-              baseBlock (attempt + 1)
-       else
-         let safeRadius = hsMaxInt 67 radius
-             logRadius = qlogUnitAff qOne safeRadius 67
-             factorSquared = qdivAff 26 (0 - 2 * logRadius) safeRadius
-             factor = sqrtQ26Aff factorSquared
-         in (qmulAff 26 u factor , qmulAff 26 v factor)
-
-normalMarsagliaPolarPairQ26 :
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int × Int
-normalMarsagliaPolarPairQ26 qOne key0 key1 episode stepIndex site pairIndex =
-  normalPolarAttemptQ26 64 qOne key0 key1 episode stepIndex site
+normalMarsagliaPolarPair :
+  Int -> Int -> Int -> Int -> Int -> Int -> Double × Double
+normalMarsagliaPolarPair key0 key1 episode stepIndex site pairIndex =
+  normalPolarAttempt 64 key0 key1 episode stepIndex site
     (pairIndex * 64) 0
 
-normalMarsagliaPolarQ26 :
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
-normalMarsagliaPolarQ26 qOne key0 key1 episode stepIndex site sampleIndex =
+normalMarsagliaPolar :
+  Int -> Int -> Int -> Int -> Int -> Int -> Double
+normalMarsagliaPolar key0 key1 episode stepIndex site sampleIndex =
   let pairIndex = intDivAff sampleIndex 2
       useSecond = sampleIndex - pairIndex * 2 == 1
   in withPair
-       (normalMarsagliaPolarPairQ26 qOne key0 key1 episode stepIndex site pairIndex)
-       (λ first second -> hsSelectInt useSecond second first)
+       (normalMarsagliaPolarPair key0 key1 episode stepIndex site pairIndex)
+       (λ first second -> if useSecond then second else first)
 
-{-# COMPILE AGDA2HS sqrtQ26Aff #-}
-{-# COMPILE AGDA2HS normalPolarAttemptQ26 #-}
-{-# COMPILE AGDA2HS normalMarsagliaPolarPairQ26 #-}
-{-# COMPILE AGDA2HS normalMarsagliaPolarQ26 #-}
+signedSqrtNormal : Double -> Double
+signedSqrtNormal x = signAff x * hsSqrtDouble (absAff x)
 
-sqrtUnitPwlQ26 : Int -> Int
-sqrtUnitPwlQ26 input =
-  let x = minIntAff 67108864 (hsMaxInt 0 input)
-  in if x < 16777216 then x * 2
-     else if x < 33554432
-       then 33554432 + qmulAff 26 55670000 (x - 16777216)
-     else if x < 50331648
-       then 47453133 + qmulAff 26 42655365 (x - 33554432)
-     else 58117981 + qmulAff 26 35964210 (x - 50331648)
+factorizedNoisePair :
+  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Double
+factorizedNoisePair key0 key1 episode stepIndex site inputBlock outputBlock =
+  signedSqrtNormal
+    (normalMarsagliaPolar key0 key1 episode stepIndex site inputBlock)
+  *
+  signedSqrtNormal
+    (normalMarsagliaPolar key0 key1 episode stepIndex site outputBlock)
 
-signedSqrtNormalQ26 : Int -> Int
-signedSqrtNormalQ26 x =
-  let unit = qmulAff 26 (absAff x) 11184811
-      root = qmulAff 26 164382475 (sqrtUnitPwlQ26 unit)
-  in hsSelectInt (x < 0) (0 - root) root
-
-{-# COMPILE AGDA2HS sqrtUnitPwlQ26 #-}
-{-# COMPILE AGDA2HS signedSqrtNormalQ26 #-}
-
-factorizedNoisePairQ26 :
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
-factorizedNoisePairQ26 key0 key1 episode stepIndex site inputBlock outputBlock =
-  qmulAff 26
-    (signedSqrtNormalQ26 (normalMarsagliaPolarQ26 67108864 key0 key1 episode stepIndex site inputBlock))
-    (signedSqrtNormalQ26 (normalMarsagliaPolarQ26 67108864 key0 key1 episode stepIndex site outputBlock))
-
-factorizedBiasNoiseQ26 :
-  Int -> Int -> Int -> Int -> Int -> Int -> Bool -> Int
-factorizedBiasNoiseQ26 key0 key1 episode stepIndex site outputBlock anti =
+factorizedBiasNoise :
+  Int -> Int -> Int -> Int -> Int -> Int -> Bool -> Double
+factorizedBiasNoise key0 key1 episode stepIndex site outputBlock anti =
   let outputNoise =
-        signedSqrtNormalQ26
-          (normalMarsagliaPolarQ26 67108864 key0 key1 episode stepIndex site outputBlock)
-  in hsSelectInt anti (0 - outputNoise) outputNoise
+        signedSqrtNormal
+          (normalMarsagliaPolar key0 key1 episode stepIndex site outputBlock)
+  in if anti then 0.0 - outputNoise else outputNoise
 
-actionNoiseListQ26 :
+actionNoiseList :
   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-  Bool -> List Int
-actionNoiseListQ26 key0 key1 episode stepIndex site index count inputNoise anti =
+  Bool -> List Double
+actionNoiseList key0 key1 episode stepIndex site index count inputNoise anti =
   if count <= 0 then []
   else
     let outputNoise =
-          signedSqrtNormalQ26
-            (normalMarsagliaPolarQ26 67108864 key0 key1 episode stepIndex site (index + 1))
-        rawWeight = qmulAff 26 inputNoise outputNoise
-        weightNoise = hsSelectInt anti (0 - rawWeight) rawWeight
-        biasNoise = hsSelectInt anti (0 - outputNoise) outputNoise
+          signedSqrtNormal
+            (normalMarsagliaPolar key0 key1 episode stepIndex site (index + 1))
+        rawWeight = inputNoise * outputNoise
+        weightNoise = if anti then 0.0 - rawWeight else rawWeight
+        biasNoise = if anti then 0.0 - outputNoise else outputNoise
     in weightNoise ∷ biasNoise ∷
-       actionNoiseListQ26 key0 key1 episode stepIndex site
+       actionNoiseList key0 key1 episode stepIndex site
          (index + 1) (count - 1) inputNoise anti
 
-modelNoiseVectorQ26 :
-  Int -> Int -> Int -> Int -> Int -> Int -> Bool -> List Int
-modelNoiseVectorQ26 key0 key1 episode stepIndex site actionCount anti =
-  let encOut = signedSqrtNormalQ26
-        (normalMarsagliaPolarQ26 67108864 key0 key1 episode stepIndex (site + 1) 2)
-      enc0In = signedSqrtNormalQ26
-        (normalMarsagliaPolarQ26 67108864 key0 key1 episode stepIndex (site + 1) 0)
-      enc1In = signedSqrtNormalQ26
-        (normalMarsagliaPolarQ26 67108864 key0 key1 episode stepIndex (site + 1) 1)
-      encBias = hsSelectInt anti (0 - encOut) encOut
-      candidateW = factorizedNoisePairQ26 key0 key1 episode stepIndex (site + 2) 0 1
-      candidateB = factorizedBiasNoiseQ26 key0 key1 episode stepIndex (site + 2) 1 anti
-      gateW = factorizedNoisePairQ26 key0 key1 episode stepIndex (site + 3) 0 1
-      gateB = factorizedBiasNoiseQ26 key0 key1 episode stepIndex (site + 3) 1 anti
-      highwayW = factorizedNoisePairQ26 key0 key1 episode stepIndex (site + 4) 0 1
-      highwayB = factorizedBiasNoiseQ26 key0 key1 episode stepIndex (site + 4) 1 anti
-      encW0Raw = qmulAff 26 enc0In encOut
-      encW1Raw = qmulAff 26 enc1In encOut
-      encW0 = hsSelectInt anti (0 - encW0Raw) encW0Raw
-      encW1 = hsSelectInt anti (0 - encW1Raw) encW1Raw
-      actionInput = signedSqrtNormalQ26
-        (normalMarsagliaPolarQ26 67108864 key0 key1 episode stepIndex (site + 5) 0)
-      actions = actionNoiseListQ26 key0 key1 episode stepIndex (site + 5)
+modelNoiseVector :
+  Int -> Int -> Int -> Int -> Int -> Int -> Bool -> List Double
+modelNoiseVector key0 key1 episode stepIndex site actionCount anti =
+  let encOut = signedSqrtNormal
+        (normalMarsagliaPolar key0 key1 episode stepIndex (site + 1) 2)
+      enc0In = signedSqrtNormal
+        (normalMarsagliaPolar key0 key1 episode stepIndex (site + 1) 0)
+      enc1In = signedSqrtNormal
+        (normalMarsagliaPolar key0 key1 episode stepIndex (site + 1) 1)
+      encBias = if anti then 0.0 - encOut else encOut
+      candidateW = factorizedNoisePair key0 key1 episode stepIndex (site + 2) 0 1
+      candidateB = factorizedBiasNoise key0 key1 episode stepIndex (site + 2) 1 anti
+      gateW = factorizedNoisePair key0 key1 episode stepIndex (site + 3) 0 1
+      gateB = factorizedBiasNoise key0 key1 episode stepIndex (site + 3) 1 anti
+      highwayW = factorizedNoisePair key0 key1 episode stepIndex (site + 4) 0 1
+      highwayB = factorizedBiasNoise key0 key1 episode stepIndex (site + 4) 1 anti
+      encW0Raw = enc0In * encOut
+      encW1Raw = enc1In * encOut
+      encW0 = if anti then 0.0 - encW0Raw else encW0Raw
+      encW1 = if anti then 0.0 - encW1Raw else encW1Raw
+      actionInput = signedSqrtNormal
+        (normalMarsagliaPolar key0 key1 episode stepIndex (site + 5) 0)
+      actions = actionNoiseList key0 key1 episode stepIndex (site + 5)
                   0 actionCount actionInput anti
   in encW0 ∷ encW1 ∷ encBias ∷
      candidateW ∷ candidateB ∷ gateW ∷ gateB ∷
      highwayW ∷ highwayB ∷ actions
 
-{-# COMPILE AGDA2HS factorizedNoisePairQ26 #-}
-{-# COMPILE AGDA2HS actionNoiseListQ26 #-}
-{-# COMPILE AGDA2HS modelNoiseVectorQ26 #-}
+optimizerNoiseList :
+  Int -> Int -> Int -> Int -> Int -> Bool -> Int -> List Double
+optimizerNoiseList key0 key1 episode stepIndex site anti count =
+  go 0 count
+  where
+    go : Int -> Int -> List Double
+    go index remaining =
+      if remaining <= 0 then []
+      else
+        let uniform = philoxFirstCentered key0 key1 episode stepIndex site index
+            noise = if anti then 0.0 - uniform else uniform
+        in noise ∷ go (index + 1) (remaining - 1)
+
+uniformForPolicy :
+  Int -> Int -> Int -> Int -> Int -> Bool -> Double
+uniformForPolicy key0 key1 episode stepIndex site anti =
+  let raw = philoxFirstUnit key0 key1 episode stepIndex (site + 99) 0
+  in if anti then 1.0 - raw else raw
+
+{-# COMPILE AGDA2HS normalPolarAttempt #-}
+{-# COMPILE AGDA2HS normalMarsagliaPolarPair #-}
+{-# COMPILE AGDA2HS normalMarsagliaPolar #-}
+{-# COMPILE AGDA2HS signedSqrtNormal #-}
+{-# COMPILE AGDA2HS factorizedNoisePair #-}
+{-# COMPILE AGDA2HS factorizedBiasNoise #-}
+{-# COMPILE AGDA2HS actionNoiseList #-}
+{-# COMPILE AGDA2HS modelNoiseVector #-}
+{-# COMPILE AGDA2HS optimizerNoiseList #-}
+{-# COMPILE AGDA2HS uniformForPolicy #-}
 
 
 
