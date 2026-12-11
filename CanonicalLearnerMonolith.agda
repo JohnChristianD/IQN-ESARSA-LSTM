@@ -3101,12 +3101,7 @@ learnerBendManifest = record
       ∷ quote dupInt
       ∷ []
   ; trustedAxioms =
-      quote dupInt
-      ∷ quote dupInteger
-      ∷ quote dupNat
-      ∷ quote dupBool
-      ∷ quote dupDouble
-      ∷ quote hsDivDouble
+      quote hsDivDouble
       ∷ quote hsExpDouble
       ∷ quote hsLogDouble
       ∷ quote hsSqrtDouble
