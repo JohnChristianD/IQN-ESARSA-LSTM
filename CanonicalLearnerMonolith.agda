@@ -2430,8 +2430,6 @@ networkSigmaValues stdInit actionCount =
 
 data SparseInitResult : Set where
   sparseInitReady : Model -> SparseInitResult
-  sparseInitNonIntegralBudget : Nat -> Nat -> SparseInitResult
-  sparseInitTooFewRetained : Nat -> Nat -> Nat -> SparseInitResult
   sparseInitMaskUnavailable : Nat -> Nat -> SparseInitResult
 
 {-# COMPILE AGDA2HS SparseInitResult #-}
@@ -2461,20 +2459,12 @@ initModel h seed actionWeights =
   let actions = ensureActionWeights seed actionWeights
       actionCount = lengthNat actions
       totalWeights = suc (suc (suc (suc (suc actionCount))))
-      budget = divMod20 totalWeights
-      retained = fst budget
-      remainder = snd budget
-  in if natEq remainder zero
-       then if natLeBool 5 retained
-         then
-           finishSparseInit h seed actions totalWeights retained
-             (sparseNetworkMaskBuild seed actionCount retained)
-         else
-           sparseInitTooFewRetained
-             totalWeights retained 5
-       else
-         sparseInitNonIntegralBudget
-           totalWeights remainder
+      exactBudget = fst (divMod20 totalWeights)
+      retained = if natLeBool 5 exactBudget then exactBudget else 5
+  in finishSparseInit h seed actions totalWeights retained
+       (sparseNetworkMaskBuild seed actionCount retained)
+
+
 
 {-# COMPILE AGDA2HS uniformInitValue #-}
 {-# COMPILE AGDA2HS ensureActionWeights #-}
@@ -2566,16 +2556,32 @@ updateTrueOnlineTransition h key0 key1 episode stepIndex site anti
 {-# COMPILE AGDA2HS clearDutchTraces #-}
 {-# COMPILE AGDA2HS updateTrueOnlineTransition #-}
 
-natDropFive : Nat -> Nat
-natDropFive (suc (suc (suc (suc (suc n))))) = n
-natDropFive _ = zero
+natDropNine : Nat -> Nat
+natDropNine (suc (suc (suc (suc (suc (suc (suc (suc (suc n))))))))) = n
+natDropNine _ = zero
 
-{-# COMPILE AGDA2HS natDropFive #-}
+{-# COMPILE AGDA2HS natDropNine #-}
+
+natHalfPairs : Nat -> Nat
+natHalfPairs zero = zero
+natHalfPairs (suc zero) = zero
+natHalfPairs (suc (suc n)) = suc (natHalfPairs n)
+
+{-# COMPILE AGDA2HS natHalfPairs #-}
+
+@0 natHalfPairsDouble : (n : Nat) -> natHalfPairs (n + n) ≡ n
+natHalfPairsDouble zero = refl
+natHalfPairsDouble (suc n) rewrite natHalfPairsDouble n = refl
 
 minGruQActionCount : List ParamState -> Nat
 minGruQActionCount params =
-  let count = natDropFive (paramPairCount params)
+  let actionScalars = natDropNine (paramPairCount params)
+      count = natHalfPairs actionScalars
   in if natLeBool 1 count then count else 1
+
+{-# COMPILE AGDA2HS minGruQActionCount #-}
+
+
 
 stepModelRaw :
   Hyper -> Model ->
@@ -2824,9 +2830,13 @@ learnerBendManifest = record
       ∷ quote sampleSparsemaxAff
       ∷ quote withSparseAction
       ∷ quote paramPairCount
+      ∷ quote natDropNine
+      ∷ quote natHalfPairs
       ∷ quote scaleSparseScores
       ∷ quote initialParamStates
       ∷ quote natLeBool
+      ∷ quote natDropNine
+      ∷ quote natHalfPairs
       ∷ quote natEq
       ∷ quote divMod20
       ∷ quote SparseMask
@@ -2861,7 +2871,6 @@ learnerBendManifest = record
       ∷ quote stoSignUpdateList
       ∷ quote clearDutchTraces
       ∷ quote updateTrueOnlineTransition
-      ∷ quote natDropFive
       ∷ quote minGruQActionCount
       ∷ quote uniformForPolicy
       ∷ quote minGruApplyStep
@@ -2911,8 +2920,6 @@ learnerBendManifest = record
       ∷ quote sparseNetworkMaskReady
       ∷ quote sparseNetworkMaskUnavailable
       ∷ quote sparseInitReady
-      ∷ quote sparseInitNonIntegralBudget
-      ∷ quote sparseInitTooFewRetained
       ∷ quote sparseInitMaskUnavailable
       ∷ quote CotIndexZero
       ∷ quote CotIndexSuc
@@ -3133,8 +3140,6 @@ learnerBendManifest = record
       ∷ quote sparseNetworkMaskReady
       ∷ quote sparseNetworkMaskUnavailable
       ∷ quote sparseInitReady
-      ∷ quote sparseInitNonIntegralBudget
-      ∷ quote sparseInitTooFewRetained
       ∷ quote sparseInitMaskUnavailable
       ∷ quote CotIndexZero
       ∷ quote CotIndexSuc
@@ -3157,6 +3162,7 @@ learnerBendManifest = record
 
   ; trustedInstances =
       quote Haskell.Prelude.iNumNat
+      ∷ quote Haskell.Prelude.iNumberNat
       ∷ quote Haskell.Prelude.iEqNat
       ∷ quote Haskell.Prelude.iOrdNat
       ∷ quote Haskell.Prelude.iNumInt
