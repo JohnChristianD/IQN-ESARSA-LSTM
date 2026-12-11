@@ -1961,104 +1961,101 @@ minGruSequenceCotangents params frames action =
 
 
 
-data SparseAction : Set where
-  MkSparseAction : Nat -> Double -> Double -> SparseAction
+-- Tsallis entropy q*=1/2 paired with its dual q-log index q=3/2.
+-- The policy has exact full support and a rational inverse-square form.
+-- For gaps=(max(Q)-Q)/tau, solve sum 1/(z+gap)^2 = 1 and set pi_i
+-- to 1/(z+gap_i)^2. The unique root lies in (0,n].
+data TsallisAction : Set where
+  MkTsallisAction : Nat -> Double -> Double -> Double -> TsallisAction
 
-{-# COMPILE AGDA2HS SparseAction #-}
+{-# COMPILE AGDA2HS TsallisAction #-}
 
-withSparseAction :
-  ∀ {a : Set} -> SparseAction -> (Nat -> Double -> Double -> a) -> a
-withSparseAction (MkSparseAction action score probability) k =
-  k action score probability
+withTsallisAction :
+  ∀ {a : Set} -> TsallisAction ->
+  (Nat -> Double -> Double -> Double -> a) -> a
+withTsallisAction (MkTsallisAction action score probability munchausen) k =
+  k action score probability munchausen
 
-{-# COMPILE AGDA2HS withSparseAction #-}
+{-# COMPILE AGDA2HS withTsallisAction #-}
 
-sortInsertDesc : Double -> List Double -> List Double
-sortInsertDesc value [] = value ∷ []
-sortInsertDesc value (x ∷ xs) =
-  if x < value then value ∷ x ∷ xs else x ∷ sortInsertDesc value xs
+listMaxDouble : List Double -> Double
+listMaxDouble [] = 0.0
+listMaxDouble (x ∷ xs) = maxDouble x (listMaxDouble xs)
 
-sortDescDouble : List Double -> List Double
-sortDescDouble [] = []
-sortDescDouble (x ∷ xs) = sortInsertDesc x (sortDescDouble xs)
+scaleTsallisGaps : Double -> Double -> List Double -> List Double
+scaleTsallisGaps _ _ [] = []
+scaleTsallisGaps best tau (q ∷ qs) =
+  hsDivDouble (best - q) tau ∷ scaleTsallisGaps best tau qs
 
-sparseThresholdDesc : Double -> Nat -> List Double -> Double
-sparseThresholdDesc total support [] =
-  if natLeBool 1 support then
-    hsDivDouble (total - 1.0) (primNatToFloat support)
-  else 0.0
-sparseThresholdDesc total support (x ∷ xs) =
-  let candidate =
-        hsDivDouble (total + x - 1.0) (primNatToFloat (suc support))
-  in if x > candidate
-       then sparseThresholdDesc (total + x) (suc support) xs
-       else if natLeBool 1 support then
-              hsDivDouble (total - 1.0) (primNatToFloat support)
-            else 0.0
+tsallisWeightsAt : Double -> List Double -> List Double
+tsallisWeightsAt _ [] = []
+tsallisWeightsAt offset (gap ∷ gaps) =
+  let inverse = hsDivDouble 1.0 (offset + gap)
+  in inverse * inverse ∷ tsallisWeightsAt offset gaps
 
-sparseRawProbs : Double -> List Double -> List Double
-sparseRawProbs _ [] = []
-sparseRawProbs tau (q ∷ qs) =
-  maxDouble 0.0 (q - tau) ∷ sparseRawProbs tau qs
+tsallisMassAt : Double -> List Double -> Double
+tsallisMassAt offset gaps = listSumDouble (tsallisWeightsAt offset gaps)
 
-scaleSparseProbs : Double -> List Double -> List Double
-scaleSparseProbs _ [] = []
-scaleSparseProbs total (p ∷ ps) =
-  hsDivDouble p total ∷ scaleSparseProbs total ps
+tsallisBisect : List Nat -> List Double -> Double -> Double -> Double
+tsallisBisect [] _ _ upper = upper
+tsallisBisect (_ ∷ fuel) gaps lower upper =
+  let middle = (lower + upper) * 0.5
+  in if middle == lower || middle == upper
+       then upper
+       else if tsallisMassAt middle gaps > 1.0
+         then tsallisBisect fuel gaps middle upper
+         else tsallisBisect fuel gaps lower middle
 
-addSparseResidual : Double -> List Double -> List Double
-addSparseResidual _ [] = []
-addSparseResidual residual (p ∷ ps) =
-  if p > 0.0 then (p + residual) ∷ ps
-  else p ∷ addSparseResidual residual ps
+tsallisMunchausenTerms : Double -> Double -> List Double -> List Double
+tsallisMunchausenTerms _ _ [] = []
+tsallisMunchausenTerms tau offset (gap ∷ gaps) =
+  (2.0 * tau * (1.0 - (offset + gap))) ∷
+    tsallisMunchausenTerms tau offset gaps
 
-normalizeSparseProbs : List Double -> List Double
-normalizeSparseProbs [] = []
-normalizeSparseProbs (first ∷ rest) =
-  let raw = first ∷ rest
-      total = first + listSumDouble rest
-  in if total <= 0.0 then 1.0 ∷ listZerosDouble (lengthNat rest)
-     else
-       let scaled = scaleSparseProbs total raw
-           residual = 1.0 - listSumDouble scaled
-       in addSparseResidual residual scaled
+tsallisHalfPolicy : Double -> List Double -> List Double × List Double
+tsallisHalfPolicy _ [] = ([] , [])
+tsallisHalfPolicy tau scores =
+  let best = listMaxDouble scores
+      gaps = scaleTsallisGaps best tau scores
+      actionCount = primNatToFloat (lengthNat scores)
+      offset = tsallisBisect (natTokens 64) gaps 0.0 actionCount
+      probabilities = tsallisWeightsAt offset gaps
+      munchausen = tsallisMunchausenTerms tau offset gaps
+  in (probabilities , munchausen)
 
-sparsemaxProbsAff : List Double -> List Double
-sparsemaxProbsAff [] = []
-sparsemaxProbsAff scores =
-  let sorted = sortDescDouble scores
-      threshold = sparseThresholdDesc 0.0 0 sorted
-  in normalizeSparseProbs (sparseRawProbs threshold scores)
+sampleTsallisGo :
+  List Double -> List Double -> List Double ->
+  Nat -> Double -> Double -> Nat -> Double -> Double -> Double ->
+  TsallisAction
+sampleTsallisGo [] [] [] _ _ _ lastAction lastScore lastProbability lastMunchausen =
+  MkTsallisAction lastAction lastScore lastProbability lastMunchausen
+sampleTsallisGo (score ∷ scores) (probability ∷ probabilities)
+  (munchausen ∷ munchausens) action uniform cumulative
+  lastAction lastScore lastProbability lastMunchausen =
+  let nextCumulative = cumulative + probability
+  in if uniform < nextCumulative
+       then MkTsallisAction action score probability munchausen
+       else sampleTsallisGo scores probabilities munchausens
+              (action + 1) uniform nextCumulative
+              action score probability munchausen
+sampleTsallisGo _ _ _ _ _ _ lastAction lastScore lastProbability lastMunchausen =
+  MkTsallisAction lastAction lastScore lastProbability lastMunchausen
 
-{-# COMPILE AGDA2HS sortInsertDesc #-}
-{-# COMPILE AGDA2HS sortDescDouble #-}
-{-# COMPILE AGDA2HS sparsemaxProbsAff #-}
+sampleTsallisAff :
+  Double -> List Double -> List Double -> List Double -> TsallisAction
+sampleTsallisAff uniform scores probabilities munchausen =
+  sampleTsallisGo scores probabilities munchausen
+    0 uniform 0.0 0 0.0 0.0 0.0
 
-sampleSparseGo :
-  List Double -> List Double -> Nat -> Double -> Double ->
-  Double -> Double -> SparseAction
-sampleSparseGo [] [] zero _ _ lastScore lastProb =
-  MkSparseAction zero lastScore lastProb
-sampleSparseGo [] [] (suc action) _ _ lastScore lastProb =
-  MkSparseAction action lastScore lastProb
-sampleSparseGo (score ∷ scores) (prob ∷ probs)
-  action uniform cumulative lastScore lastProb =
-  let nextCumulative = cumulative + prob
-  in if uniform < nextCumulative then MkSparseAction action score prob
-     else sampleSparseGo scores probs (action + 1)
-            uniform nextCumulative score prob
-sampleSparseGo _ _ zero _ _ lastScore lastProb =
-  MkSparseAction zero lastScore lastProb
-sampleSparseGo _ _ (suc action) _ _ lastScore lastProb =
-  MkSparseAction action lastScore lastProb
-
-sampleSparsemaxAff :
-  Double -> List Double -> List Double -> SparseAction
-sampleSparsemaxAff uniform scores probabilities =
-  sampleSparseGo scores probabilities 0 uniform 0.0 0.0 0.0
-
-{-# COMPILE AGDA2HS sampleSparsemaxAff #-}
-
+{-# COMPILE AGDA2HS listMaxDouble #-}
+{-# COMPILE AGDA2HS scaleTsallisGaps #-}
+{-# COMPILE AGDA2HS tsallisWeightsAt #-}
+{-# COMPILE AGDA2HS tsallisMassAt #-}
+{-# COMPILE AGDA2HS tsallisBisect #-}
+{-# COMPILE AGDA2HS tsallisMunchausenTerms #-}
+{-# COMPILE AGDA2HS tsallisHalfPolicy #-}
+{-# COMPILE AGDA2HS sampleTsallisGo #-}
+{-# COMPILE AGDA2HS sampleTsallisAff #-}
 paramPairCount : List ParamState -> Nat
 paramPairCount [] = zero
 paramPairCount (_ ∷ _ ∷ rest) = suc (paramPairCount rest)
