@@ -2785,10 +2785,7 @@ learnerBendManifest = record
       ∷ quote word32Bits
       ∷ quote word32Odd
       ∷ quote word32Half
-      ∷ quote absAff
-      ∷ quote signAff
       ∷ quote appendList
-      ∷ quote Haskell.Prelude.lengthNat
       ∷ quote sigmoidAff
       ∷ quote sigmoidSlopeAff
       ∷ quote pufferCandidateAff
@@ -2814,7 +2811,6 @@ learnerBendManifest = record
       ∷ quote minGruSequenceQValues
       ∷ quote minGruSequenceCotangents
       ∷ quote sortInsertDesc
-      ∷ quote sortDescDouble
       ∷ quote sparseThresholdDesc
       ∷ quote sparseRawProbs
       ∷ quote normalizeSparseProbs
@@ -2830,7 +2826,6 @@ learnerBendManifest = record
       ∷ quote natLeBool
       ∷ quote natEq
       ∷ quote natToInt
-      ∷ quote Haskell.Prelude.lengthNat
       ∷ quote divMod20
       ∷ quote SparseMask
       ∷ quote SparseMaskResult
@@ -2896,8 +2891,6 @@ learnerBendManifest = record
       ∷ quote suc
       ∷ quote tt
       ∷ quote []
-      ∷ quote _∷_
-      ∷ quote _,_
       ∷ quote MkHyper
       ∷ quote MkParam
       ∷ quote MkModel
@@ -2937,16 +2930,9 @@ learnerBendManifest = record
       ∷ quote MkCotTapeResult
       ∷ quote withCotTapeResult
       ∷ quote withPair
-      ∷ quote hsDivDouble
-      ∷ quote hsExpDouble
-      ∷ quote hsLogDouble
-      ∷ quote hsSqrtDouble
       ∷ quote Haskell.Prelude.Num._+_
-      ∷ quote Haskell.Prelude.Num._-_
-      ∷ quote Haskell.Prelude.Num._*_
       ∷ quote Haskell.Prelude.Eq._==_
       ∷ quote Haskell.Prelude.Ord._<_
-      ∷ quote Haskell.Prelude.Ord._<=_
       ∷ quote Haskell.Prelude.iNumInt
       ∷ quote Haskell.Prelude.iNumberInt
       ∷ quote Haskell.Prelude.iEqInt
@@ -2955,6 +2941,7 @@ learnerBendManifest = record
       ∷ quote Agda.Primitive.lsuc
       ∷ quote Agda.Primitive._⊔_
       ∷ []
+
   ; contractionWhitelist =
       quote Int
       ∷ quote Bool
@@ -3015,8 +3002,6 @@ learnerBendManifest = record
       ∷ quote CotMul
       ∷ quote TapeMul
       ∷ quote Haskell.Prelude.Num._+_
-      ∷ quote Haskell.Prelude.Num._-_
-      ∷ quote Haskell.Prelude.Num._*_
       ∷ quote Int
       ∷ quote Bool
       ∷ quote Integer
@@ -3039,28 +3024,29 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.iNumInt
       ∷ quote dupInt
       ∷ []
+
   ; trustedAxioms =
       quote hsDivDouble
+      ∷ quote unsafeIntToNat
       ∷ quote hsExpDouble
       ∷ quote hsLogDouble
       ∷ quote hsSqrtDouble
       ∷ []
   ; trustedPrimitives =
       quote Haskell.Prelude.Num._+_
-      ∷ quote Haskell.Prelude.Num._-_
-      ∷ quote Haskell.Prelude.Num._*_
       ∷ quote Haskell.Prelude.Eq._==_
       ∷ quote Haskell.Prelude.Ord._<_
-      ∷ quote Haskell.Prelude.Ord._<=_
       ∷ quote primNatToFloat
       ∷ quote primFloatTimes
       ∷ quote primFloatMinus
       ∷ []
+
   ; trustedTypes =
       quote List
       ∷ quote _×_
       ∷ quote Agda.Primitive.Level
       ∷ []
+
   ; runtimeDataTypes =
       quote List
       ∷ quote _×_
@@ -3086,6 +3072,7 @@ learnerBendManifest = record
       ∷ quote CotFuel
       ∷ quote CotTapeResult
       ∷ []
+
   ; dataConstructors =
       quote True
       ∷ quote False
@@ -3096,7 +3083,6 @@ learnerBendManifest = record
       ∷ quote tt
       ∷ quote []
       ∷ quote _∷_
-      ∷ quote _,_
       ∷ quote MkAffPair
       ∷ quote MkHyper
       ∷ quote MkParam
@@ -3134,6 +3120,7 @@ learnerBendManifest = record
       ∷ quote CotFuelSuc
       ∷ quote MkCotTapeResult
       ∷ []
+
   ; trustedInstances =
       quote Haskell.Prelude.iNumNat
       ∷ quote Haskell.Prelude.iEqNat
@@ -3147,6 +3134,7 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.iEqDouble
       ∷ quote Haskell.Prelude.iOrdDouble
       ∷ []
+
   ; trustedUniverses =
       quote Agda.Primitive.lzero
       ∷ quote Agda.Primitive.lsuc
