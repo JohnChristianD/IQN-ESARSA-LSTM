@@ -2175,7 +2175,7 @@ sparseMaskBuild seed layer index (_ ∷ slots) (_ ∷ selected) =
       (sparseMaskBuild seed layer (index + 1) slots selected)
   else
     sparseMaskDropResult
-      (sparseMaskBuild seed layer (index + 1) slots (_ ∷ selected))
+      (sparseMaskBuild seed layer (index + 1) slots (zero ∷ selected))
 
 {-# COMPILE AGDA2HS sparseMaskKeepNext #-}
 {-# COMPILE AGDA2HS sparseMaskBuild #-}
