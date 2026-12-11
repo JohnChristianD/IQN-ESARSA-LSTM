@@ -1559,13 +1559,15 @@ signedSqrtNormal : Double -> Double
 signedSqrtNormal x = signAff x * hsSqrtDouble (absAff x)
 
 factorizedNoisePair :
-  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Nat -> Double
-factorizedNoisePair key0 key1 episode stepIndex site inputBlock outputBlock =
-  signedSqrtNormal
-    (normalMarsagliaPolar key0 key1 episode stepIndex site inputBlock)
-  *
-  signedSqrtNormal
-    (normalMarsagliaPolar key0 key1 episode stepIndex site outputBlock)
+  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Nat -> Bool -> Double
+factorizedNoisePair key0 key1 episode stepIndex site inputBlock outputBlock anti =
+  let rawWeight =
+        signedSqrtNormal
+          (normalMarsagliaPolar key0 key1 episode stepIndex site inputBlock)
+      *
+      signedSqrtNormal
+        (normalMarsagliaPolar key0 key1 episode stepIndex site outputBlock)
+  in if anti then 0.0 - rawWeight else rawWeight
 
 factorizedBiasNoise :
   Int -> Int -> Nat -> Nat -> Nat -> Nat -> Bool -> Double
@@ -1600,11 +1602,11 @@ modelNoiseVector key0 key1 episode stepIndex site actionCount anti =
       enc1In = signedSqrtNormal
         (normalMarsagliaPolar key0 key1 episode stepIndex (suc site) 1)
       encBias = if anti then 0.0 - encOut else encOut
-      candidateW = factorizedNoisePair key0 key1 episode stepIndex (site + 2) 0 1
+      candidateW = factorizedNoisePair key0 key1 episode stepIndex (site + 2) 0 1 anti
       candidateB = factorizedBiasNoise key0 key1 episode stepIndex (site + 2) 1 anti
-      gateW = factorizedNoisePair key0 key1 episode stepIndex (site + 3) 0 1
+      gateW = factorizedNoisePair key0 key1 episode stepIndex (site + 3) 0 1 anti
       gateB = factorizedBiasNoise key0 key1 episode stepIndex (site + 3) 1 anti
-      highwayW = factorizedNoisePair key0 key1 episode stepIndex (site + 4) 0 1
+      highwayW = factorizedNoisePair key0 key1 episode stepIndex (site + 4) 0 1 anti
       highwayB = factorizedBiasNoise key0 key1 episode stepIndex (site + 4) 1 anti
       encW0Raw = enc0In * encOut
       encW1Raw = enc1In * encOut
