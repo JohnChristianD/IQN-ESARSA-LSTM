@@ -2061,19 +2061,6 @@ paramPairCount [] = zero
 paramPairCount (_ ∷ _ ∷ rest) = suc (paramPairCount rest)
 paramPairCount _ = zero
 
-scaleSparseScores : Double -> List Double -> List Double
-scaleSparseScores _ [] = []
-scaleSparseScores tau (q ∷ qs) =
-  hsDivDouble q tau ∷ scaleSparseScores tau qs
-
-sparseExpectedActionValue : List Double -> List Double -> Double
-sparseExpectedActionValue [] _ = 0.0
-sparseExpectedActionValue _ [] = 0.0
-sparseExpectedActionValue (q ∷ qs) (probability ∷ probabilities) =
-  q * probability + sparseExpectedActionValue qs probabilities
-
-{-# COMPILE AGDA2HS sparseExpectedActionValue #-}
-
 initialParamStates : List Double -> List Double -> List ParamState
 initialParamStates [] [] = []
 initialParamStates (mean ∷ means) (sigma ∷ sigmas) =
@@ -2772,7 +2759,6 @@ learnerBendManifest = record
       ∷ quote actionNoiseList
       ∷ quote modelNoiseVector
       ∷ quote optimizerNoiseList
-      ∷ quote sortDescDouble
       ∷ quote CotMul
       ∷ quote TapeMul
       ∷ quote Haskell.Prelude.lengthNat
@@ -2825,24 +2811,23 @@ learnerBendManifest = record
       ∷ quote minGruSequenceQValue
       ∷ quote minGruSequenceQValues
       ∷ quote minGruSequenceCotangents
-      ∷ quote sortInsertDesc
-      ∷ quote sparseThresholdDesc
-      ∷ quote sparseRawProbs
-      ∷ quote normalizeSparseProbs
-      ∷ quote scaleSparseProbs
-      ∷ quote addSparseResidual
-      ∷ quote sparsemaxProbsAff
-      ∷ quote sampleSparseGo
-      ∷ quote sampleSparsemaxAff
-      ∷ quote withSparseAction
+      ∷ quote TsallisAction
+      ∷ quote withTsallisAction
+      ∷ quote listMaxDouble
+      ∷ quote scaleTsallisGaps
+      ∷ quote tsallisWeightsAt
+      ∷ quote tsallisMassAt
+      ∷ quote tsallisBisect
+      ∷ quote tsallisMunchausenTerms
+      ∷ quote tsallisHalfPolicy
+      ∷ quote sampleTsallisGo
+      ∷ quote sampleTsallisAff
       ∷ quote paramPairCount
       ∷ quote natDropNine
       ∷ quote dropNine
       ∷ quote dropFour
       ∷ quote ensureNonEmpty
       ∷ quote natHalfPairs
-      ∷ quote scaleSparseScores
-      ∷ quote sparseExpectedActionValue
       ∷ quote initialParamStates
       ∷ quote natLeBool
       ∷ quote natTokens
@@ -2885,7 +2870,7 @@ learnerBendManifest = record
       ∷ quote ParamState
       ∷ quote Model
       ∷ quote MinGruFrame
-      ∷ quote SparseAction
+      ∷ quote TsallisAction
       ∷ quote CotIndex
       ∷ quote CotExpr
       ∷ quote CotTape
@@ -2913,7 +2898,7 @@ learnerBendManifest = record
       ∷ quote MkParam
       ∷ quote MkModel
       ∷ quote MkMinGruFrame
-      ∷ quote MkSparseAction
+      ∷ quote MkTsallisAction
       ∷ quote sparseMaskNil
       ∷ quote sparseMaskDrop
       ∷ quote sparseMaskKeep
@@ -3099,7 +3084,7 @@ learnerBendManifest = record
       ∷ quote ParamState
       ∷ quote Model
       ∷ quote MinGruFrame
-      ∷ quote SparseAction
+      ∷ quote TsallisAction
       ∷ quote SparseMask
       ∷ quote SparseMaskResult
       ∷ quote SparseNetworkMask
@@ -3128,7 +3113,7 @@ learnerBendManifest = record
       ∷ quote MkParam
       ∷ quote MkModel
       ∷ quote MkMinGruFrame
-      ∷ quote MkSparseAction
+      ∷ quote MkTsallisAction
       ∷ quote sparseMaskNil
       ∷ quote sparseMaskDrop
       ∷ quote sparseMaskKeep
