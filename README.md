@@ -2,7 +2,7 @@
 
 Agda2HS implementation of an action-count-agnostic, scalar-action-value recurrent learner. The current model is a scalar-width PufferNet-style network: linear observation encoder, PufferLib MinGRU state update, highway output interpolation, and a list-valued linear action head. It contains no CNN, IQN, dueling head, quantile head, epsilon-greedy exploration, or n-step return.
 
-The executable path uses signed Q26 fixed-point integers. Runtime arithmetic is integer-valued. The foreign host boundary keeps the repository's original Data.Bits, Data.Int, Data.Word, and Prelude imports.
+The executable path currently uses signed Q26 fixed-point integers. Runtime arithmetic is integer-valued. The foreign host boundary uses `Data.Bits` for bit operations and qualified `Prelude` only for exact `Integer` setup arithmetic; machine-width learner values use `Haskell.Prelude.Int`.
 
 ## Recurrent cell
 
@@ -47,14 +47,14 @@ All mean and noise-scale parameters share one global optimizer. Momentum is abse
 
 The update kernel is the beta1=0 specialization of the StoSignSGD-v2 equation. It uses the supplied gradient, updates the coordinatewise envelope by a beta2-damped maximum, obtains signed Q26 perturbations from Philox, and applies decoupled L2 decay. The supplied gradient is the True-Online SARSA/Dutch-trace correction, not a minibatch gradient. Its finite Q26 noise lies on [-1,1), and signAff returns zero on an exact tie; the paper's continuous-uniform unbiasedness identity remains a separate proof obligation for this discrete implementation.
 
-The transition reward is a dimensionless simple return R in Q26 units. The learner converts it to fractional Kelly log growth
+The transition reward is a dimensionless simple return R in Q26 units. With wealth update W[t+1] = W[t] * (1 + f*R[t]), the Kelly criterion maximizes expected log wealth growth:
 
-    u(R) = log(1 + f * R)
-    f = 1 / kellyExposureDivisor
+    J_Kelly(π; f) = E_π[Σ_t γ^t log(1 + f*R_t)]
+    L_Kelly(π; f) = -J_Kelly(π; f)
 
-`champHyper` sets `kellyExposureDivisor = 2`, so the configured exposure fraction is 1/2. The transformed log-growth reward enters the ordinary scalar SARSA(lambda) TD error. This uses the standard Kelly log-wealth objective rather than clipping the TD error with a robust surrogate. The exposure divisor is configurable, but the learner does not optimize the fraction itself.
+The per-transition utility `log(1 + f*R)` is therefore the reward supplied to scalar SARSA(lambda); minimizing the corresponding loss is equivalent to maximizing its expected discounted sum. This is the standard expected-log-wealth objective originating with Kelly (1956), with the usual positive-gross-wealth constraint `1 + f*R > 0` on every transition. In this implementation `champHyper` fixes `f = 1/2` (`kellyExposureDivisor = 2`). That is a fixed half-Kelly exposure, not an estimate of the full-Kelly-optimal fraction: the learner does not optimize f from the return distribution. The exposure divisor is configurable.
 
-The Kelly admissibility condition is `1 + f * R > 0` for every transition. `kellyReturnAdmissibleQ26` exposes this check. Positive gross wealth is passed to `qlogUnitAff` without clipping, including positive values below the configured sentinel. `kellyRuinWealthFloor` is used only when gross wealth is nonpositive, giving the total Q26 function a finite ruin sentinel. That sentinel is not the mathematical Kelly objective at bankruptcy, so callers must keep returns inside the positive-wealth domain.
+`kellyReturnAdmissibleQ26` exposes the positive-wealth check. Positive gross wealth is passed to `qlogUnitAff` without clipping. `kellyRuinWealthFloor` supplies a finite sentinel only when gross wealth is nonpositive, making the extracted function total; this sentinel is an engineering convention, not the Kelly utility at bankruptcy. Valid task data must satisfy the positive-wealth condition if the exact Kelly objective is intended.
 
 ## Iterative cotangent evaluator
 
@@ -78,7 +78,7 @@ This is an in-repository iterative reverse-cotangent evaluator over a fixed-poin
 - Roots use integer arithmetic. Marsaglia polar supplies the Gaussian variates; the Fortunato signed-square-root transform uses the project's bounded integer square-root approximation.
 - The only general division path is the approved signed-64 libdivide implementation: one-time descriptor generation followed by a branchfree multiply/shift quotient.
 - `.ci/TranscendentalSmoke.hs` checks Q26 exponential, logarithm, and sigmoid errors against independent test-only Double calculations and checks moments of a fixed Marsaglia sample stream.
-- GHC compiles extracted records with `-O2 -XStrictData -funbox-strict-fields`. Strict scalar `Int` fields in learner records are unpacked into machine `Int#` fields when eligible. `List Int` remains an ordinary linked list; this is not a claim that list elements form an unboxed array.
+- GHC compiles extracted code with `-O2 -fasm`. `-XStrictData` is deliberately not enabled globally because it changes evaluation strictness for every record field in the module. GHC `-O2` enables `-funbox-small-strict-fields` where eligible; only explicitly strict, pointer-sized fields may be unpacked. `List Int` remains an ordinary linked list.
 - CI enforces the integer-only numeric boundary and reflected Agda runtime/rewrite manifests. It does not restrict source imports with a separate allowlist.
 
 ## Constructive theorem layer
