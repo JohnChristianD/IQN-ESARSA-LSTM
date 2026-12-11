@@ -2984,8 +2984,6 @@ learnerBendManifest = record
       ∷ quote Double
       ∷ []
   ; chadRoots =
-
-  ; chadRoots =
       quote minGruSequenceCotangents
       ∷ quote minGruSequenceQExpr
       ∷ []
