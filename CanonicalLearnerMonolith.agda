@@ -1581,7 +1581,6 @@ kellyLogGrowthLoss simpleReturn = 0.0 - kellyLogGrowth simpleReturn
 {-# COMPILE AGDA2HS kellyReturnAdmissible #-}
 {-# COMPILE AGDA2HS kellyLogGrowth #-}
 {-# COMPILE AGDA2HS kellyLogGrowthLoss #-}
-{-# COMPILE AGDA2HS munchausenCorrection #-}
 
 -- Marsaglia's polar method. Every counter and block index is Nat.
 normalPolarAttempt :
