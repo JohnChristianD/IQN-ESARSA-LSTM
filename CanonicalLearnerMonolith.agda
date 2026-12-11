@@ -2230,11 +2230,19 @@ sparseNetworkMaskBuild :
     (suc (suc (suc (suc (lengthNat actionRetained)))))
 sparseNetworkMaskBuild seed actions actionRetained =
   sparseNetworkMaskCombine
-    (sparseMaskBuild seed 0 0 (zero ∷ suc zero ∷ []) (zero ∷ []))
-    (sparseMaskBuild seed 1 0 (zero ∷ []) (zero ∷ []))
-    (sparseMaskBuild seed 2 0 (zero ∷ []) (zero ∷ []))
-    (sparseMaskBuild seed 3 0 (zero ∷ []) (zero ∷ []))
-    (sparseMaskBuild seed 4 0 actions actionRetained)
+    {actions = lengthNat actions}
+    {actionRetained = lengthNat actionRetained}
+    (sparseMaskBuild {A = Nat} seed 0 0
+      (zero ∷ suc zero ∷ []) (zero ∷ []) : SparseMaskResult 2 1)
+    (sparseMaskBuild {A = Nat} seed 1 0
+      (zero ∷ []) (zero ∷ []) : SparseMaskResult 1 1)
+    (sparseMaskBuild {A = Nat} seed 2 0
+      (zero ∷ []) (zero ∷ []) : SparseMaskResult 1 1)
+    (sparseMaskBuild {A = Nat} seed 3 0
+      (zero ∷ []) (zero ∷ []) : SparseMaskResult 1 1)
+    (sparseMaskBuild {A = Double} seed 4 0
+      actions actionRetained :
+        SparseMaskResult (lengthNat actions) (lengthNat actionRetained))
 
 {-# COMPILE AGDA2HS sparseNetworkMaskBuild #-}
 
