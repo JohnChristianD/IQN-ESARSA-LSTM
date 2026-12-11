@@ -82,6 +82,17 @@ main = do
           P.* P.fromIntegral qOne)
         40)
     returns
+  -- Positive wealth remains unclipped even below the ruin sentinel.
+  let nearRuinPositiveReturn = P.negate (qOne * 2) P.+ 4
+  if Learner.kellyReturnAdmissibleQ26 qOne exposureDivisor nearRuinPositiveReturn
+    then P.pure ()
+    else P.error "Kelly admissibility rejected the smallest tested positive wealth"
+  checkQ26
+    "Kelly utility clipped strictly positive gross wealth"
+    (Learner.kellyLogGrowthAff qOne exposureDivisor nearRuinPositiveReturn 67)
+    (P.log (2 P./ P.fromIntegral qOne) P.* P.fromIntegral qOne)
+    20
+
   checkQ26
     "Kelly ruin floor differs from log epsilon"
     (Learner.kellyLogGrowthAff qOne exposureDivisor (P.negate (qOne * 2)) 67)
