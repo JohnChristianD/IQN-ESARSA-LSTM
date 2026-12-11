@@ -2526,8 +2526,8 @@ clearDutchTraces (p ∷ ps) =
 
 updateTrueOnlineTransition :
   Hyper -> Int -> Int -> Nat -> Nat -> Nat -> Bool ->
-  Double -> Double -> Double -> Double -> Double -> List Double ->
-  List ParamState -> List ParamState
+  Double -> Double -> Double -> Double -> Double -> Double ->
+  List Double -> List ParamState -> List ParamState
 updateTrueOnlineTransition h key0 key1 episode stepIndex site anti
   reward currentQ previousLogP qOld nextQ nextLogP currentGradient params =
   withHyper h (λ gamma lambda tau alpha learningRate beta2 l2Decay _ ->
