@@ -1635,7 +1635,7 @@ record Hyper : Set where
   no-eta-equality; pattern
   constructor MkHyper
   field
-    qOne qShift gamma lambda tau munchausenAlpha learningRate beta2 l2Decay kellyExposureDivisor noiseScale kellyLogFloor : Int
+    qOne qShift gamma lambda tau munchausenAlpha learningRate beta2 l2Decay kellyExposureDivisor noiseScale kellyRuinWealthFloor : Int
 open Hyper public
 
 withHyper :
@@ -1819,12 +1819,15 @@ kellyReturnAdmissibleQ26 qOne exposureDivisor simpleReturn =
   kellyGrossWealthQ26 qOne exposureDivisor simpleReturn > 0
 
 -- log(1 + f*R), where f = 1/exposureDivisor and R is a Q26 simple return.
--- The log floor makes the extracted integer function total at or below ruin.
+-- Positive wealth is never clipped. The configured floor is used only as a
+-- finite sentinel when the supplied return would cause ruin.
 kellyLogGrowthAff : Int -> Int -> Int -> Int -> Int
-kellyLogGrowthAff qOne exposureDivisor simpleReturn kellyLogFloor =
+kellyLogGrowthAff qOne exposureDivisor simpleReturn kellyRuinWealthFloor =
   let grossWealth =
         kellyGrossWealthQ26 qOne exposureDivisor simpleReturn
-  in qlogUnitAff qOne (hsMaxInt kellyLogFloor grossWealth) kellyLogFloor
+  in if grossWealth > 0
+       then qlogUnitAff qOne grossWealth 1
+       else qlogUnitAff qOne (hsMaxInt 1 kellyRuinWealthFloor) 1
 
 sparsemaxQLogDualZeroAff : Int -> Int -> Int
 sparsemaxQLogDualZeroAff qOne probability = probability - qOne
@@ -2823,12 +2826,12 @@ updateTrueOnlineTransition :
 updateTrueOnlineTransition h key0 key1 episode stepIndex site anti
   reward currentQ previousLogP qOld nextQ nextLogP currentGradient params =
   withHyper h (\ qOne qShift gamma lambda tau alpha learningRate beta2 l2Decay
-                  kellyExposureDivisor _ kellyLogFloor ->
+                  kellyExposureDivisor _ kellyRuinWealthFloor ->
     let alphaTau = qmulAff qShift alpha tau
         previousMunch = qmulAff qShift alphaTau previousLogP
         nextMunch = qmulAff qShift alphaTau nextLogP
         kellyLogReward =
-          kellyLogGrowthAff qOne kellyExposureDivisor reward kellyLogFloor
+          kellyLogGrowthAff qOne kellyExposureDivisor reward kellyRuinWealthFloor
         delta = kellyLogReward + previousMunch
                   + qmulAff qShift gamma (nextQ - nextMunch) - currentQ
         qDifference = currentQ - qOld
