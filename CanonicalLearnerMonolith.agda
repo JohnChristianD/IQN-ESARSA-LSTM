@@ -2429,7 +2429,7 @@ data SparseInitResult : Set where
 
 finishSparseInit :
   Hyper -> Int -> (actions : List Double) -> (total retained : Nat) ->
-  @0 (actionRetained : List Nat) ->
+  (@0 actionRetained : List Nat) ->
   SparseNetworkMaskResult (lengthNat actions)
     (suc (suc (suc (suc (lengthNat actionRetained))))) ->
   SparseInitResult
