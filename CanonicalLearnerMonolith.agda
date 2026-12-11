@@ -130,15 +130,11 @@ import qualified Prelude as RawPrelude
 -- ============================================================================
 
 postulate
-  hsShiftR  : Int -> Int -> Int
-  hsShiftL  : Int -> Int -> Int
-  hsCountLeadingZeros : Int -> Int
   hsBangApp : ∀ {a b : Set} -> (a -> b) -> a -> b
   hsSeq     : ∀ {a b : Set} -> a -> b -> b
   dupInt    : Int -> (Int × Int)
   dupBool   : Bool -> (Bool × Bool)
   hsSelectInt : Bool -> Int -> Int -> Int
-  hsAbsInt : Int -> Int
   hsMaxInt : Int -> Int -> Int
   libdivideS64BranchfreeGen : Int -> Int × Int
   libdivideS64BranchfreeDo : Int -> Int × Int -> Int
@@ -152,27 +148,17 @@ dupNat n = (n , n)
 @0 dupNatSpec : ∀ n -> dupNat n ≡ (n , n)
 dupNatSpec n = refl
 
-{-# COMPILE AGDA2HS hsShiftR  existing-class #-}
-{-# COMPILE AGDA2HS hsShiftL  existing-class #-}
-{-# COMPILE AGDA2HS hsCountLeadingZeros existing-class #-}
 {-# COMPILE AGDA2HS hsBangApp existing-class #-}
 {-# COMPILE AGDA2HS hsSeq     existing-class #-}
 {-# COMPILE AGDA2HS dupInt    existing-class #-}
 {-# COMPILE AGDA2HS dupNat    existing-class #-}
 {-# COMPILE AGDA2HS dupBool   existing-class #-}
 {-# COMPILE AGDA2HS hsSelectInt existing-class #-}
-{-# COMPILE AGDA2HS hsAbsInt existing-class #-}
 {-# COMPILE AGDA2HS hsMaxInt existing-class #-}
 {-# COMPILE AGDA2HS libdivideS64BranchfreeGen existing-class #-}
 {-# COMPILE AGDA2HS libdivideS64BranchfreeDo existing-class #-}
 
 {-# FOREIGN AGDA2HS
-hsShiftR :: Int -> Int -> Int
-hsShiftR = Bits.shiftR
-hsShiftL :: Int -> Int -> Int
-hsShiftL = Bits.shiftL
-hsCountLeadingZeros :: Int -> Int
-hsCountLeadingZeros = Bits.countLeadingZeros
 hsBangApp :: (a -> b) -> a -> b
 hsBangApp = (RawPrelude.$!)
 hsSeq :: a -> b -> b
@@ -189,10 +175,6 @@ hsSelectInt :: Bool -> Int -> Int -> Int
 hsSelectInt b yes no =
   let mask = negate (fromEnum b)
   in (Bits..|.) ((Bits..&.) yes mask) ((Bits..&.) no (Bits.complement mask))
-hsAbsInt :: Int -> Int
-hsAbsInt x =
-  let mask = Bits.shiftR x (Bits.finiteBitSize x - 1)
-  in Bits.xor x mask - mask
 hsMaxInt :: Int -> Int -> Int
 hsMaxInt a b = hsSelectInt (a < b) b a
 
@@ -2178,7 +2160,7 @@ sortInsertDesc value [] = value ∷ []
 sortInsertDesc value (x ∷ xs) =
   if x < value then value ∷ x ∷ xs else x ∷ sortInsertDesc value xs
 
-sortDescInt : List Double -> List Double
+sortDescDouble : List Double -> List Double
 sortDescInt [] = []
 sortDescInt (x ∷ xs) = sortInsertDesc x (sortDescInt xs)
 
@@ -2344,7 +2326,7 @@ sparseMaskKeepResult sparseMaskUnavailable = sparseMaskUnavailable
 -- selection probability is remaining quota / remaining coordinates.  The
 -- indexed result type forces the final mask to contain exactly k True bits.
 sparseMaskKeepNext : Int -> Int -> Int -> Nat -> Nat -> Bool
- sparseMaskKeepNext seed layer index slots selected =
+sparseMaskKeepNext seed layer index slots selected =
   let randomUnit =
         philoxFirstUnit seed (seed + 2654435769) 0 0 (703 + layer) index
       threshold =
@@ -2818,6 +2800,7 @@ record BendManifest : Set where
   field
     runtimeRoots : List Name
     runtimeWhitelist : List Name
+    contractionWhitelist : List Name
     chadRoots : List Name
     chadWhitelist : List Name
     trustedAxioms : List Name
@@ -2871,17 +2854,49 @@ learnerBendManifest = record
       ∷ quote withHyper
       ∷ quote withParam
       ∷ quote withMinGruFrame
-      ∷ quote philox4Q26
-      ∷ quote Word64
-      ∷ quote int64
-      ∷ quote primWord64FromNat
-      ∷ quote primWord64ToNat
+      ∷ quote philoxWord32UnitDouble
+      ∷ quote philoxWord32CenteredDouble
+      ∷ quote philoxFirstNat
+      ∷ quote philoxSecondNat
+      ∷ quote philoxFirstUnit
+      ∷ quote philoxFirstCentered
+      ∷ quote philoxFirstTwoCentered
+      ∷ quote hsDivDouble
+      ∷ quote hsExpDouble
+      ∷ quote hsLogDouble
+      ∷ quote hsSqrtDouble
+      ∷ quote hsIntToDouble
+      ∷ quote absAff
+      ∷ quote signAff
+      ∷ quote minDouble
+      ∷ quote maxDouble
+      ∷ quote listZerosDouble
+      ∷ quote listSumDouble
+      ∷ quote listAtDouble
+      ∷ quote kellyFraction
+      ∷ quote kellyGrossWealth
+      ∷ quote kellyReturnAdmissible
+      ∷ quote kellyLogGrowth
+      ∷ quote kellyLogGrowthLoss
+      ∷ quote munchausenCorrection
+      ∷ quote normalPolarAttempt
+      ∷ quote normalMarsagliaPolarPair
+      ∷ quote normalMarsagliaPolar
+      ∷ quote signedSqrtNormal
+      ∷ quote factorizedNoisePair
+      ∷ quote factorizedBiasNoise
+      ∷ quote actionNoiseList
+      ∷ quote modelNoiseVector
+      ∷ quote optimizerNoiseList
+      ∷ quote sortDescDouble
+      ∷ quote CotMul
+      ∷ quote TapeMul
+      ∷ quote listLengthInt
       ∷ quote philox4x32Ten
       ∷ quote philoxWordsToInt
       ∷ quote philoxWord32ToInt
       ∷ quote intToWord32
       ∷ quote unsafeIntToNat
-      ∷ quote intToWord
       ∷ quote philox4x32Core
       ∷ quote philoxRounds32
       ∷ quote philoxRound32
@@ -2894,50 +2909,14 @@ learnerBendManifest = record
       ∷ quote word32Bits
       ∷ quote word32Odd
       ∷ quote word32Half
-      ∷ quote centeredWordQ26
-      ∷ quote centerPhilox4Q26
-      ∷ quote philoxFirstQ26
-      ∷ quote philoxSecondQ26
-      ∷ quote philoxSum4Q26
-      ∷ quote normalMarsagliaPolarQ26
-      ∷ quote normalMarsagliaPolarPairQ26
-      ∷ quote normalPolarAttemptQ26
-      ∷ quote sqrtQ26Aff
-      ∷ quote sqrtUnitPwlQ26
-      ∷ quote signedSqrtNormalQ26
-      ∷ quote factorizedNoisePairQ26
-      ∷ quote factorizedBiasNoiseQ26
-      ∷ quote actionNoiseListQ26
-      ∷ quote modelNoiseVectorQ26
-      ∷ quote optimizerNoiseListQ26
-      ∷ quote qmulAff
-      ∷ quote qdivAff
       ∷ quote intDivAff
-      ∷ quote sqrtNewton
-      ∷ quote integerSqrtAff
-      ∷ quote invSqrtQ26
-      ∷ quote qShiftOf
-      ∷ quote lnTwoFixed
-      ∷ quote expNegAff
       ∷ quote absAff
       ∷ quote signAff
-      ∷ quote minIntAff
-      ∷ quote maxIntAff
       ∷ quote appendList
       ∷ quote listLengthInt
-      ∷ quote listZerosInt
-      ∷ quote listSumInt
-      ∷ quote listAtInt
       ∷ quote sigmoidAff
       ∷ quote sigmoidSlopeAff
       ∷ quote pufferCandidateAff
-      ∷ quote polyEvalFixed
-      ∷ quote sparsemaxQLogDualZeroAff
-      ∷ quote qlogUnitAff
-      ∷ quote kellyExposureQ26
-      ∷ quote kellyGrossWealthQ26
-      ∷ quote kellyReturnAdmissibleQ26
-      ∷ quote kellyLogGrowthAff
       ∷ quote cotIndexOfInt
       ∷ quote cotTape
       ∷ quote cotZeros
@@ -2995,7 +2974,6 @@ learnerBendManifest = record
       ∷ quote sparseActionParameterMask
       ∷ quote sparseNetworkParameterBits
       ∷ quote applySparseMask
-      ∷ quote lecunSqrtThreeQ26
       ∷ quote ensureActionWeights
       ∷ quote uniformInitValue
       ∷ quote actionMeanValues
@@ -3015,8 +2993,6 @@ learnerBendManifest = record
       ∷ quote minGruApplyStep
       ∷ quote minGruApplySteps
       ∷ quote appendMinGruSteps
-      ∷ quote qOne
-      ∷ quote qShift
       ∷ quote Hyper
       ∷ quote ParamState
       ∷ quote Model
@@ -3030,7 +3006,9 @@ learnerBendManifest = record
       ∷ quote CotTapeResult
       ∷ quote Int
       ∷ quote Bool
+      ∷ quote Integer
       ∷ quote Nat
+      ∷ quote Double
       ∷ quote List
       ∷ quote _×_
       ∷ quote AffPair
@@ -3070,14 +3048,12 @@ learnerBendManifest = record
       ∷ quote CotVar
       ∷ quote CotAdd
       ∷ quote CotNeg
-      ∷ quote CotQmul
       ∷ quote CotSigmoid
       ∷ quote CotPufferCandidate
       ∷ quote TapeConst
       ∷ quote TapeVar
       ∷ quote TapeAdd
       ∷ quote TapeNeg
-      ∷ quote TapeQmul
       ∷ quote TapeSigmoid
       ∷ quote TapePufferCandidate
       ∷ quote CotFuelZero
@@ -3087,13 +3063,9 @@ learnerBendManifest = record
       ∷ quote withPair
       ∷ quote split2
       ∷ quote dupInt
-      ∷ quote hsShiftR
-      ∷ quote hsShiftL
-      ∷ quote hsCountLeadingZeros
       ∷ quote hsBangApp
       ∷ quote hsSeq
       ∷ quote hsSelectInt
-      ∷ quote hsAbsInt
       ∷ quote hsMaxInt
       ∷ quote libdivideS64BranchfreeGen
       ∷ quote libdivideS64BranchfreeDo
@@ -3112,6 +3084,13 @@ learnerBendManifest = record
       ∷ quote Agda.Primitive.lzero
       ∷ quote Agda.Primitive.lsuc
       ∷ quote Agda.Primitive._⊔_
+      ∷ []
+  ; contractionWhitelist =
+      quote Int
+      ∷ quote Bool
+      ∷ quote Integer
+      ∷ quote Nat
+      ∷ quote Double
       ∷ []
   ; chadRoots =
       quote minGruSequenceCotangents
@@ -3146,26 +3125,19 @@ learnerBendManifest = record
       ∷ quote CotVar
       ∷ quote CotAdd
       ∷ quote CotNeg
-      ∷ quote CotQmul
       ∷ quote CotSigmoid
       ∷ quote CotPufferCandidate
       ∷ quote TapeConst
       ∷ quote TapeVar
       ∷ quote TapeAdd
       ∷ quote TapeNeg
-      ∷ quote TapeQmul
       ∷ quote TapeSigmoid
       ∷ quote TapePufferCandidate
       ∷ quote CotFuelZero
       ∷ quote CotFuelSuc
       ∷ quote MkCotTapeResult
-      ∷ quote qmulAff
-      ∷ quote qdivAff
       ∷ quote sigmoidAff
-      ∷ quote expNegAff
       ∷ quote pufferCandidateAff
-      ∷ quote polyEvalFixed
-      ∷ quote listAtInt
       ∷ quote listLengthInt
       ∷ quote split2
       ∷ quote withPair
@@ -3183,6 +3155,7 @@ learnerBendManifest = record
       ∷ quote []
       ∷ quote _∷_
       ∷ quote Haskell.Prelude.iNumInt
+      ∷ quote Haskell.Prelude.iNumDouble
       ∷ []
   ; trustedAxioms =
       quote hsShiftR
@@ -3206,7 +3179,6 @@ learnerBendManifest = record
       ∷ []
   ; trustedTypes =
       quote Int
-      ∷ quote Word64
       ∷ quote Bool
       ∷ quote Nat
       ∷ quote List
@@ -3215,7 +3187,6 @@ learnerBendManifest = record
       ∷ []
   ; runtimeDataTypes =
       quote Int
-      ∷ quote Word64
       ∷ quote Bool
       ∷ quote Nat
       ∷ quote List
@@ -3244,7 +3215,6 @@ learnerBendManifest = record
       ∷ []
   ; dataConstructors =
       quote True
-      ∷ quote int64
       ∷ quote False
       ∷ quote zero
       ∷ quote suc
@@ -3279,14 +3249,12 @@ learnerBendManifest = record
       ∷ quote CotVar
       ∷ quote CotAdd
       ∷ quote CotNeg
-      ∷ quote CotQmul
       ∷ quote CotSigmoid
       ∷ quote CotPufferCandidate
       ∷ quote TapeConst
       ∷ quote TapeVar
       ∷ quote TapeAdd
       ∷ quote TapeNeg
-      ∷ quote TapeQmul
       ∷ quote TapeSigmoid
       ∷ quote TapePufferCandidate
       ∷ quote CotFuelZero
@@ -3301,6 +3269,14 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.iNumberInt
       ∷ quote Haskell.Prelude.iEqInt
       ∷ quote Haskell.Prelude.iOrdInt
+      ∷ quote Haskell.Prelude.iNumInteger
+      ∷ quote Haskell.Prelude.iNumberInteger
+      ∷ quote Haskell.Prelude.iEqInteger
+      ∷ quote Haskell.Prelude.iOrdInteger
+      ∷ quote Haskell.Prelude.iNumDouble
+      ∷ quote Haskell.Prelude.iNumberDouble
+      ∷ quote Haskell.Prelude.iEqDouble
+      ∷ quote Haskell.Prelude.iOrdDouble
       ∷ []
   ; trustedUniverses =
       quote Agda.Primitive.lzero
@@ -3585,7 +3561,11 @@ module ReflectionAudit where
   trustedPrimitive nm = nameMember nm (trustedPrimitives learnerBendManifest)
 
   trustedType : Name -> Bool
-  trustedType nm = nameMember nm (trustedTypes learnerBendManifest)
+  trustedType nm =
+    nameMember nm (trustedTypes learnerBendManifest) || isContractionType nm
+
+  isContractionType : Name -> Bool
+  isContractionType nm = nameMember nm (contractionWhitelist learnerBendManifest)
 
   isAllowedDataCon : Name -> Bool
   isAllowedDataCon nm = nameMember nm (dataConstructors learnerBendManifest)
