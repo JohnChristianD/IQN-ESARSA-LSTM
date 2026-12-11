@@ -54,7 +54,7 @@ The transition reward is a dimensionless simple return R in Q26 units. The learn
 
 `champHyper` sets `kellyExposureDivisor = 2`, so the configured exposure fraction is 1/2. The transformed log-growth reward enters the ordinary scalar SARSA(lambda) TD error. This uses the standard Kelly log-wealth objective rather than clipping the TD error with a robust surrogate. The exposure divisor is configurable, but the learner does not optimize the fraction itself.
 
-The Kelly admissibility condition is `1 + f * R > 0` for every transition. `kellyReturnAdmissibleQ26` exposes this check. The total Q26 kernel floors gross wealth at `kellyLogFloor` before taking its logarithm; the floor gives finite behavior for invalid or near-ruin inputs, but it is not the mathematical Kelly objective at bankruptcy. Callers must keep returns inside the positive-wealth domain for the standard objective to apply.
+The Kelly admissibility condition is `1 + f * R > 0` for every transition. `kellyReturnAdmissibleQ26` exposes this check. Positive gross wealth is passed to `qlogUnitAff` without clipping, including positive values below the configured sentinel. `kellyRuinWealthFloor` is used only when gross wealth is nonpositive, giving the total Q26 function a finite ruin sentinel. That sentinel is not the mathematical Kelly objective at bankruptcy, so callers must keep returns inside the positive-wealth domain.
 
 ## Iterative cotangent evaluator
 
