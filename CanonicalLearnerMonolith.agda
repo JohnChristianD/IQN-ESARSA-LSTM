@@ -2723,7 +2723,7 @@ stepModelConnected _ h key0 key1 episode stepIndex noiseSite
 stepModelConnectedCRN :
   (@0 semantics : CanonicalLearnerSemantics) ->
   Hyper ->
-  Int -> Int -> Int -> Int -> Int -> Int ->
+  Int -> Int -> Nat -> Nat -> Nat ->
   Double -> Double -> Double ->
   Bool -> Bool -> Model
 stepModelConnectedCRN = stepModelConnected
@@ -3116,17 +3116,12 @@ learnerBendManifest = record
       ∷ quote hsSqrtDouble
       ∷ []
   ; trustedPrimitives =
-
-  ; trustedPrimitives =
       quote Haskell.Prelude.Num._+_
       ∷ quote Haskell.Prelude.Num._-_
       ∷ quote Haskell.Prelude.Num._*_
       ∷ quote Haskell.Prelude.Eq._==_
       ∷ quote Haskell.Prelude.Ord._<_
       ∷ quote Haskell.Prelude.Ord._<=_
-      ∷ quote Haskell.Prelude.Num._+_
-      ∷ quote Haskell.Prelude.Num._-_
-      ∷ quote Haskell.Prelude.Num._*_
       ∷ []
   ; trustedTypes =
       quote Int
