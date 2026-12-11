@@ -3120,22 +3120,12 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.Ord._<=_
       ∷ []
   ; trustedTypes =
-      quote Int
-      ∷ quote Bool
-      ∷ quote Integer
-      ∷ quote Nat
-      ∷ quote Double
-      ∷ quote List
+      quote List
       ∷ quote _×_
       ∷ quote Agda.Primitive.Level
       ∷ []
   ; runtimeDataTypes =
-      quote Int
-      ∷ quote Bool
-      ∷ quote Integer
-      ∷ quote Nat
-      ∷ quote Double
-      ∷ quote List
+      quote List
       ∷ quote _×_
       ∷ quote Agda.Primitive.Level
       ∷ quote IsTrue
@@ -3215,10 +3205,6 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.iNumberInt
       ∷ quote Haskell.Prelude.iEqInt
       ∷ quote Haskell.Prelude.iOrdInt
-      ∷ quote Haskell.Prelude.iNumInteger
-      ∷ quote Haskell.Prelude.iNumberInteger
-      ∷ quote Haskell.Prelude.iEqInteger
-      ∷ quote Haskell.Prelude.iOrdInteger
       ∷ quote Haskell.Prelude.iNumDouble
       ∷ quote Haskell.Prelude.iNumberDouble
       ∷ quote Haskell.Prelude.iEqDouble
@@ -3537,7 +3523,8 @@ module ReflectionAudit where
   isAgda2HsErasedConstraint nm = nameMember nm (erasedConstraints learnerBendManifest)
 
   isAllowedRuntimeData : Name -> Bool
-  isAllowedRuntimeData nm = nameMember nm (runtimeDataTypes learnerBendManifest)
+  isAllowedRuntimeData nm =
+    nameMember nm (runtimeDataTypes learnerBendManifest) || isContractionType nm
 
   isAllowedRewriteRule : Name -> Bool
   isAllowedRewriteRule nm = nameMember nm (rewriteRules learnerBendManifest)
