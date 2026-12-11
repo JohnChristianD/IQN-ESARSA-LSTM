@@ -41,18 +41,20 @@ The counter is addressed by key words plus episode, step, noise-site, and block 
 
 CI executes .ci/PhiloxSmoke.hs against the published zero-key, zero-counter Philox4x32-10 reference vector: 6627e8d5, e169c58d, bc57ac4c, 9b00dbd8.
 
-## Global optimizer and robust TD score
+## Global optimizer and Kelly log-growth objective
 
 All mean and noise-scale parameters share one global optimizer. Momentum is absent (beta1=0). The per-parameter envelope is updated by a decaying maximum of absolute gradient magnitude; the perturbation vector is counter-based; the update uses the sign of gradient plus envelope-scaled noise. Decoupled L2 weight decay is applied uniformly to every parameter.
 
-The update kernel is the beta1=0 specialization of the StoSignSGD-v2 equation: the supplied gradient is used directly, the coordinatewise envelope is updated by a beta2-damped maximum, Philox supplies the signed Q26 perturbation, and decoupled L2 decay is applied. The supplied gradient is the learner's robust-score-weighted True-Online SARSA/Dutch-trace correction, not a minibatch gradient. Its finite Q26 noise lies on [-1,1), and signAff returns zero on an exact tie; the paper's continuous-uniform unbiasedness identity therefore remains a separate proof obligation for this discrete implementation.
+The update kernel is the beta1=0 specialization of the StoSignSGD-v2 equation. It uses the supplied gradient, updates the coordinatewise envelope by a beta2-damped maximum, obtains signed Q26 perturbations from Philox, and applies decoupled L2 decay. The supplied gradient is the True-Online SARSA/Dutch-trace correction, not a minibatch gradient. Its finite Q26 noise lies on [-1,1), and signAff returns zero on an exact tie; the paper's continuous-uniform unbiasedness identity remains a separate proof obligation for this discrete implementation.
 
-The robust score is the derivative of the project-defined saturating Kelly-score loss
+The transition reward is a dimensionless simple return R in Q26 units. The learner converts it to fractional Kelly log growth
 
-    L_kappa(delta) = (kappa^2 / 2) * log(1 + (delta/kappa)^2)
-    score_kappa(delta) = delta / (1 + (delta/kappa)^2)
+    u(R) = log(1 + f * R)
+    f = 1 / kellyExposureDivisor
 
-The score is bounded in magnitude by kappa/2 and is explicitly clamped after Q26 rounding. This is project-owned learner code, not a package dependency. Its bounded-score property is useful for martingale-difference control, but is not itself a martingale CLT proof. Such a theorem additionally needs predictable quadratic-variation convergence and the conditional Lindeberg condition; those remain explicit hypotheses in the theorem interface.
+`champHyper` sets `kellyExposureDivisor = 2`, so the configured exposure fraction is 1/2. The transformed log-growth reward enters the ordinary scalar SARSA(lambda) TD error. This uses the standard Kelly log-wealth objective rather than clipping the TD error with a robust surrogate. The exposure divisor is configurable, but the learner does not optimize the fraction itself.
+
+The Kelly admissibility condition is `1 + f * R > 0` for every transition. `kellyReturnAdmissibleQ26` exposes this check. The total Q26 kernel floors gross wealth at `kellyLogFloor` before taking its logarithm; the floor gives finite behavior for invalid or near-ruin inputs, but it is not the mathematical Kelly objective at bankruptcy. Callers must keep returns inside the positive-wealth domain for the standard objective to apply.
 
 ## Iterative cotangent evaluator
 
@@ -68,7 +70,7 @@ This is an in-repository iterative reverse-cotangent evaluator over a fixed-poin
 
 - Runtime values are integers, booleans, lists, and products.
 - No `Float`, `Double`, `Rational`, or `Real` values cross the Agda2HS runtime boundary.
-- `exp`, `log`, and sigmoid are integer-Q26 approximations. No host `Floating` operation or trigonometric function is used at runtime.
+- `exp`, `log`, and sigmoid are integer-Q26 approximations. `kellyLogGrowthAff` evaluates the log-wealth reward with `qlogUnitAff`. No host `Floating` operation or trigonometric function is used at runtime.
 - The exponential uses ln(2) range reduction: for x = k*ln(2) + r, with r in [0, ln(2)), exp(-x) = 2^(-k)/exp(r). The denominator exp(r) is evaluated by a degree-10 Q26 Taylor polynomial.
 - The logarithm normalizes x as 2^k*m with m in [1,2), evaluates ln(m) = 2*atanh((m-1)/(m+1)), then adds k*ln(2). Thus ln(x) = ln(2)*log_2(x), with an explicit mantissa evaluation rather than a host transcendental.
 - Sigmoid uses the stable exponential identity. No host Floating operation or trigonometric call occurs at runtime.
@@ -95,6 +97,7 @@ This erased interface records the TypeTopology theorem statement; it is not a lo
 - Feng et al., Were RNNs All We Needed? (2024): https://arxiv.org/abs/2410.01201
 - PufferLib MinGRU/PufferNet implementation: https://github.com/PufferAI/PufferLib
 - Munchausen Reinforcement Learning: https://arxiv.org/abs/2007.14430
+- Kelly Jr., A New Interpretation of Information Rate, Bell System Technical Journal 35(4), 917–926 (1956), DOI: https://doi.org/10.1002/j.1538-7305.1956.tb03809.x
 - Sparsemax: https://arxiv.org/abs/1602.02068
 - Fortunato et al., Noisy Networks for Exploration: https://arxiv.org/abs/1706.10295
 - CleanRL Rainbow/NoisyLinear reference: https://github.com/vwxyzjn/cleanrl
