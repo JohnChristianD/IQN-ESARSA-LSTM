@@ -30,7 +30,7 @@ open import Agda.Builtin.Equality.Rewrite public
 open import Agda.Builtin.Sigma public
 open import Agda.Builtin.String public
 open import Agda.Builtin.Reflection public
-open import Agda.Builtin.Word64 public
+open import Agda.Builtin.Word public
 open import Agda.Builtin.Erased.Funext public
 open import Agda.Builtin.Erased.Quotient public
 open import Agda.Builtin.Erased.Propext public
