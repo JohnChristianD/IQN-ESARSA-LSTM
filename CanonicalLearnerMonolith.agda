@@ -47,7 +47,7 @@ natLeBool m n = m <= n
 
 -- Enumerate a bounded natural range through the Prelude Enum instance.
 natTokens : Nat -> List Nat
-natTokens n = if n == zero then [] else enumFromTo zero (n - 1)
+natTokens n = enumFromTo 1 n
 
 {-# COMPILE AGDA2HS natTokens #-}
 
