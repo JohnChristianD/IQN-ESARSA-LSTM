@@ -2569,9 +2569,16 @@ natHalfPairs (suc (suc n)) = suc (natHalfPairs n)
 
 {-# COMPILE AGDA2HS natHalfPairs #-}
 
+@0 natAddSuc :
+  (m n : Nat) -> m + suc n ≡ suc (m + n)
+natAddSuc zero n = refl
+natAddSuc (suc m) n rewrite natAddSuc m n = refl
+
 @0 natHalfPairsDouble : (n : Nat) -> natHalfPairs (n + n) ≡ n
 natHalfPairsDouble zero = refl
-natHalfPairsDouble (suc n) rewrite natHalfPairsDouble n = refl
+natHalfPairsDouble (suc n)
+  rewrite natAddSuc n n
+        | natHalfPairsDouble n = refl
 
 minGruQActionCount : List ParamState -> Nat
 minGruQActionCount params =
