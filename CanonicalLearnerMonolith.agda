@@ -2343,9 +2343,40 @@ sparseNetworkParameterBits
                     (False ∷
                       sparseActionParameterMask (sparseMaskBits actionMask)))))
 
+-- Preserve zero bias means from SparseInit while allowing factorized NoisyNet
+-- bias perturbations. Weight sparsity applies to means and sigmas; bias sigmas
+-- remain active with their layer's fan-in scale.
+sparseActionSigmaParameterMask : List Bool -> List Bool
+sparseActionSigmaParameterMask [] = []
+sparseActionSigmaParameterMask (bit ∷ bits) =
+  bit ∷ True ∷ sparseActionSigmaParameterMask bits
+
+sparseNetworkSigmaParameterBits :
+  ∀ {actions total} ->
+  SparseNetworkMask actions total -> List Bool
+sparseNetworkSigmaParameterBits
+  (mkSparseNetworkMask encoderMask candidateMask updateMask
+    highwayMask actionMask) =
+      appendMaskBits
+        (sparseMaskBits encoderMask)
+        (True ∷
+          appendMaskBits
+            (sparseMaskBits candidateMask)
+            (True ∷
+              appendMaskBits
+                (sparseMaskBits updateMask)
+                (True ∷
+                  appendMaskBits
+                    (sparseMaskBits highwayMask)
+                    (True ∷
+                      sparseActionSigmaParameterMask (sparseMaskBits actionMask)))))
+
+
 
 {-# COMPILE AGDA2HS sparseActionParameterMask #-}
 {-# COMPILE AGDA2HS sparseNetworkParameterBits #-}
+{-# COMPILE AGDA2HS sparseActionSigmaParameterMask #-}
+{-# COMPILE AGDA2HS sparseNetworkSigmaParameterBits #-}
 
 -- The mask is applied only during initialization. It is discarded after
 -- construction, so every parameter remains eligible for later gradient updates.
@@ -2377,20 +2408,20 @@ actionMeanValues : Int -> Nat -> List Double -> List Double
 actionMeanValues _ _ [] = []
 actionMeanValues seed index (_ ∷ weights) =
   uniformInitValue seed index 1 ∷
-  uniformInitValue seed (suc index) 1 ∷
+  0.0 ∷
   actionMeanValues seed (index + 2) weights
 
 networkMeanValues : Int -> List Double -> List Double
 networkMeanValues seed actions =
   uniformInitValue seed 0 2 ∷
   uniformInitValue seed 1 2 ∷
-  uniformInitValue seed 2 2 ∷
+  0.0 ∷
   uniformInitValue seed 3 1 ∷
-  uniformInitValue seed 4 1 ∷
+  0.0 ∷
   uniformInitValue seed 5 1 ∷
-  uniformInitValue seed 6 1 ∷
+  0.0 ∷
   uniformInitValue seed 7 1 ∷
-  uniformInitValue seed 8 1 ∷
+  0.0 ∷
   actionMeanValues seed 9 actions
 
 actionSigmaValues : Double -> Nat -> List Double
@@ -2422,10 +2453,11 @@ finishSparseInit _ _ actions total retained sparseNetworkMaskUnavailable =
 finishSparseInit h seed actions total retained
   (sparseNetworkMaskReady mask) =
   withHyper h (λ _ _ _ _ _ _ _ noiseScale ->
-    let maskBits = sparseNetworkParameterBits mask
-        means = applySparseMask maskBits (networkMeanValues seed actions)
+    let meanMask = sparseNetworkParameterBits mask
+        sigmaMask = sparseNetworkSigmaParameterBits mask
+        means = applySparseMask meanMask (networkMeanValues seed actions)
         sigmas =
-          applySparseMask maskBits
+          applySparseMask sigmaMask
             (networkSigmaValues noiseScale (lengthNat actions))
         params = initialParamStates means sigmas
     in sparseInitReady (MkModel params [] 0.0 0.0 False 0))
@@ -2818,6 +2850,8 @@ learnerBendManifest = record
       ∷ quote sparseNetworkWeightBits
       ∷ quote sparseActionParameterMask
       ∷ quote sparseNetworkParameterBits
+      ∷ quote sparseActionSigmaParameterMask
+      ∷ quote sparseNetworkSigmaParameterBits
       ∷ quote applySparseMask
       ∷ quote ensureActionWeights
       ∷ quote uniformInitValue
