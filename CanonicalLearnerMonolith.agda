@@ -2790,7 +2790,7 @@ learnerBendManifest = record
       ∷ quote absAff
       ∷ quote signAff
       ∷ quote appendList
-      ∷ quote lengthNat
+      ∷ quote Haskell.Prim.lengthNat
       ∷ quote sigmoidAff
       ∷ quote sigmoidSlopeAff
       ∷ quote pufferCandidateAff
@@ -2832,7 +2832,7 @@ learnerBendManifest = record
       ∷ quote natLeBool
       ∷ quote natEq
       ∷ quote natToInt
-      ∷ quote lengthNat
+      ∷ quote Haskell.Prim.lengthNat
       ∷ quote divMod20
       ∷ quote SparseMask
       ∷ quote SparseMaskResult
@@ -3010,7 +3010,7 @@ learnerBendManifest = record
       ∷ quote MkCotTapeResult
       ∷ quote sigmoidAff
       ∷ quote pufferCandidateAff
-      ∷ quote lengthNat
+      ∷ quote Haskell.Prim.lengthNat
       ∷ quote split2
       ∷ quote withPair
       ∷ quote dupDouble
