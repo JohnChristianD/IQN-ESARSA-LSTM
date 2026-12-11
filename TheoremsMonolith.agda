@@ -5,7 +5,7 @@
 --no-projection-like
 --no-fast-reduce
 --erased-funext
---erased-quotients
+--type-in-type
 --erased-propext
 --prop
 --guardedness
@@ -32,7 +32,6 @@ open import Agda.Builtin.String public
 open import Agda.Builtin.Reflection public
 open import Agda.Builtin.Word public
 open import Agda.Builtin.Erased.Funext public
-open import Agda.Builtin.Erased.Quotient public
 open import Agda.Builtin.Erased.Propext public
 
 -- Minimal congruence eliminators; kept local rather than imported from a
