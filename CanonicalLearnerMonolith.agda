@@ -1635,7 +1635,7 @@ record Hyper : Set where
   no-eta-equality; pattern
   constructor MkHyper
   field
-    qOne qShift gamma lambda tau munchausenAlpha learningRate beta2 l2Decay kellyScale noiseScale logEpsilon : Int
+    qOne qShift gamma lambda tau munchausenAlpha learningRate beta2 l2Decay kellyExposureDivisor noiseScale kellyLogFloor : Int
 open Hyper public
 
 withHyper :
@@ -1643,8 +1643,8 @@ withHyper :
   (Int -> Int -> Int -> Int -> Int -> Int -> Int ->
    Int -> Int -> Int -> Int -> Int -> a) -> a
 withHyper
-  (MkHyper q1 sh gm la t alpha lr b2 wd kelly sigma eps) k =
-  k q1 sh gm la t alpha lr b2 wd kelly sigma eps
+  (MkHyper q1 sh gm la t alpha lr b2 wd exposureDivisor sigma logFloor) k =
+  k q1 sh gm la t alpha lr b2 wd exposureDivisor sigma logFloor
 
 {-# COMPILE AGDA2HS Hyper #-}
 {-# COMPILE AGDA2HS withHyper #-}
@@ -1806,22 +1806,25 @@ qlogUnitAff qOne pQ26 lnEps =
           1
   in k * 46516320 + logMantissa
 
-clippedKellyScoreAff : Int -> Int -> Int -> Int -> Int
-clippedKellyScoreAff qOne delta kappa =
-  let safeKappa = hsMaxInt 1 kappa
-      ratio = qdivAff 26 delta safeKappa
-      denom = qOne + qmulAff 26 ratio ratio
-      raw = qdivAff 26 delta denom
-      bound = hsShiftR safeKappa 1
-  in minIntAff bound (hsMaxInt (0 - bound) raw)
+kellyExposureQ26 : Int -> Int -> Int
+kellyExposureQ26 qOne exposureDivisor =
+  qdivAff 26 qOne (hsMaxInt qOne exposureDivisor)
 
-clippedKellyLossAff : Int -> Int -> Int -> Int -> Int -> Int
-clippedKellyLossAff qOne delta kappa lnEps =
-  let safeKappa = hsMaxInt 1 kappa
-      ratio = qdivAff 26 delta safeKappa
-      argument = qOne + qmulAff 26 ratio ratio
-      logValue = qlogUnitAff qOne argument lnEps
-  in qmulAff 26 (qmulAff 26 (qmulAff 26 safeKappa safeKappa) 33554432) logValue
+kellyGrossWealthQ26 : Int -> Int -> Int -> Int
+kellyGrossWealthQ26 qOne exposureDivisor simpleReturn =
+  qOne + qmulAff 26 (kellyExposureQ26 qOne exposureDivisor) simpleReturn
+
+kellyReturnAdmissibleQ26 : Int -> Int -> Int -> Bool
+kellyReturnAdmissibleQ26 qOne exposureDivisor simpleReturn =
+  kellyGrossWealthQ26 qOne exposureDivisor simpleReturn > 0
+
+-- log(1 + f*R), where f = 1/exposureDivisor and R is a Q26 simple return.
+-- The log floor makes the extracted integer function total at or below ruin.
+kellyLogGrowthAff : Int -> Int -> Int -> Int -> Int
+kellyLogGrowthAff qOne exposureDivisor simpleReturn kellyLogFloor =
+  let grossWealth =
+        kellyGrossWealthQ26 qOne exposureDivisor simpleReturn
+  in qlogUnitAff qOne (hsMaxInt kellyLogFloor grossWealth) kellyLogFloor
 
 sparsemaxQLogDualZeroAff : Int -> Int -> Int
 sparsemaxQLogDualZeroAff qOne probability = probability - qOne
@@ -1835,8 +1838,10 @@ sparsemaxQLogDualZeroAtOne = refl
 {-# COMPILE AGDA2HS sparsemaxQLogDualZeroAff #-}
 
 {-# COMPILE AGDA2HS qlogUnitAff #-}
-{-# COMPILE AGDA2HS clippedKellyScoreAff #-}
-{-# COMPILE AGDA2HS clippedKellyLossAff #-}
+{-# COMPILE AGDA2HS kellyExposureQ26 #-}
+{-# COMPILE AGDA2HS kellyGrossWealthQ26 #-}
+{-# COMPILE AGDA2HS kellyReturnAdmissibleQ26 #-}
+{-# COMPILE AGDA2HS kellyLogGrowthAff #-}
 
 -- Marsaglia polar sampling in Q26. Each accepted pair supplies two
 -- independent standard-normal values without trigonometric evaluation.
@@ -2818,13 +2823,14 @@ updateTrueOnlineTransition :
 updateTrueOnlineTransition h key0 key1 episode stepIndex site anti
   reward currentQ previousLogP qOld nextQ nextLogP currentGradient params =
   withHyper h (\ qOne qShift gamma lambda tau alpha learningRate beta2 l2Decay
-                  kellyScale _ logEpsilon ->
+                  kellyExposureDivisor _ kellyLogFloor ->
     let alphaTau = qmulAff qShift alpha tau
         previousMunch = qmulAff qShift alphaTau previousLogP
         nextMunch = qmulAff qShift alphaTau nextLogP
-        delta = reward + previousMunch
+        kellyLogReward =
+          kellyLogGrowthAff qOne kellyExposureDivisor reward kellyLogFloor
+        delta = kellyLogReward + previousMunch
                   + qmulAff qShift gamma (nextQ - nextMunch) - currentQ
-        robustScore = clippedKellyScoreAff qOne delta kellyScale
         qDifference = currentQ - qOld
         gammaLambda = qmulAff qShift gamma lambda
         traceDot = sumTraceDot params currentGradient
@@ -2832,7 +2838,7 @@ updateTrueOnlineTransition h key0 key1 episode stepIndex site anti
           (qmulAff qShift learningRate gammaLambda) traceDot
         traceNext = dutchTraceParams gammaLambda correction params currentGradient
         corrected = trueOnlineCorrectedGrad
-          (robustScore + qDifference) qDifference traceNext currentGradient
+          (delta + qDifference) qDifference traceNext currentGradient
         optimizerNoise = optimizerUniformList key0 key1 episode stepIndex
           (site + 17) anti (listLengthInt params)
     in stoSignUpdateList beta2 l2Decay learningRate
@@ -3049,8 +3055,10 @@ learnerBendManifest = record
       ∷ quote polyEvalQ26
       ∷ quote sparsemaxQLogDualZeroAff
       ∷ quote qlogUnitAff
-      ∷ quote clippedKellyScoreAff
-      ∷ quote clippedKellyLossAff
+      ∷ quote kellyExposureQ26
+      ∷ quote kellyGrossWealthQ26
+      ∷ quote kellyReturnAdmissibleQ26
+      ∷ quote kellyLogGrowthAff
       ∷ quote cotIndexOfInt
       ∷ quote cotTape
       ∷ quote cotZeros
