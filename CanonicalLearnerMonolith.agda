@@ -40,9 +40,6 @@ open import Agda.Builtin.Reflection public
   renaming (Type to ReflType; abs to reflAbs; pi to reflPi)
 import Agda.Builtin.Reflection as Refl
 
-module ReflectionAPI where
-  open import Agda.Builtin.Reflection public
-
 -- ============================================================================
 -- SECTION I. METATHEORY + METAPROGRAMMING (FOUNDATIONS)
 -- TypeTopology's erased continuity interface is a metatheory component.
@@ -3320,6 +3317,7 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.Num._-_
       ∷ quote Haskell.Prelude.Num._*_
       ∷ quote Int
+      ∷ quote Nat
       ∷ quote List
       ∷ quote _×_
       ∷ quote zero
