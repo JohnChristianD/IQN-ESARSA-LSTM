@@ -2151,7 +2151,7 @@ sparseMaskKeepNext seed layer index slots selected =
 
 sparseMaskBuild :
   ∀ {A : Set} ->
-  Int -> Nat -> Nat -> List A -> List Nat ->
+  Int -> Nat -> Nat -> (slots : List A) -> (selected : List Nat) ->
   SparseMaskResult (lengthNat slots) (lengthNat selected)
 sparseMaskBuild seed layer index [] [] =
   sparseMaskReady sparseMaskNil
