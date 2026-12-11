@@ -1636,7 +1636,7 @@ factorizedBiasNoise key0 key1 episode stepIndex site outputBlock anti =
   in if anti then 0.0 - outputNoise else outputNoise
 
 actionNoiseList :
-  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Nat -> Nat ->
+  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Nat -> Double ->
   Bool -> List Double
 actionNoiseList key0 key1 episode stepIndex site index count inputNoise anti =
   if natLeBool count zero then []
