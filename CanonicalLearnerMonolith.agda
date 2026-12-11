@@ -205,7 +205,7 @@ hsMaxInt a b = hsSelectInt (a < b) b a
 libdivideMullhiS64 :: Int -> Int -> Int
 libdivideMullhiS64 x y =
   RawPrelude.fromInteger
-    (RawPrelude.shiftR (RawPrelude.toInteger x * RawPrelude.toInteger y) 64)
+    (Bits.shiftR (RawPrelude.toInteger x * RawPrelude.toInteger y) 64)
 
 -- One-time divider setup. Integer arithmetic avoids overflow while forming
 -- the reciprocal; the final magic value is reduced to machine Int.
@@ -216,7 +216,7 @@ libdivideS64BranchfreeGen divisor
       (0, floorLog Bits..|. negativeFlag)
   | otherwise =
       let exponent = floorLog + 63
-          dividend = RawPrelude.shiftL (1 :: RawPrelude.Integer) exponent
+          dividend = Bits.shiftL (1 :: RawPrelude.Integer) exponent
           (proposed, remainder) = RawPrelude.quotRem dividend absDInteger
           doubled = proposed * 2 +
             RawPrelude.fromIntegral (RawPrelude.fromEnum (remainder * 2 >= absDInteger))
