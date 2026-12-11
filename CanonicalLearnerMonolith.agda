@@ -2344,15 +2344,13 @@ sparseMaskKeepResult sparseMaskUnavailable = sparseMaskUnavailable
 -- selection probability is remaining quota / remaining coordinates.  The
 -- indexed result type forces the final mask to contain exactly k True bits.
 sparseMaskKeepNext : Int -> Int -> Int -> Nat -> Nat -> Bool
-sparseMaskKeepNext seed layer index slots selected =
-  let randomWords =
-        philox4Q26 seed (seed + 2654435769) 0 0 (703 + layer) index
-      randomQ26 = philoxFirstQ26 randomWords + 67108864
+ sparseMaskKeepNext seed layer index slots selected =
+  let randomUnit =
+        philoxFirstUnit seed (seed + 2654435769) 0 0 (703 + layer) index
       threshold =
-        intDivAff
-          (134217728 * natToInt selected)
-          (natToInt slots)
-  in randomQ26 < threshold
+        hsDivDouble (hsIntToDouble (natToInt selected))
+          (hsIntToDouble (natToInt slots))
+  in randomUnit < threshold
 
 sparseMaskBuild :
   Int -> Int -> Int -> (slots selected : Nat) ->
@@ -2538,68 +2536,60 @@ sparseNetworkParameterBits
 
 -- The mask is applied only during initialization. It is discarded after
 -- construction, so every parameter remains eligible for later gradient updates.
-applySparseMask : List Bool -> List Int -> List Int
+applySparseMask : List Bool -> List Double -> List Double
 applySparseMask [] [] = []
 applySparseMask (True ∷ masks) (weight ∷ weights) =
   weight ∷ applySparseMask masks weights
 applySparseMask (False ∷ masks) (_ ∷ weights) =
-  0 ∷ applySparseMask masks weights
+  0.0 ∷ applySparseMask masks weights
 applySparseMask _ _ = []
 
 {-# COMPILE AGDA2HS applySparseMask #-}
 
-lecunSqrtThreeQ26 : Int
-lecunSqrtThreeQ26 = 116235962
-
--- LeCun-uniform: U(-sqrt(3 / fanIn), sqrt(3 / fanIn)), in Q26.
-uniformInitValue : Int -> Int -> Int -> Int
+-- LeCun-uniform initialization is evaluated in native Double arithmetic.
+uniformInitValue : Int -> Int -> Int -> Double
 uniformInitValue seed index fanIn =
-  let raw = philox4Q26 seed (seed + 2654435769) 0 0 701 index
-      centered = philoxSecondQ26 raw
-      scale = qmulAff 26 lecunSqrtThreeQ26 (invSqrtQ26 fanIn)
-  in qmulAff 26 centered scale
+  let centered =
+        philoxFirstCentered seed (seed + 2654435769) 0 0 701 index
+      scale =
+        hsSqrtDouble (hsDivDouble 3.0 (hsIntToDouble (hsMaxInt 1 fanIn)))
+  in centered * scale
 
-ensureActionWeights : Int -> List Int -> List Int
+ensureActionWeights : Int -> List Double -> List Double
 ensureActionWeights seed [] = uniformInitValue seed 900 1 ∷ []
 ensureActionWeights _ xs = xs
 
-actionMeanValues : Int -> Int -> List Int -> List Int
+actionMeanValues : Int -> Int -> List Double -> List Double
 actionMeanValues _ _ [] = []
 actionMeanValues seed index (_ ∷ weights) =
   uniformInitValue seed index 1 ∷
-  0 ∷
+  0.0 ∷
   actionMeanValues seed (index + 2) weights
 
-networkMeanValues : Int -> List Int -> List Int
+networkMeanValues : Int -> List Double -> List Double
 networkMeanValues seed actions =
   uniformInitValue seed 0 2 ∷
   uniformInitValue seed 1 2 ∷
-  0 ∷
+  0.0 ∷
   uniformInitValue seed 3 1 ∷
-  0 ∷
+  0.0 ∷
   uniformInitValue seed 5 1 ∷
-  0 ∷
+  0.0 ∷
   uniformInitValue seed 7 1 ∷
-  0 ∷
+  0.0 ∷
   actionMeanValues seed 9 actions
 
-actionSigmaValues : Int -> Int -> List Int
+actionSigmaValues : Double -> Int -> List Double
 actionSigmaValues weightSigma count =
   if count <= 0 then []
-  else weightSigma ∷ 0 ∷ actionSigmaValues weightSigma (count - 1)
+  else weightSigma ∷ 0.0 ∷ actionSigmaValues weightSigma (count - 1)
 
-networkSigmaValues : Int -> Int -> List Int
+networkSigmaValues : Double -> Int -> List Double
 networkSigmaValues stdInit actionCount =
-  let encoderSigma = qmulAff 26 stdInit (invSqrtQ26 2)
-  in encoderSigma ∷ encoderSigma ∷ 0 ∷
-     stdInit ∷ 0 ∷ stdInit ∷ 0 ∷ stdInit ∷ 0 ∷
+  let encoderSigma = hsDivDouble stdInit (hsSqrtDouble 2.0)
+  in encoderSigma ∷ encoderSigma ∷ 0.0 ∷
+     stdInit ∷ 0.0 ∷ stdInit ∷ 0.0 ∷ stdInit ∷ 0.0 ∷
      actionSigmaValues stdInit actionCount
-
-listLengthNat : ∀ {a : Set} -> List a -> Nat
-listLengthNat [] = zero
-listLengthNat (_ ∷ xs) = suc (listLengthNat xs)
-
-{-# COMPILE AGDA2HS listLengthNat #-}
 
 data SparseInitResult : Set where
   sparseInitReady : Model -> SparseInitResult
@@ -2610,25 +2600,25 @@ data SparseInitResult : Set where
 {-# COMPILE AGDA2HS SparseInitResult #-}
 
 finishSparseInit :
-  Hyper -> Int -> (actions : List Int) -> (total retained : Nat) ->
+  Hyper -> Int -> (actions : List Double) -> (total retained : Nat) ->
   SparseNetworkMaskResult (listLengthNat actions) retained ->
   SparseInitResult
 finishSparseInit _ _ actions total retained sparseNetworkMaskUnavailable =
   sparseInitMaskUnavailable (natToInt total) (natToInt retained)
 finishSparseInit h seed actions total retained
   (sparseNetworkMaskReady mask) =
-  withHyper h (\ _ _ _ _ _ _ _ _ _ _ noiseScale _ ->
+  withHyper h (λ _ _ _ _ _ _ _ noiseScale ->
     let maskBits = sparseNetworkParameterBits mask
         means = applySparseMask maskBits (networkMeanValues seed actions)
         sigmas =
           applySparseMask maskBits
             (networkSigmaValues noiseScale (listLengthInt actions))
         params = initialParamStates means sigmas
-    in sparseInitReady (MkModel params [] 0 0 False 0))
+    in sparseInitReady (MkModel params [] 0.0 0.0 False 0))
 
 {-# COMPILE AGDA2HS finishSparseInit #-}
 
-initModel : Hyper -> Int -> List Int -> SparseInitResult
+initModel : Hyper -> Int -> List Double -> SparseInitResult
 initModel h seed actionWeights =
   let actions = ensureActionWeights seed actionWeights
       actionCount = listLengthNat actions
@@ -2648,9 +2638,6 @@ initModel h seed actionWeights =
          sparseInitNonIntegralBudget
            (natToInt totalWeights) (natToInt remainder)
 
-{-# COMPILE AGDA2HS natEq #-}
-{-# COMPILE AGDA2HS natToInt #-}
-{-# COMPILE AGDA2HS divMod20 #-}
 {-# COMPILE AGDA2HS uniformInitValue #-}
 {-# COMPILE AGDA2HS ensureActionWeights #-}
 {-# COMPILE AGDA2HS actionMeanValues #-}
@@ -2659,43 +2646,44 @@ initModel h seed actionWeights =
 {-# COMPILE AGDA2HS networkSigmaValues #-}
 {-# COMPILE AGDA2HS initModel #-}
 
-sumTraceDot : List ParamState -> List Int -> Int
-sumTraceDot [] _ = 0
-sumTraceDot (_ ∷ _) [] = 0
+sumTraceDot : List ParamState -> List Double -> Double
+sumTraceDot [] _ = 0.0
+sumTraceDot (_ ∷ _) [] = 0.0
 sumTraceDot (p ∷ ps) (g ∷ gs) =
-  withParam p (\ _ trace _ -> qmulAff 26 trace g + sumTraceDot ps gs)
+  withParam p (λ _ trace _ -> trace * g + sumTraceDot ps gs)
 
 dutchTraceParams :
-  Int -> Int -> List ParamState -> List Int -> List ParamState
+  Double -> Double -> List ParamState -> List Double -> List ParamState
 dutchTraceParams _ _ [] _ = []
 dutchTraceParams _ _ (_ ∷ _) [] = []
 dutchTraceParams gammaLambda correction (p ∷ ps) (g ∷ gs) =
-  withParam p (\ w trace envelope ->
+  withParam p (λ w trace envelope ->
     MkParam w
-      (qmulAff 26 gammaLambda trace + qmulAff 26 correction g)
+      (gammaLambda * trace + correction * g)
       envelope ∷ dutchTraceParams gammaLambda correction ps gs)
 
 trueOnlineCorrectedGrad :
-  Int -> Int -> List ParamState -> List Int -> List Int
+  Double -> Double -> List ParamState -> List Double -> List Double
 trueOnlineCorrectedGrad _ _ [] _ = []
 trueOnlineCorrectedGrad _ _ (_ ∷ _) [] = []
 trueOnlineCorrectedGrad scale qDiff (p ∷ ps) (g ∷ gs) =
-  withParam p (\ _ trace _ ->
-    (qmulAff 26 scale trace - qmulAff 26 qDiff g) ∷
+  withParam p (λ _ trace _ ->
+    (scale * trace - qDiff * g) ∷
       trueOnlineCorrectedGrad scale qDiff ps gs)
 
 stoSignUpdateList :
-  Int -> Int -> Int -> List ParamState -> List Int -> List Int -> List ParamState
+  Double -> Double -> Double -> List ParamState ->
+  List Double -> List Double -> List ParamState
 stoSignUpdateList _ _ _ [] _ _ = []
 stoSignUpdateList _ _ _ (_ ∷ _) [] _ = []
 stoSignUpdateList _ _ _ (_ ∷ _) (_ ∷ _) [] = []
 stoSignUpdateList beta2 l2Decay learningRate
   (p ∷ ps) (gradient ∷ gradients) (noise ∷ noises) =
-  withParam p (\ weight trace oldEnvelope ->
-    let envelope = hsMaxInt (qmulAff 26 beta2 oldEnvelope) (absAff gradient)
-        direction = gradient + qmulAff 26 envelope noise
-        step = qmulAff 26 learningRate (signAff direction)
-        decay = qmulAff 26 learningRate (qmulAff 26 l2Decay weight)
+  withParam p (λ weight trace oldEnvelope ->
+    let envelope = maxDouble (beta2 * oldEnvelope) (absAff gradient)
+        direction = gradient + envelope * noise
+        step = learningRate * signAff direction
+        decay = learningRate * (l2Decay * weight)
         nextWeight = weight - step - decay
     in MkParam nextWeight trace envelope ∷
        stoSignUpdateList beta2 l2Decay learningRate ps gradients noises)
@@ -2703,111 +2691,93 @@ stoSignUpdateList beta2 l2Decay learningRate
 clearDutchTraces : List ParamState -> List ParamState
 clearDutchTraces [] = []
 clearDutchTraces (p ∷ ps) =
-  withParam p (\ weight _ envelope ->
-    MkParam weight 0 envelope ∷ clearDutchTraces ps)
-
-optimizerUniformList :
-  Int -> Int -> Int -> Int -> Int -> Bool -> Int -> List Int
-optimizerUniformList key0 key1 episode stepIndex site anti count =
-  go 0 count
-  where
-    go : Int -> Int -> List Int
-    go index remaining =
-      if remaining <= 0 then []
-      else
-        let uniform = philoxFirstQ26
-              (philox4Q26 key0 key1 episode stepIndex site index)
-            noise = hsSelectInt anti (0 - uniform) uniform
-        in noise ∷ go (index + 1) (remaining - 1)
+  withParam p (λ weight _ envelope ->
+    MkParam weight 0.0 envelope ∷ clearDutchTraces ps)
 
 updateTrueOnlineTransition :
   Hyper -> Int -> Int -> Int -> Int -> Int -> Bool ->
-  Int -> Int -> Int -> Int -> Int -> List Int ->
+  Double -> Double -> Double -> Double -> Double -> List Double ->
   List ParamState -> List ParamState
 updateTrueOnlineTransition h key0 key1 episode stepIndex site anti
   reward currentQ previousLogP qOld nextQ nextLogP currentGradient params =
-  withHyper h (\ qOne qShift gamma lambda tau alpha learningRate beta2 l2Decay
-                  kellyExposureDivisor _ kellyRuinWealthFloor ->
-    let alphaTau = qmulAff qShift alpha tau
-        previousMunch = qmulAff qShift alphaTau previousLogP
-        nextMunch = qmulAff qShift alphaTau nextLogP
-        kellyLogReward =
-          kellyLogGrowthAff qOne kellyExposureDivisor reward kellyRuinWealthFloor
-        delta = kellyLogReward + previousMunch
-                  + qmulAff qShift gamma (nextQ - nextMunch) - currentQ
+  withHyper h (λ gamma lambda tau alpha learningRate beta2 l2Decay _ ->
+    let alphaTau = alpha * tau
+        previousMunch = alphaTau * previousLogP
+        nextMunch = alphaTau * nextLogP
+        kellyReward = kellyLogGrowth reward
+        delta = kellyReward + previousMunch
+                  + gamma * (nextQ - nextMunch) - currentQ
         qDifference = currentQ - qOld
-        gammaLambda = qmulAff qShift gamma lambda
+        gammaLambda = gamma * lambda
         traceDot = sumTraceDot params currentGradient
-        correction = qOne - qmulAff qShift
-          (qmulAff qShift learningRate gammaLambda) traceDot
+        correction = 1.0 - (learningRate * gammaLambda) * traceDot
         traceNext = dutchTraceParams gammaLambda correction params currentGradient
         corrected = trueOnlineCorrectedGrad
           (delta + qDifference) qDifference traceNext currentGradient
-        optimizerNoise = optimizerUniformList key0 key1 episode stepIndex
+        optimizerNoise = optimizerNoiseList key0 key1 episode stepIndex
           (site + 17) anti (listLengthInt params)
     in stoSignUpdateList beta2 l2Decay learningRate
          traceNext corrected optimizerNoise)
 
+{-# COMPILE AGDA2HS sumTraceDot #-}
+{-# COMPILE AGDA2HS dutchTraceParams #-}
+{-# COMPILE AGDA2HS trueOnlineCorrectedGrad #-}
+{-# COMPILE AGDA2HS stoSignUpdateList #-}
+{-# COMPILE AGDA2HS clearDutchTraces #-}
 {-# COMPILE AGDA2HS updateTrueOnlineTransition #-}
 
 minGruQActionCount : List ParamState -> Int
 minGruQActionCount params = hsMaxInt 1 (paramPairCount params - 5)
 
-uniformForPolicy : Int -> Int -> Int -> Int -> Int -> Bool -> Int
-uniformForPolicy key0 key1 episode stepIndex site anti =
-  let raw = philoxFirstQ26
-        (philox4Q26 key0 key1 episode stepIndex (site + 99) 0)
-      positive = hsSelectInt (raw < 0) (raw + 67108864) raw
-  in hsSelectInt anti (67108863 - positive) positive
-
 stepModelRaw :
   Hyper -> Model ->
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+  Int -> Int -> Int -> Int -> Int -> Int ->
+  Double -> Double -> Double ->
   Bool -> Bool -> Model
 stepModelRaw h model key0 key1 episode stepIndex noiseSite
   x0 x1 reward terminal anti =
-  withModel model (\ params history previousLogP qOld pending previousAction ->
-    withHyper h (\ qOne qShift _ _ tau _ _ _ _ _ _ _ ->
+  withModel model (λ params history previousLogP qOld pending previousAction ->
+    withHyper h (λ _ _ tau _ _ _ _ _ ->
       if terminal then
         (let currentQ =
                if pending
-                 then minGruSequenceQValue qOne qShift params history previousAction
-                 else 0
+                 then minGruSequenceQValue params history previousAction
+                 else 0.0
              currentGradient =
                if pending
-                 then minGruSequenceCotangents qOne qShift params history previousAction
-                 else listZerosInt (listLengthInt params)
+                 then minGruSequenceCotangents params history previousAction
+                 else listZerosDouble (listLengthInt params)
              paramsUpdated =
                if pending
                  then updateTrueOnlineTransition h key0 key1 episode stepIndex
-                        noiseSite anti reward currentQ previousLogP qOld 0 0
+                        noiseSite anti reward currentQ previousLogP qOld 0.0 0.0
                         currentGradient params
                  else params
-         in MkModel (clearDutchTraces paramsUpdated) [] 0 0 False 0)
+         in MkModel (clearDutchTraces paramsUpdated) [] 0.0 0.0 False 0)
       else
         (let actionCount = minGruQActionCount params
              noiseVector =
-               modelNoiseVectorQ26 key0 key1 episode stepIndex noiseSite
+               modelNoiseVector key0 key1 episode stepIndex noiseSite
                  actionCount anti
              frame = MkMinGruFrame x0 x1 noiseVector
              historyNow = appendList history (frame ∷ [])
              scores =
-               minGruSequenceQValues qOne qShift params historyNow 0 actionCount
+               minGruSequenceQValues params historyNow 0 actionCount
              scaledScores = scaleSparseScores tau scores
-             probabilities = sparsemaxProbsAff qOne scaledScores
+             probabilities = sparsemaxProbsAff scaledScores
              uniform =
                uniformForPolicy key0 key1 episode stepIndex noiseSite anti
-             sampled = sampleSparsemaxAff qOne uniform scores probabilities
-         in withSparseAction sampled (λ action score probability →
-              let qLogPi = sparsemaxQLogDualZeroAff qOne probability
+             sampled = sampleSparsemaxAff uniform scores probabilities
+         in withSparseAction sampled (λ action score probability ->
+              let qLogPi = probability - 1.0
                   previousCurrentQ =
                     if pending
-                      then minGruSequenceQValue qOne qShift params history previousAction
-                      else 0
+                      then minGruSequenceQValue params history previousAction
+                      else 0.0
                   previousGradient =
                     if pending
-                      then minGruSequenceCotangents qOne qShift params history previousAction
-                      else listZerosInt (listLengthInt params)
+                      then minGruSequenceCotangents params history previousAction
+                      else listZerosDouble (listLengthInt params)
                   paramsNext =
                     if pending
                       then updateTrueOnlineTransition h key0 key1 episode stepIndex
@@ -2815,15 +2785,16 @@ stepModelRaw h model key0 key1 episode stepIndex noiseSite
                              score qLogPi previousGradient params
                       else params
               in MkModel paramsNext historyNow qLogPi
-                   (if pending then score else 0) True action))))
+                   (if pending then score else 0.0) True action))))
 
 {-# COMPILE AGDA2HS stepModelRaw #-}
 
 stepModelConnected :
   (@0 semantics : CanonicalLearnerSemantics) ->
   Hyper ->
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-  Bool -> Bool -> Model -> Model
+  Int -> Int -> Int -> Int -> Int -> Int ->
+  Double -> Double -> Double ->
+  Bool -> Bool -> Model
 stepModelConnected _ h key0 key1 episode stepIndex noiseSite
   x0 x1 reward terminal anti model =
   stepModelRaw h model key0 key1 episode stepIndex noiseSite
@@ -2832,12 +2803,14 @@ stepModelConnected _ h key0 key1 episode stepIndex noiseSite
 stepModelConnectedCRN :
   (@0 semantics : CanonicalLearnerSemantics) ->
   Hyper ->
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-  Bool -> Bool -> Model -> Model
+  Int -> Int -> Int -> Int -> Int -> Int ->
+  Double -> Double -> Double ->
+  Bool -> Bool -> Model
 stepModelConnectedCRN = stepModelConnected
 
 {-# COMPILE AGDA2HS stepModelConnected #-}
 {-# COMPILE AGDA2HS stepModelConnectedCRN #-}
+
 
 record BendManifest : Set where
   no-eta-equality
