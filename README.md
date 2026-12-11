@@ -34,7 +34,7 @@ This is the kernel recurrence, with a narrower one-unit implementation and expli
 
 The learner is sampled on-policy scalar SARSA. It stores the pending action, Q estimate, and matching Tsallis q-log Munchausen correction; the next sampled action supplies the bootstrap value. Terminal transitions bootstrap from zero and clear Dutch traces.
 
-For each observation, let \(\pi_{\tau,2}(a\mid s)=\operatorname{sparsemax}(Q(s,\cdot)/\tau)_a\), and let \(V_{\tau,2}(s)=\sum_b\pi_{\tau,2}(b\mid s)Q(s,b)\). For selected action \(a_t\), the Munchausen correction is \(m_t=\alpha_M(Q_t-V_{\tau,2}(s_t))\). Then:
+For selected action \\(a_t\\), the Munchausen correction is \\(m_t=\\alpha_M\\tau\\ln_{3/2}\\pi(a_t\\mid s_t)\\), using the full-support Tsallis policy derived below.
 
     rK_t = log(1 + R_t)
     delta = rK_t + m_t + gamma * (Q_(t+1) - m_(t+1)) - Q_t
