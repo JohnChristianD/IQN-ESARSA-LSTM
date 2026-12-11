@@ -1506,8 +1506,8 @@ withModel :
   ∀ {a : Set} -> Model ->
   (List ParamState -> List MinGruFrame ->
    Double -> Double -> Bool -> Nat -> a) -> a
-withModel (MkModel ps frames lp qOld pending action) k =
-  k ps frames lp qOld pending action
+withModel (MkModel ps frames lp qOld hasPending action) k =
+  k ps frames lp qOld hasPending action
 
 {-# COMPILE AGDA2HS withModel #-}
 
@@ -2587,11 +2587,11 @@ stepModelRaw :
   Bool -> Bool -> Model
 stepModelRaw h model key0 key1 episode stepIndex noiseSite
   x0 x1 reward terminal anti =
-  withModel model (λ params history previousLogP qOld pending previousAction ->
+  withModel model (λ params history previousLogP qOld hasPending previousAction ->
     withHyper h (λ _ _ tau _ _ _ _ _ ->
       if terminal then
         (let currentQ =
-               if pending
+               if hasPending
                  then minGruSequenceQValue params history previousAction
                  else 0.0
              currentGradient =
@@ -2636,7 +2636,7 @@ stepModelRaw h model key0 key1 episode stepIndex noiseSite
                              score qLogPi previousGradient params
                       else params
               in MkModel paramsNext historyNow qLogPi
-                   (if pending then score else 0.0) True action))))
+                   (if hasPending then score else 0.0) True action))))
 
 {-# COMPILE AGDA2HS stepModelRaw #-}
 
