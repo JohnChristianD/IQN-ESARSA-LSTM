@@ -60,8 +60,6 @@ dupNat :: Natural -> (Natural, Natural)
 dupNat x = (x, x)
 dupBool :: Bool -> (Bool, Bool)
 dupBool x = (x, x)
-dupDouble :: Double -> (Double, Double)
-dupDouble x = (x, x)
 
 hsDivDouble :: Double -> Double -> Double
 hsDivDouble = (RawPrelude./)
@@ -71,6 +69,20 @@ hsLogDouble :: Double -> Double
 hsLogDouble = RawPrelude.log
 hsSqrtDouble :: Double -> Double
 hsSqrtDouble = RawPrelude.sqrt
+
+hsSigmoidJet :: Double -> (Double, Double)
+hsSigmoidJet x =
+  let z = RawPrelude.exp (0.0 - RawPrelude.abs x)
+      p = if x < 0.0 then z / (1.0 + z) else 1.0 / (1.0 + z)
+  in (p, p * (1.0 - p))
+
+hsPufferCandidateJet :: Double -> (Double, Double)
+hsPufferCandidateJet x =
+  if x < 0.0
+    then let z = RawPrelude.exp x
+             p = z / (1.0 + z)
+         in (p, p * (1.0 - p))
+    else (x + 0.5, 1.0)
 #-}
 
 -- ============================================================================
@@ -82,8 +94,9 @@ postulate
   dupInteger : Integer -> (Integer × Integer)
   dupNat : Nat -> (Nat × Nat)
   dupBool : Bool -> (Bool × Bool)
-  dupDouble : Double -> (Double × Double)
   hsDivDouble : Double -> Double -> Double
+  hsSigmoidJet : Double -> Double × Double
+  hsPufferCandidateJet : Double -> Double × Double
   hsExpDouble : Double -> Double
   hsLogDouble : Double -> Double
   hsSqrtDouble : Double -> Double
@@ -92,14 +105,14 @@ postulate
   @0 dupIntegerSpec : ∀ x -> dupInteger x ≡ (x , x)
   @0 dupNatSpec : ∀ x -> dupNat x ≡ (x , x)
   @0 dupBoolSpec : ∀ x -> dupBool x ≡ (x , x)
-  @0 dupDoubleSpec : ∀ x -> dupDouble x ≡ (x , x)
 
 {-# COMPILE AGDA2HS dupInt existing-class #-}
 {-# COMPILE AGDA2HS dupInteger existing-class #-}
 {-# COMPILE AGDA2HS dupNat existing-class #-}
 {-# COMPILE AGDA2HS dupBool existing-class #-}
-{-# COMPILE AGDA2HS dupDouble existing-class #-}
 {-# COMPILE AGDA2HS hsDivDouble existing-class #-}
+{-# COMPILE AGDA2HS hsSigmoidJet existing-class #-}
+{-# COMPILE AGDA2HS hsPufferCandidateJet existing-class #-}
 {-# COMPILE AGDA2HS hsExpDouble existing-class #-}
 {-# COMPILE AGDA2HS hsLogDouble existing-class #-}
 {-# COMPILE AGDA2HS hsSqrtDouble existing-class #-}
@@ -1710,18 +1723,14 @@ cotTape (CotMul left right) =
         (CotFuelSuc (cotFuelAdd lf rf)) (lv * rv)))
 cotTape (CotSigmoid expr) =
   withCotTapeResult (cotTape expr) (λ tape fuel value ->
-    split2 dupDouble (sigmoidAff value) (λ probabilityForSlope probabilityForValue ->
-      let slope = probabilityForSlope * (1.0 - probabilityForSlope)
-      in MkCotTapeResult (TapeSigmoid tape slope)
-           (CotFuelSuc fuel) probabilityForValue))
+    withPair (hsSigmoidJet value) (λ probability slope ->
+      MkCotTapeResult (TapeSigmoid tape slope)
+        (CotFuelSuc fuel) probability))
 cotTape (CotPufferCandidate expr) =
   withCotTapeResult (cotTape expr) (λ tape fuel value ->
-    split2 dupDouble value (λ valueForSlope valueForCandidate ->
-      let slope =
-            if valueForSlope < 0.0 then sigmoidSlopeAff valueForSlope else 1.0
-          candidate = pufferCandidateAff valueForCandidate
-      in MkCotTapeResult (TapePufferCandidate tape slope)
-           (CotFuelSuc fuel) candidate))
+    withPair (hsPufferCandidateJet value) (λ candidate slope ->
+      MkCotTapeResult (TapePufferCandidate tape slope)
+        (CotFuelSuc fuel) candidate))
 
 {-# COMPILE AGDA2HS cotTape #-}
 
@@ -1737,37 +1746,66 @@ cotangentAccumulate (CotIndexSuc index) dy (x ∷ xs) =
 
 {-# COMPILE AGDA2HS cotangentAccumulate #-}
 
+-- Cotangent scalar arena: each Double is inserted once and addressed by Nat.
+-- Add fan-out shares the arena index; multiplication inserts two distinct
+-- cotangents, then sends only their Nat handles to downstream work items.
 cotangentWorklist :
-  CotFuel -> List Double -> List (CotTape × Double) -> List Double
-cotangentWorklist CotFuelZero acc _ = acc
-cotangentWorklist (CotFuelSuc _) acc [] = acc
-cotangentWorklist (CotFuelSuc fuel) acc ((TapeConst , _) ∷ work) =
-  cotangentWorklist fuel acc work
-cotangentWorklist (CotFuelSuc fuel) acc ((TapeVar index , dy) ∷ work) =
-  cotangentWorklist fuel (cotangentAccumulate index dy acc) work
-cotangentWorklist (CotFuelSuc fuel) acc ((TapeAdd left right , dy) ∷ work) =
-  split2 dupDouble dy (λ dy0 dy1 ->
-    cotangentWorklist fuel acc ((left , dy0) ∷ (right , dy1) ∷ work))
-cotangentWorklist (CotFuelSuc fuel) acc ((TapeNeg child , dy) ∷ work) =
-  cotangentWorklist fuel acc ((child , 0.0 - dy) ∷ work)
-cotangentWorklist (CotFuelSuc fuel) acc
-  ((TapeMul left right lv rv , dy) ∷ work) =
-  split2 dupDouble dy (λ dyLeft dyRight ->
-    cotangentWorklist fuel acc
-      ((left , dyLeft * rv) ∷ (right , dyRight * lv) ∷ work))
-cotangentWorklist (CotFuelSuc fuel) acc
-  ((TapeSigmoid child slope , dy) ∷ work) =
-  cotangentWorklist fuel acc ((child , dy * slope) ∷ work)
-cotangentWorklist (CotFuelSuc fuel) acc
-  ((TapePufferCandidate child slope , dy) ∷ work) =
-  cotangentWorklist fuel acc ((child , dy * slope) ∷ work)
+  CotFuel -> List Double -> List Double ->
+  List (CotTape × Nat) -> List Double
+cotangentWorklist CotFuelZero acc _ _ = acc
+cotangentWorklist (CotFuelSuc _) acc _ [] = acc
+cotangentWorklist (CotFuelSuc fuel) acc arena
+  ((TapeConst , _) ∷ work) =
+    cotangentWorklist fuel acc arena work
+cotangentWorklist (CotFuelSuc fuel) acc arena
+  ((TapeVar index , ref) ∷ work) =
+    cotangentWorklist fuel
+      (cotangentAccumulate index (listAtDouble ref 0.0 arena) acc)
+      arena work
+cotangentWorklist (CotFuelSuc fuel) acc arena
+  ((TapeAdd left right , ref) ∷ work) =
+    split2 dupNat ref (λ leftRef rightRef ->
+      cotangentWorklist fuel acc arena
+        ((left , leftRef) ∷ (right , rightRef) ∷ work))
+cotangentWorklist (CotFuelSuc fuel) acc arena
+  ((TapeNeg child , ref) ∷ work) =
+    let value = 0.0 - listAtDouble ref 0.0 arena
+        nextRef = lengthNat arena
+    in cotangentWorklist fuel acc (appendList arena (value ∷ []))
+         ((child , nextRef) ∷ work)
+cotangentWorklist (CotFuelSuc fuel) acc arena
+  ((TapeMul left right lv rv , ref) ∷ work) =
+    let dy = listAtDouble ref 0.0 arena
+        leftCot = dy * rv
+        rightCot = dy * lv
+        leftRef = lengthNat arena
+        rightRef = suc leftRef
+        nextArena = appendList arena (leftCot ∷ rightCot ∷ [])
+    in cotangentWorklist fuel acc nextArena
+         ((left , leftRef) ∷ (right , rightRef) ∷ work)
+cotangentWorklist (CotFuelSuc fuel) acc arena
+  ((TapeSigmoid child slope , ref) ∷ work) =
+    let value = listAtDouble ref 0.0 arena * slope
+        nextRef = lengthNat arena
+    in cotangentWorklist fuel acc (appendList arena (value ∷ []))
+         ((child , nextRef) ∷ work)
+cotangentWorklist (CotFuelSuc fuel) acc arena
+  ((TapePufferCandidate child slope , ref) ∷ work) =
+    let value = listAtDouble ref 0.0 arena * slope
+        nextRef = lengthNat arena
+    in cotangentWorklist fuel acc (appendList arena (value ∷ []))
+         ((child , nextRef) ∷ work)
 
 {-# COMPILE AGDA2HS cotangentWorklist #-}
 
 iterativeCotangents : CotExpr -> List Double -> Double -> List Double
 iterativeCotangents expression zeroShape seed =
   withCotTapeResult (cotTape expression) (λ tape fuel _ ->
-    cotangentWorklist fuel (cotZeros zeroShape) ((tape , seed) ∷ []))
+    cotangentWorklist fuel (cotZeros zeroShape) (seed ∷ [])
+      ((tape , zero) ∷ []))
+
+{-# COMPILE AGDA2HS iterativeCotangents #-}
+
 
 {-# COMPILE AGDA2HS iterativeCotangents #-}
 
@@ -2658,7 +2696,6 @@ learnerBendManifest = record
       ∷ quote dupInteger
       ∷ quote dupNat
       ∷ quote dupBool
-      ∷ quote dupDouble
       ∷ quote philoxWord32UnitDouble
       ∷ quote primNatToFloat
       ∷ quote primFloatTimes
@@ -2673,6 +2710,8 @@ learnerBendManifest = record
       ∷ quote hsExpDouble
       ∷ quote hsLogDouble
       ∷ quote hsSqrtDouble
+      ∷ quote hsSigmoidJet
+      ∷ quote hsPufferCandidateJet
       ∷ quote absAff
       ∷ quote signAff
       ∷ quote minDouble
@@ -2879,7 +2918,6 @@ learnerBendManifest = record
       ∷ quote Bool
       ∷ quote Integer
       ∷ quote Nat
-      ∷ quote Double
       ∷ []
   ; chadRoots =
       quote minGruSequenceCotangents
@@ -2930,7 +2968,6 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.lengthNat
       ∷ quote split2
       ∷ quote withPair
-      ∷ quote dupDouble
       ∷ quote CotMul
       ∷ quote TapeMul
       ∷ quote Haskell.Prelude.Num._+_
@@ -2964,6 +3001,8 @@ learnerBendManifest = record
       ∷ quote hsExpDouble
       ∷ quote hsLogDouble
       ∷ quote hsSqrtDouble
+      ∷ quote hsSigmoidJet
+      ∷ quote hsPufferCandidateJet
       ∷ []
   ; trustedPrimitives =
       quote Haskell.Prelude.Num._+_
@@ -2977,12 +3016,14 @@ learnerBendManifest = record
   ; trustedTypes =
       quote List
       ∷ quote _×_
+      ∷ quote Double
       ∷ quote Agda.Primitive.Level
       ∷ []
 
   ; runtimeDataTypes =
       quote List
       ∷ quote _×_
+      ∷ quote Double
       ∷ quote Agda.Primitive.Level
       ∷ quote IsTrue
       ∷ quote IsFalse
@@ -3179,7 +3220,6 @@ learnerBendManifest = record
       ∷ (quote split2 , quote dupInteger)
       ∷ (quote split2 , quote dupNat)
       ∷ (quote split2 , quote dupBool)
-      ∷ (quote split2 , quote dupDouble)
       ∷ []
   ; copyEliminators =
       quote split2
@@ -3581,10 +3621,6 @@ module ReflectionAudit where
   @0 boolCopyAdapterAccepted :
     auditCopyArgument (quote dupBool ∷ []) [] (def (quote dupBool) []) ≡ ([] , True)
   boolCopyAdapterAccepted = refl
-
-  @0 doubleCopyAdapterAccepted :
-    auditCopyArgument (quote dupDouble ∷ []) [] (def (quote dupDouble) []) ≡ ([] , True)
-  doubleCopyAdapterAccepted = refl
 
   @0 unapprovedCopyAdapterRejected :
     auditCopyArgument (quote dupNat ∷ []) [] (def (quote dupInt) []) ≡ ([] , False)
