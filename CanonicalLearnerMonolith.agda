@@ -1991,7 +1991,7 @@ minGruSequenceCotangents :
 minGruSequenceCotangents params frames action =
   iterativeCotangents
     (minGruSequenceQExpr params frames action)
-    (listZerosDouble (listLengthNat params))
+    (listZerosDouble (lengthNat params))
     1.0
 
 {-# COMPILE AGDA2HS minGruSequenceStateExpr #-}
@@ -2058,7 +2058,7 @@ normalizeSparseProbs : List Double -> List Double
 normalizeSparseProbs [] = []
 normalizeSparseProbs raw =
   let total = listSumDouble raw
-  in if total <= 0.0 then 1.0 ∷ listZerosDouble (listLengthNat raw - 1)
+  in if total <= 0.0 then 1.0 ∷ listZerosDouble (lengthNat raw - 1)
      else
        let scaled = scaleSparseProbs total raw
            residual = 1.0 - listSumDouble scaled
@@ -2449,7 +2449,7 @@ data SparseInitResult : Set where
 
 finishSparseInit :
   Hyper -> Int -> (actions : List Double) -> (total retained : Nat) ->
-  SparseNetworkMaskResult (listLengthNat actions) retained ->
+  SparseNetworkMaskResult (lengthNat actions) retained ->
   SparseInitResult
 finishSparseInit _ _ actions total retained sparseNetworkMaskUnavailable =
   sparseInitMaskUnavailable (natToInt total) (natToInt retained)
@@ -2460,7 +2460,7 @@ finishSparseInit h seed actions total retained
         means = applySparseMask maskBits (networkMeanValues seed actions)
         sigmas =
           applySparseMask maskBits
-            (networkSigmaValues noiseScale (listLengthNat actions))
+            (networkSigmaValues noiseScale (lengthNat actions))
         params = initialParamStates means sigmas
     in sparseInitReady (MkModel params [] 0.0 0.0 False 0))
 
@@ -2469,7 +2469,7 @@ finishSparseInit h seed actions total retained
 initModel : Hyper -> Int -> List Double -> SparseInitResult
 initModel h seed actionWeights =
   let actions = ensureActionWeights seed actionWeights
-      actionCount = listLengthNat actions
+      actionCount = lengthNat actions
       totalWeights = suc (suc (suc (suc (suc actionCount))))
       budget = divMod20 totalWeights
       retained = fst budget
@@ -2565,7 +2565,7 @@ updateTrueOnlineTransition h key0 key1 episode stepIndex site anti
         lossGradient = trueOnlineLossGradient
           (delta + qDifference) qDifference traceNext currentGradient
         optimizerNoise = optimizerNoiseList key0 key1 episode stepIndex
-          (site + 17) anti (listLengthNat params)
+          (site + 17) anti (lengthNat params)
     in stoSignUpdateList beta2 l2Decay learningRate
          traceNext lossGradient optimizerNoise)
 
@@ -2598,7 +2598,7 @@ stepModelRaw h model key0 key1 episode stepIndex noiseSite
              currentGradient =
                if pending
                  then minGruSequenceCotangents params history previousAction
-                 else listZerosDouble (listLengthNat params)
+                 else listZerosDouble (lengthNat params)
              paramsUpdated =
                if pending
                  then updateTrueOnlineTransition h key0 key1 episode stepIndex
@@ -2629,7 +2629,7 @@ stepModelRaw h model key0 key1 episode stepIndex noiseSite
                   previousGradient =
                     if pending
                       then minGruSequenceCotangents params history previousAction
-                      else listZerosDouble (listLengthNat params)
+                      else listZerosDouble (lengthNat params)
                   paramsNext =
                     if pending
                       then updateTrueOnlineTransition h key0 key1 episode stepIndex
@@ -2769,7 +2769,7 @@ learnerBendManifest = record
       ∷ quote sortDescDouble
       ∷ quote CotMul
       ∷ quote TapeMul
-      ∷ quote listLengthNat
+      ∷ quote Haskell.Prim.lengthNat
       ∷ quote philox4x32Ten
       ∷ quote philoxWordsToInt
       ∷ quote philoxWord32ToInt
@@ -2790,7 +2790,7 @@ learnerBendManifest = record
       ∷ quote absAff
       ∷ quote signAff
       ∷ quote appendList
-      ∷ quote listLengthNat
+      ∷ quote lengthNat
       ∷ quote sigmoidAff
       ∷ quote sigmoidSlopeAff
       ∷ quote pufferCandidateAff
@@ -2832,7 +2832,7 @@ learnerBendManifest = record
       ∷ quote natLeBool
       ∷ quote natEq
       ∷ quote natToInt
-      ∷ quote listLengthNat
+      ∷ quote lengthNat
       ∷ quote divMod20
       ∷ quote SparseMask
       ∷ quote SparseMaskResult
@@ -3010,7 +3010,7 @@ learnerBendManifest = record
       ∷ quote MkCotTapeResult
       ∷ quote sigmoidAff
       ∷ quote pufferCandidateAff
-      ∷ quote listLengthNat
+      ∷ quote lengthNat
       ∷ quote split2
       ∷ quote withPair
       ∷ quote dupDouble
