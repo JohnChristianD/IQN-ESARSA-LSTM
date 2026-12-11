@@ -1327,7 +1327,7 @@ intToWord32 : Int -> Nat
 intToWord32 value = word32 (unsafeIntToNat value)
 
 philoxWord32ToInt : Nat -> Int
-philoxWord32ToInt value = integerToInt (pos (word32 value))
+philoxWord32ToInt value = fromNat (word32 value)
 
 philoxWordsToInt :
   Nat × (Nat × (Nat × Nat)) ->
@@ -1574,10 +1574,6 @@ kellyLogGrowth simpleReturn =
 kellyLogGrowthLoss : Double -> Double
 kellyLogGrowthLoss simpleReturn = 0.0 - kellyLogGrowth simpleReturn
 
-munchausenCorrection : Double -> Double -> Double -> Double
-munchausenCorrection alpha temperature probability =
-  alpha * temperature * (probability - 1.0)
-
 {-# COMPILE AGDA2HS sigmoidAff #-}
 {-# COMPILE AGDA2HS sigmoidSlopeAff #-}
 {-# COMPILE AGDA2HS pufferCandidateAff #-}
@@ -1788,17 +1784,18 @@ cotTape (CotMul left right) =
         (CotFuelSuc (cotFuelAdd lf rf)) (lv * rv)))
 cotTape (CotSigmoid expr) =
   withCotTapeResult (cotTape expr) (λ tape fuel value ->
-    let probability = sigmoidAff value
-        slope = probability * (1.0 - probability)
-    in MkCotTapeResult (TapeSigmoid tape slope)
-         (CotFuelSuc fuel) probability)
+    split2 dupDouble (sigmoidAff value) (λ probabilityForSlope probabilityForValue ->
+      let slope = probabilityForSlope * (1.0 - probabilityForSlope)
+      in MkCotTapeResult (TapeSigmoid tape slope)
+           (CotFuelSuc fuel) probabilityForValue))
 cotTape (CotPufferCandidate expr) =
   withCotTapeResult (cotTape expr) (λ tape fuel value ->
-    let slope =
-          if value < 0.0 then sigmoidSlopeAff value else 1.0
-        candidate = pufferCandidateAff value
-    in MkCotTapeResult (TapePufferCandidate tape slope)
-         (CotFuelSuc fuel) candidate)
+    split2 dupDouble value (λ valueForSlope valueForCandidate ->
+      let slope =
+            if valueForSlope < 0.0 then sigmoidSlopeAff valueForSlope else 1.0
+          candidate = pufferCandidateAff valueForCandidate
+      in MkCotTapeResult (TapePufferCandidate tape slope)
+           (CotFuelSuc fuel) candidate))
 
 {-# COMPILE AGDA2HS cotTape #-}
 
@@ -1829,8 +1826,9 @@ cotangentWorklist (CotFuelSuc fuel) acc ((TapeNeg child , dy) ∷ work) =
   cotangentWorklist fuel acc ((child , 0.0 - dy) ∷ work)
 cotangentWorklist (CotFuelSuc fuel) acc
   ((TapeMul left right lv rv , dy) ∷ work) =
-  cotangentWorklist fuel acc
-    ((left , dy * rv) ∷ (right , dy * lv) ∷ work)
+  split2 dupDouble dy (λ dyLeft dyRight ->
+    cotangentWorklist fuel acc
+      ((left , dyLeft * rv) ∷ (right , dyRight * lv) ∷ work))
 cotangentWorklist (CotFuelSuc fuel) acc
   ((TapeSigmoid child slope , dy) ∷ work) =
   cotangentWorklist fuel acc ((child , dy * slope) ∷ work)
@@ -2429,10 +2427,10 @@ networkMeanValues seed actions =
   0.0 ∷
   actionMeanValues seed 9 actions
 
-actionSigmaValues : Double -> Int -> List Double
-actionSigmaValues weightSigma count =
-  if count <= 0 then []
-  else weightSigma ∷ 0.0 ∷ actionSigmaValues weightSigma (count - 1)
+actionSigmaValues : Double -> Nat -> List Double
+actionSigmaValues _ zero = []
+actionSigmaValues weightSigma (suc count) =
+  weightSigma ∷ 0.0 ∷ actionSigmaValues weightSigma count
 
 networkSigmaValues : Double -> Nat -> List Double
 networkSigmaValues stdInit actionCount =
@@ -2758,7 +2756,6 @@ learnerBendManifest = record
       ∷ quote kellyReturnAdmissible
       ∷ quote kellyLogGrowth
       ∷ quote kellyLogGrowthLoss
-      ∷ quote munchausenCorrection
       ∷ quote normalPolarAttempt
       ∷ quote normalMarsagliaPolarPair
       ∷ quote normalMarsagliaPolar
