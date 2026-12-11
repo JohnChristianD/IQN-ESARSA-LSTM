@@ -1883,13 +1883,13 @@ cotIndexOfInt n =
   if n <= 0 then CotIndexZero else CotIndexSuc (cotIndexOfInt (n - 1))
 
 data CotExpr : Set where
-  CotConst : Int -> CotExpr
-  CotVar : CotIndex -> Int -> CotExpr
+  CotConst : Double -> CotExpr
+  CotVar : CotIndex -> Double -> CotExpr
   CotAdd : CotExpr -> CotExpr -> CotExpr
   CotNeg : CotExpr -> CotExpr
-  CotQmul : Int -> CotExpr -> CotExpr -> CotExpr
-  CotSigmoid : Int -> CotExpr -> CotExpr
-  CotPufferCandidate : Int -> CotExpr -> CotExpr
+  CotMul : CotExpr -> CotExpr -> CotExpr
+  CotSigmoid : CotExpr -> CotExpr
+  CotPufferCandidate : CotExpr -> CotExpr
 
 {-# COMPILE AGDA2HS CotExpr #-}
 
@@ -1898,9 +1898,9 @@ data CotTape : Set where
   TapeVar : CotIndex -> CotTape
   TapeAdd : CotTape -> CotTape -> CotTape
   TapeNeg : CotTape -> CotTape
-  TapeQmul : Int -> CotTape -> CotTape -> Int -> Int -> CotTape
-  TapeSigmoid : CotTape -> Int -> CotTape
-  TapePufferCandidate : CotTape -> Int -> CotTape
+  TapeMul : CotTape -> CotTape -> Double -> Double -> CotTape
+  TapeSigmoid : CotTape -> Double -> CotTape
+  TapePufferCandidate : CotTape -> Double -> CotTape
 
 {-# COMPILE AGDA2HS CotTape #-}
 
@@ -1915,53 +1915,54 @@ cotFuelAdd CotFuelZero b = b
 cotFuelAdd (CotFuelSuc a) b = CotFuelSuc (cotFuelAdd a b)
 
 data CotTapeResult : Set where
-  MkCotTapeResult : CotTape -> CotFuel -> Int -> CotTapeResult
+  MkCotTapeResult : CotTape -> CotFuel -> Double -> CotTapeResult
 
 {-# COMPILE AGDA2HS CotTapeResult #-}
 
 withCotTapeResult :
-  ∀ {a : Set} -> CotTapeResult -> (CotTape -> CotFuel -> Int -> a) -> a
+  ∀ {a : Set} -> CotTapeResult -> (CotTape -> CotFuel -> Double -> a) -> a
 withCotTapeResult (MkCotTapeResult tape fuel value) k = k tape fuel value
 
 {-# COMPILE AGDA2HS withCotTapeResult #-}
 
 cotTape : CotExpr -> CotTapeResult
-cotTape (CotConst value) = MkCotTapeResult TapeConst (CotFuelSuc CotFuelZero) value
+cotTape (CotConst value) =
+  MkCotTapeResult TapeConst (CotFuelSuc CotFuelZero) value
 cotTape (CotVar index value) =
   MkCotTapeResult (TapeVar index) (CotFuelSuc CotFuelZero) value
 cotTape (CotAdd left right) =
-  withCotTapeResult (cotTape left) (\ l lf lv ->
-    withCotTapeResult (cotTape right) (\ r rf rv ->
+  withCotTapeResult (cotTape left) (λ l lf lv ->
+    withCotTapeResult (cotTape right) (λ r rf rv ->
       MkCotTapeResult (TapeAdd l r) (CotFuelSuc (cotFuelAdd lf rf)) (lv + rv)))
 cotTape (CotNeg expr) =
-  withCotTapeResult (cotTape expr) (\ tape fuel value ->
-    MkCotTapeResult (TapeNeg tape) (CotFuelSuc fuel) (0 - value))
-cotTape (CotQmul sh left right) =
-  withCotTapeResult (cotTape left) (\ l lf lv ->
-    withCotTapeResult (cotTape right) (\ r rf rv ->
-      MkCotTapeResult (TapeQmul sh l r lv rv)
-        (CotFuelSuc (cotFuelAdd lf rf)) (qmulAff sh lv rv)))
-cotTape (CotSigmoid qOne expr) =
-  withCotTapeResult (cotTape expr) (\ tape fuel value ->
-    let probability = sigmoidAff qOne value
-        slope = qmulAff 26 probability (qOne - probability)
+  withCotTapeResult (cotTape expr) (λ tape fuel value ->
+    MkCotTapeResult (TapeNeg tape) (CotFuelSuc fuel) (0.0 - value))
+cotTape (CotMul left right) =
+  withCotTapeResult (cotTape left) (λ l lf lv ->
+    withCotTapeResult (cotTape right) (λ r rf rv ->
+      MkCotTapeResult (TapeMul l r lv rv)
+        (CotFuelSuc (cotFuelAdd lf rf)) (lv * rv)))
+cotTape (CotSigmoid expr) =
+  withCotTapeResult (cotTape expr) (λ tape fuel value ->
+    let probability = sigmoidAff value
+        slope = probability * (1.0 - probability)
     in MkCotTapeResult (TapeSigmoid tape slope)
          (CotFuelSuc fuel) probability)
-cotTape (CotPufferCandidate qOne expr) =
-  withCotTapeResult (cotTape expr) (\ tape fuel value ->
+cotTape (CotPufferCandidate expr) =
+  withCotTapeResult (cotTape expr) (λ tape fuel value ->
     let slope =
-          if value < 0 then sigmoidSlopeAff qOne value else qOne
-        candidate = pufferCandidateAff qOne value
+          if value < 0.0 then sigmoidSlopeAff value else 1.0
+        candidate = pufferCandidateAff value
     in MkCotTapeResult (TapePufferCandidate tape slope)
          (CotFuelSuc fuel) candidate)
 
 {-# COMPILE AGDA2HS cotTape #-}
 
-cotZeros : List Int -> List Int
+cotZeros : List Double -> List Double
 cotZeros [] = []
-cotZeros (_ ∷ xs) = 0 ∷ cotZeros xs
+cotZeros (_ ∷ xs) = 0.0 ∷ cotZeros xs
 
-cotangentAccumulate : CotIndex -> Int -> List Int -> List Int
+cotangentAccumulate : CotIndex -> Double -> List Double -> List Double
 cotangentAccumulate _ _ [] = []
 cotangentAccumulate CotIndexZero dy (x ∷ xs) = (x + dy) ∷ xs
 cotangentAccumulate (CotIndexSuc index) dy (x ∷ xs) =
@@ -1970,7 +1971,7 @@ cotangentAccumulate (CotIndexSuc index) dy (x ∷ xs) =
 {-# COMPILE AGDA2HS cotangentAccumulate #-}
 
 cotangentWorklist :
-  CotFuel -> List Int -> List (CotTape × Int) -> List Int
+  CotFuel -> List Double -> List (CotTape × Double) -> List Double
 cotangentWorklist CotFuelZero acc _ = acc
 cotangentWorklist (CotFuelSuc _) acc [] = acc
 cotangentWorklist (CotFuelSuc fuel) acc ((TapeConst , _) ∷ work) =
@@ -1978,47 +1979,45 @@ cotangentWorklist (CotFuelSuc fuel) acc ((TapeConst , _) ∷ work) =
 cotangentWorklist (CotFuelSuc fuel) acc ((TapeVar index , dy) ∷ work) =
   cotangentWorklist fuel (cotangentAccumulate index dy acc) work
 cotangentWorklist (CotFuelSuc fuel) acc ((TapeAdd left right , dy) ∷ work) =
-  split2 dy (\ dy0 dy1 ->
+  split2 dy (λ dy0 dy1 ->
     cotangentWorklist fuel acc ((left , dy0) ∷ (right , dy1) ∷ work))
 cotangentWorklist (CotFuelSuc fuel) acc ((TapeNeg child , dy) ∷ work) =
-  cotangentWorklist fuel acc ((child , 0 - dy) ∷ work)
+  cotangentWorklist fuel acc ((child , 0.0 - dy) ∷ work)
 cotangentWorklist (CotFuelSuc fuel) acc
-  ((TapeQmul sh left right lv rv , dy) ∷ work) =
-  split2 dy (\ dy0 dy1 ->
-    cotangentWorklist fuel acc
-      ((left , qmulAff sh dy0 rv) ∷ (right , qmulAff sh dy1 lv) ∷ work))
+  ((TapeMul left right lv rv , dy) ∷ work) =
+  cotangentWorklist fuel acc
+    ((left , dy * rv) ∷ (right , dy * lv) ∷ work)
 cotangentWorklist (CotFuelSuc fuel) acc
   ((TapeSigmoid child slope , dy) ∷ work) =
-  cotangentWorklist fuel acc ((child , qmulAff 26 dy slope) ∷ work)
+  cotangentWorklist fuel acc ((child , dy * slope) ∷ work)
 cotangentWorklist (CotFuelSuc fuel) acc
   ((TapePufferCandidate child slope , dy) ∷ work) =
-  cotangentWorklist fuel acc ((child , qmulAff 26 dy slope) ∷ work)
+  cotangentWorklist fuel acc ((child , dy * slope) ∷ work)
 
 {-# COMPILE AGDA2HS cotangentWorklist #-}
 
-iterativeCotangents : CotExpr -> List Int -> Int -> List Int
+iterativeCotangents : CotExpr -> List Double -> Double -> List Double
 iterativeCotangents expression zeroShape seed =
-  withCotTapeResult (cotTape expression) (\ tape fuel _ ->
+  withCotTapeResult (cotTape expression) (λ tape fuel _ ->
     cotangentWorklist fuel (cotZeros zeroShape) ((tape , seed) ∷ []))
 
 {-# COMPILE AGDA2HS iterativeCotangents #-}
 
-paramWeights : List ParamState -> List Int
+paramWeights : List ParamState -> List Double
 paramWeights [] = []
 paramWeights (mu ∷ sigma ∷ rest) =
-  withParam mu (\ wMu _ _ ->
-    withParam sigma (\ wSigma _ _ -> wMu ∷ wSigma ∷ paramWeights rest))
+  withParam mu (λ wMu _ _ ->
+    withParam sigma (λ wSigma _ _ -> wMu ∷ wSigma ∷ paramWeights rest))
 paramWeights _ = []
 
 cotIndexAtParam : Int -> CotIndex
 cotIndexAtParam n = cotIndexOfInt n
 
-cotParamValue : Int -> List ParamState -> Int
+cotParamValue : Int -> List ParamState -> Double
 cotParamValue index params =
-  listAtInt index 0 (paramWeights params)
+  listAtDouble index 0.0 (paramWeights params)
 
-
-cotNoisyWeight : Int -> Int -> List ParamState -> CotExpr
+cotNoisyWeight : Int -> Double -> List ParamState -> CotExpr
 cotNoisyWeight index noise params =
   let muIndex = index * 2
       sigmaIndex = muIndex + 1
@@ -2026,130 +2025,132 @@ cotNoisyWeight index noise params =
       sigmaValue = cotParamValue sigmaIndex params
   in CotAdd
        (CotVar (cotIndexAtParam muIndex) muValue)
-       (CotQmul 26 (CotVar (cotIndexAtParam sigmaIndex) sigmaValue)
+       (CotMul (CotVar (cotIndexAtParam sigmaIndex) sigmaValue)
          (CotConst noise))
 
-cotFrameNoise : Int -> List Int -> Int
-cotFrameNoise index noise = listAtInt index 0 noise
+cotFrameNoise : Int -> List Double -> Double
+cotFrameNoise index noise = listAtDouble index 0.0 noise
 
 cotEncoderExpr :
-  Int -> List ParamState -> MinGruFrame -> CotExpr
-cotEncoderExpr qShift params frame =
-  withMinGruFrame frame (\ x0 x1 noise ->
+  List ParamState -> MinGruFrame -> CotExpr
+cotEncoderExpr params frame =
+  withMinGruFrame frame (λ x0 x1 noise ->
     CotAdd
       (CotAdd
-        (CotQmul qShift (cotNoisyWeight 0 (cotFrameNoise 0 noise) params)
+        (CotMul (cotNoisyWeight 0 (cotFrameNoise 0 noise) params)
           (CotConst x0))
-        (CotQmul qShift (cotNoisyWeight 1 (cotFrameNoise 1 noise) params)
+        (CotMul (cotNoisyWeight 1 (cotFrameNoise 1 noise) params)
           (CotConst x1)))
       (cotNoisyWeight 2 (cotFrameNoise 2 noise) params))
 
 cotMinGruStateStepExpr :
-  Int -> Int -> List ParamState -> MinGruFrame -> CotExpr -> CotExpr
-cotMinGruStateStepExpr qOne qShift params frame previous =
-  withMinGruFrame frame (\ _ _ noise ->
-    let encoded = cotEncoderExpr qShift params frame
+  List ParamState -> MinGruFrame -> CotExpr -> CotExpr
+cotMinGruStateStepExpr params frame previous =
+  withMinGruFrame frame (λ _ _ noise ->
+    let encoded = cotEncoderExpr params frame
         candidate =
-          CotPufferCandidate qOne
+          CotPufferCandidate
             (CotAdd
-              (CotQmul qShift
+              (CotMul
                 (cotNoisyWeight 3 (cotFrameNoise 3 noise) params) encoded)
               (cotNoisyWeight 4 (cotFrameNoise 4 noise) params))
         gate =
-          CotSigmoid qOne
+          CotSigmoid
             (CotAdd
-              (CotQmul qShift
+              (CotMul
                 (cotNoisyWeight 5 (cotFrameNoise 5 noise) params) encoded)
               (cotNoisyWeight 6 (cotFrameNoise 6 noise) params))
     in CotAdd previous
-         (CotQmul qShift gate (CotAdd candidate (CotNeg previous))))
+         (CotMul gate (CotAdd candidate (CotNeg previous))))
 
 minGruSequenceStateFrom :
-  Int -> Int -> List ParamState -> CotExpr -> List MinGruFrame -> CotExpr
-minGruSequenceStateFrom _ _ _ state [] = state
-minGruSequenceStateFrom qOne qShift params state (frame ∷ frames) =
-  minGruSequenceStateFrom qOne qShift params
-    (cotMinGruStateStepExpr qOne qShift params frame state) frames
+  List ParamState -> CotExpr -> List MinGruFrame -> CotExpr
+minGruSequenceStateFrom _ state [] = state
+minGruSequenceStateFrom params state (frame ∷ frames) =
+  minGruSequenceStateFrom params
+    (cotMinGruStateStepExpr params frame state) frames
 
 minGruSequenceStateExpr :
-  Int -> Int -> List ParamState -> List MinGruFrame -> CotExpr
-minGruSequenceStateExpr qOne qShift params frames =
-  minGruSequenceStateFrom qOne qShift params (CotConst 0) frames
+  List ParamState -> List MinGruFrame -> CotExpr
+minGruSequenceStateExpr params frames =
+  minGruSequenceStateFrom params (CotConst 0.0) frames
 
 splitLastMinGruFrame :
   List MinGruFrame -> List MinGruFrame × MinGruFrame
-splitLastMinGruFrame [] = ([] , MkMinGruFrame 0 0 [])
+splitLastMinGruFrame [] = ([] , MkMinGruFrame 0.0 0.0 [])
 splitLastMinGruFrame (frame ∷ []) = ([] , frame)
 splitLastMinGruFrame (frame ∷ frames) =
-  withPair (splitLastMinGruFrame frames) (\ prefix last ->
+  withPair (splitLastMinGruFrame frames) (λ prefix last ->
     (frame ∷ prefix , last))
 
 minGruSequenceOutputExpr :
-  Int -> Int -> List ParamState -> List MinGruFrame -> CotExpr
-minGruSequenceOutputExpr qOne qShift params frames =
-  withPair (splitLastMinGruFrame frames) (\ prefix last ->
-    withMinGruFrame last (\ _ _ noise ->
-      let previous = minGruSequenceStateExpr qOne qShift params prefix
-          encoded = cotEncoderExpr qShift params last
+  List ParamState -> List MinGruFrame -> CotExpr
+minGruSequenceOutputExpr params frames =
+  withPair (splitLastMinGruFrame frames) (λ prefix last ->
+    withMinGruFrame last (λ _ _ noise ->
+      let previous = minGruSequenceStateExpr params prefix
+          encoded = cotEncoderExpr params last
           candidate =
-            CotPufferCandidate qOne
+            CotPufferCandidate
               (CotAdd
-                (CotQmul qShift
+                (CotMul
                   (cotNoisyWeight 3 (cotFrameNoise 3 noise) params) encoded)
                 (cotNoisyWeight 4 (cotFrameNoise 4 noise) params))
           gate =
-            CotSigmoid qOne
+            CotSigmoid
               (CotAdd
-                (CotQmul qShift
+                (CotMul
                   (cotNoisyWeight 5 (cotFrameNoise 5 noise) params) encoded)
                 (cotNoisyWeight 6 (cotFrameNoise 6 noise) params))
           nextState =
             CotAdd previous
-              (CotQmul qShift gate (CotAdd candidate (CotNeg previous)))
+              (CotMul gate (CotAdd candidate (CotNeg previous)))
           highway =
-            CotSigmoid qOne
+            CotSigmoid
               (CotAdd
-                (CotQmul qShift
+                (CotMul
                   (cotNoisyWeight 7 (cotFrameNoise 7 noise) params) encoded)
                 (cotNoisyWeight 8 (cotFrameNoise 8 noise) params))
       in CotAdd
-           (CotQmul qShift highway nextState)
-           (CotQmul qShift (CotAdd (CotConst qOne) (CotNeg highway)) encoded)))
+           (CotMul highway nextState)
+           (CotMul (CotAdd (CotConst 1.0) (CotNeg highway)) encoded)))
 
 minGruSequenceQExpr :
-  Int -> Int -> List ParamState -> List MinGruFrame -> Int -> CotExpr
-minGruSequenceQExpr qOne qShift params frames action =
-  withPair (splitLastMinGruFrame frames) (\ _ last ->
-    withMinGruFrame last (\ _ _ noise ->
+  List ParamState -> List MinGruFrame -> Int -> CotExpr
+minGruSequenceQExpr params frames action =
+  withPair (splitLastMinGruFrame frames) (λ _ last ->
+    withMinGruFrame last (λ _ _ noise ->
       CotAdd
-        (CotQmul qShift
-          (cotNoisyWeight (9 + 2 * action) (cotFrameNoise (9 + 2 * action) noise) params)
-          (minGruSequenceOutputExpr qOne qShift params frames))
-        (cotNoisyWeight (10 + 2 * action) (cotFrameNoise (10 + 2 * action) noise) params)))
+        (CotMul
+          (cotNoisyWeight (9 + 2 * action)
+            (cotFrameNoise (9 + 2 * action) noise) params)
+          (minGruSequenceOutputExpr params frames))
+        (cotNoisyWeight (10 + 2 * action)
+          (cotFrameNoise (10 + 2 * action) noise) params)))
 
-evalCotExpr : CotExpr -> Int
+evalCotExpr : CotExpr -> Double
 evalCotExpr expression =
-  withCotTapeResult (cotTape expression) (\ _ _ value -> value)
+  withCotTapeResult (cotTape expression) (λ _ _ value -> value)
 
 minGruSequenceQValue :
-  Int -> Int -> List ParamState -> List MinGruFrame -> Int -> Int
-minGruSequenceQValue qOne qShift params frames action =
-  evalCotExpr (minGruSequenceQExpr qOne qShift params frames action)
+  List ParamState -> List MinGruFrame -> Int -> Double
+minGruSequenceQValue params frames action =
+  evalCotExpr (minGruSequenceQExpr params frames action)
 
 minGruSequenceQValues :
-  Int -> Int -> List ParamState -> List MinGruFrame -> Int -> Int -> List Int
-minGruSequenceQValues qOne qShift params frames action count =
+  List ParamState -> List MinGruFrame -> Int -> Int -> List Double
+minGruSequenceQValues params frames action count =
   if count <= 0 then []
-  else minGruSequenceQValue qOne qShift params frames action ∷
-       minGruSequenceQValues qOne qShift params frames (action + 1) (count - 1)
+  else minGruSequenceQValue params frames action ∷
+       minGruSequenceQValues params frames (action + 1) (count - 1)
 
 minGruSequenceCotangents :
-  Int -> Int -> List ParamState -> List MinGruFrame -> Int -> List Int
-minGruSequenceCotangents qOne qShift params frames action =
+  List ParamState -> List MinGruFrame -> Int -> List Double
+minGruSequenceCotangents params frames action =
   iterativeCotangents
-    (minGruSequenceQExpr qOne qShift params frames action)
-    (listZerosInt (listLengthInt params))
-    67108864
+    (minGruSequenceQExpr params frames action)
+    (listZerosDouble (listLengthInt params))
+    1.0
 
 {-# COMPILE AGDA2HS minGruSequenceStateExpr #-}
 {-# COMPILE AGDA2HS minGruSequenceOutputExpr #-}
@@ -2158,68 +2159,72 @@ minGruSequenceCotangents qOne qShift params frames action =
 {-# COMPILE AGDA2HS minGruSequenceQValues #-}
 {-# COMPILE AGDA2HS minGruSequenceCotangents #-}
 
+
+
 data SparseAction : Set where
-  MkSparseAction : Int -> Int -> Int -> SparseAction
+  MkSparseAction : Int -> Double -> Double -> SparseAction
 
 {-# COMPILE AGDA2HS SparseAction #-}
 
 withSparseAction :
-  ∀ {a : Set} -> SparseAction -> (Int -> Int -> Int -> a) -> a
+  ∀ {a : Set} -> SparseAction -> (Int -> Double -> Double -> a) -> a
 withSparseAction (MkSparseAction action score probability) k =
   k action score probability
 
 {-# COMPILE AGDA2HS withSparseAction #-}
 
-sortInsertDesc : Int -> List Int -> List Int
+sortInsertDesc : Double -> List Double -> List Double
 sortInsertDesc value [] = value ∷ []
 sortInsertDesc value (x ∷ xs) =
   if x < value then value ∷ x ∷ xs else x ∷ sortInsertDesc value xs
 
-sortDescInt : List Int -> List Int
+sortDescInt : List Double -> List Double
 sortDescInt [] = []
 sortDescInt (x ∷ xs) = sortInsertDesc x (sortDescInt xs)
 
-sparseThresholdDesc : Int -> Int -> List Int -> Int
+sparseThresholdDesc : Double -> Int -> List Double -> Double
 sparseThresholdDesc total support [] =
-  if support <= 0 then 0 else qdivAff 0 (total - 67108864) support
+  if support <= 0 then 0.0
+  else hsDivDouble (total - 1.0) (hsIntToDouble support)
 sparseThresholdDesc total support (x ∷ xs) =
-  let candidate = qdivAff 0 (total + x - 67108864) (support + 1)
+  let candidate =
+        hsDivDouble (total + x - 1.0) (hsIntToDouble (support + 1))
   in if x > candidate
        then sparseThresholdDesc (total + x) (support + 1) xs
-       else if support <= 0 then 0
-            else qdivAff 0 (total - 67108864) support
+       else if support <= 0 then 0.0
+            else hsDivDouble (total - 1.0) (hsIntToDouble support)
 
-sparseRawProbs : Int -> List Int -> List Int
+sparseRawProbs : Double -> List Double -> List Double
 sparseRawProbs _ [] = []
 sparseRawProbs tau (q ∷ qs) =
-  hsMaxInt 0 (q - tau) ∷ sparseRawProbs tau qs
+  maxDouble 0.0 (q - tau) ∷ sparseRawProbs tau qs
 
-scaleSparseProbs : Int -> List Int -> List Int
+scaleSparseProbs : Double -> List Double -> List Double
 scaleSparseProbs _ [] = []
 scaleSparseProbs total (p ∷ ps) =
-  qdivAff 26 p total ∷ scaleSparseProbs total ps
+  hsDivDouble p total ∷ scaleSparseProbs total ps
 
-addSparseResidual : Int -> List Int -> List Int
+addSparseResidual : Double -> List Double -> List Double
 addSparseResidual _ [] = []
 addSparseResidual residual (p ∷ ps) =
-  if p > 0 then (p + residual) ∷ ps
+  if p > 0.0 then (p + residual) ∷ ps
   else p ∷ addSparseResidual residual ps
 
-normalizeSparseProbs : List Int -> List Int
+normalizeSparseProbs : List Double -> List Double
 normalizeSparseProbs [] = []
 normalizeSparseProbs raw =
-  let total = listSumInt raw
-  in if total <= 0 then 67108864 ∷ listZerosInt (listLengthInt raw - 1)
+  let total = listSumDouble raw
+  in if total <= 0.0 then 1.0 ∷ listZerosDouble (listLengthInt raw - 1)
      else
        let scaled = scaleSparseProbs total raw
-           residual = 67108864 - listSumInt scaled
+           residual = 1.0 - listSumDouble scaled
        in addSparseResidual residual scaled
 
-sparsemaxProbsAff : Int -> List Int -> List Int
-sparsemaxProbsAff _ [] = []
-sparsemaxProbsAff tau scores =
+sparsemaxProbsAff : List Double -> List Double
+sparsemaxProbsAff [] = []
+sparsemaxProbsAff scores =
   let sorted = sortDescInt scores
-      threshold = sparseThresholdDesc 0 0 sorted
+      threshold = sparseThresholdDesc 0.0 0 sorted
   in normalizeSparseProbs (sparseRawProbs threshold scores)
 
 {-# COMPILE AGDA2HS sortInsertDesc #-}
@@ -2227,21 +2232,23 @@ sparsemaxProbsAff tau scores =
 {-# COMPILE AGDA2HS sparsemaxProbsAff #-}
 
 sampleSparseGo :
-  List Int -> List Int -> Int -> Int -> Int -> Int -> Int -> SparseAction
+  List Double -> List Double -> Int -> Double -> Double ->
+  Double -> Double -> SparseAction
 sampleSparseGo [] [] action _ _ lastScore lastProb =
   MkSparseAction (hsMaxInt 0 (action - 1)) lastScore lastProb
-sampleSparseGo (score ∷ scores) (prob ∷ probs) action uniform cumulative lastScore lastProb =
+sampleSparseGo (score ∷ scores) (prob ∷ probs)
+  action uniform cumulative lastScore lastProb =
   let nextCumulative = cumulative + prob
   in if uniform < nextCumulative then MkSparseAction action score prob
-     else sampleSparseGo scores probs (action + 1) uniform nextCumulative score prob
+     else sampleSparseGo scores probs (action + 1)
+            uniform nextCumulative score prob
 sampleSparseGo _ _ action _ _ lastScore lastProb =
   MkSparseAction (hsMaxInt 0 (action - 1)) lastScore lastProb
 
 sampleSparsemaxAff :
-  Int -> Int -> List Int -> List Int -> SparseAction
-sampleSparsemaxAff qOne uniform scores probabilities =
-  let u = hsSelectInt (uniform < 0) (uniform + qOne) uniform
-  in sampleSparseGo scores probabilities 0 u 0 0 0
+  Double -> List Double -> List Double -> SparseAction
+sampleSparsemaxAff uniform scores probabilities =
+  sampleSparseGo scores probabilities 0 uniform 0.0 0.0 0.0
 
 {-# COMPILE AGDA2HS sampleSparsemaxAff #-}
 
@@ -2250,17 +2257,19 @@ paramPairCount [] = 0
 paramPairCount (_ ∷ _ ∷ rest) = 1 + paramPairCount rest
 paramPairCount _ = 0
 
-scaleSparseScores : Int -> List Int -> List Int
+scaleSparseScores : Double -> List Double -> List Double
 scaleSparseScores _ [] = []
 scaleSparseScores tau (q ∷ qs) =
-  qdivAff 26 q (hsMaxInt tau 1) ∷ scaleSparseScores tau qs
+  hsDivDouble q tau ∷ scaleSparseScores tau qs
 
-initialParamStates : List Int -> List Int -> List ParamState
+initialParamStates : List Double -> List Double -> List ParamState
 initialParamStates [] [] = []
 initialParamStates (mean ∷ means) (sigma ∷ sigmas) =
-  MkParam mean 0 0 ∷ MkParam sigma 0 0 ∷
+  MkParam mean 0.0 0.0 ∷ MkParam sigma 0.0 0.0 ∷
   initialParamStates means sigmas
 initialParamStates _ _ = []
+
+
 
 natEq : Nat -> Nat -> Bool
 natEq zero zero = True
