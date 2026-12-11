@@ -2439,12 +2439,8 @@ finishSparseInit _ _ actions total retained _ sparseNetworkMaskUnavailable =
 finishSparseInit h seed actions total retained actionRetained
   (sparseNetworkMaskReady mask) =
   withHyper h (λ _ _ _ _ _ _ _ noiseScale ->
-    let meanMask = sparseNetworkParameterBits
-      {actions = lengthNat actions}
-      {total = suc (suc (suc (suc (lengthNat actionRetained))))} mask
-    sigmaMask = sparseNetworkSigmaParameterBits
-      {actions = lengthNat actions}
-      {total = suc (suc (suc (suc (lengthNat actionRetained))))} mask
+    let meanMask = sparseNetworkParameterBits {actions = lengthNat actions} {total = suc (suc (suc (suc (lengthNat actionRetained))))} mask
+    sigmaMask = sparseNetworkSigmaParameterBits {actions = lengthNat actions} {total = suc (suc (suc (suc (lengthNat actionRetained))))} mask
         means = applySparseMask meanMask (networkMeanValues seed actions)
         sigmas =
           applySparseMask sigmaMask
