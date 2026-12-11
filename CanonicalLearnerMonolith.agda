@@ -2667,7 +2667,7 @@ stepModelConnectedCRN :
   Hyper ->
   Int -> Int -> Nat -> Nat -> Nat ->
   Double -> Double -> Double ->
-  Bool -> Bool -> Model
+  Bool -> Bool -> Model -> Model
 stepModelConnectedCRN = stepModelConnected
 
 {-# COMPILE AGDA2HS stepModelConnected #-}
