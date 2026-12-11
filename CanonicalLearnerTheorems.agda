@@ -12,9 +12,9 @@ module CanonicalLearnerTheorems where
 
 open import CanonicalLearnerMonolith public
 
--- Exact monoid: lists of concrete rounded MinGRU state endomorphisms.
+-- Exact monoid: lists of concrete Double-valued MinGRU state endomorphisms.
 -- Composition is represented by append; associativity and units are
--- structural, independent of Q26 multiplication's rounding behavior.
+-- structural, independent of the floating-point implementation of each scalar endomorphism.
 
 minGruStepsAssoc :
   (xs ys zs : List MinGruStep) ->
@@ -38,7 +38,7 @@ minGruStepsRightIdentity (x ∷ xs)
 
 minGruApplyAppend :
   (xs ys : List MinGruStep) ->
-  (state : Int) ->
+  (state : Double) ->
   minGruApplySteps (appendMinGruSteps xs ys) state
     ≡ minGruApplySteps ys (minGruApplySteps xs state)
 minGruApplyAppend [] ys state = refl
@@ -46,7 +46,7 @@ minGruApplyAppend (x ∷ xs) ys state
   rewrite minGruApplyAppend xs ys (minGruApplyStep x state) = refl
 
 minGruIdentityAction :
-  (state : Int) -> minGruApplySteps [] state ≡ state
+  (state : Double) -> minGruApplySteps [] state ≡ state
 minGruIdentityAction state = refl
 
 -- One transition has the exact Puffer minGRU state-map form
@@ -54,11 +54,11 @@ minGruIdentityAction state = refl
 -- it does not alter the recurrent state endomorphism.
 
 minGruStepEndomorphism :
-  (step : MinGruStep) -> Int -> Int
+  (step : MinGruStep) -> Double -> Double
 minGruStepEndomorphism = minGruApplyStep
 
 minGruStepIsEndomorphism :
-  (step : MinGruStep) -> (state : Int) ->
+  (step : MinGruStep) -> (state : Double) ->
   minGruStepEndomorphism step state ≡ minGruApplyStep step state
 minGruStepIsEndomorphism step state = refl
 
@@ -79,8 +79,8 @@ stepTrajectoryDC stepFn m0 =
 -- numbers at every compared policy transition.
 connectedRolloutDC :
   (h : Hyper) ->
-  (key0 key1 episode stepIndex noiseSite : Int) ->
-  (x0 x1 reward : Int) ->
+  (key0 key1 : Int) (episode stepIndex noiseSite : Nat) ->
+  (x0 x1 reward : Double) ->
   (terminal anti : Bool) ->
   (m0 : Model) ->
   Exists (Nat -> Model)
@@ -101,10 +101,10 @@ connectedRolloutDC h key0 key1 episode stepIndex noiseSite
 -- This is the constructive dependent sequence used for CRN rollouts.
 connectedRolloutCRNDC :
   (h : Hyper) ->
-  (key0 key1 episode noiseSite : Int) ->
-  (counterAt : Nat -> Int) ->
-  (x0 x1 : Int) ->
-  (rewardAt : Nat -> Int) ->
+  (key0 key1 : Int) (episode noiseSite : Nat) ->
+  (counterAt : Nat -> Nat) ->
+  (x0 x1 : Double) ->
+  (rewardAt : Nat -> Double) ->
   (terminalAt : Nat -> Bool) ->
   (anti : Bool) ->
   (m0 : Model) ->
@@ -132,8 +132,8 @@ connectedRolloutCRNDC h key0 key1 episode noiseSite
 @0 connectedRolloutInvariantDC :
   (inv : Model -> Set) ->
   (h : Hyper) ->
-  (key0 key1 episode stepIndex noiseSite : Int) ->
-  (x0 x1 reward : Int) ->
+  (key0 key1 : Int) (episode stepIndex noiseSite : Nat) ->
+  (x0 x1 reward : Double) ->
   (terminal anti : Bool) ->
   (m0 : Model) ->
   inv m0 ->
@@ -160,10 +160,10 @@ connectedRolloutInvariantDC inv h key0 key1 episode stepIndex noiseSite
 @0 connectedRolloutCRNInvariantDC :
   (inv : Nat -> Model -> Set) ->
   (h : Hyper) ->
-  (key0 key1 episode noiseSite : Int) ->
-  (counterAt : Nat -> Int) ->
-  (x0 x1 : Int) ->
-  (rewardAt : Nat -> Int) ->
+  (key0 key1 : Int) (episode noiseSite : Nat) ->
+  (counterAt : Nat -> Nat) ->
+  (x0 x1 : Double) ->
+  (rewardAt : Nat -> Double) ->
   (terminalAt : Nat -> Bool) ->
   (anti : Bool) ->
   (m0 : Model) ->
@@ -191,14 +191,14 @@ connectedRolloutCRNInvariantDC inv h key0 key1 episode noiseSite
     go (suc n) with stepWitness n
     ... | refl = stepOk n (rolloutAt n) (go n)
 
--- The real-valued Kelly increment log(1 + f*R) is unbounded below as
--- gross wealth approaches zero. The finite Q26 ruin sentinel does not bound
+-- The Kelly increment log(1 + f*R) is unbounded below as
+-- gross wealth approaches zero. The unbounded logarithmic return near bankruptcy does not bound
 -- the corresponding real-valued increments or prove a martingale CLT.
 -- These fields name proposition types; they do not carry evidence. A CLT
 -- still requires predictable quadratic-variation convergence, conditional
 -- Lindeberg, and explicit step-scale control.
 
-record KellyMartingaleConditions (increments : Nat -> Int) : Set₁ where
+record KellyMartingaleConditions (increments : Nat -> Double) : Set₁ where
   field
     conditionalVarianceConverges : Set
     conditionalLindebergHolds : Set
