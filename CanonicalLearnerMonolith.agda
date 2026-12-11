@@ -83,6 +83,9 @@ hsPufferCandidateJet x =
              p = z / (1.0 + z)
          in (p, p * (1.0 - p))
     else (x + 0.5, 1.0)
+
+hsMulCotangentPair :: Double -> Double -> Double -> (Double, Double)
+hsMulCotangentPair dy left right = (dy * right, dy * left)
 #-}
 
 -- ============================================================================
@@ -97,6 +100,7 @@ postulate
   hsDivDouble : Double -> Double -> Double
   hsSigmoidJet : Double -> Double × Double
   hsPufferCandidateJet : Double -> Double × Double
+  hsMulCotangentPair : Double -> Double -> Double -> Double × Double
   hsExpDouble : Double -> Double
   hsLogDouble : Double -> Double
   hsSqrtDouble : Double -> Double
@@ -113,6 +117,7 @@ postulate
 {-# COMPILE AGDA2HS hsDivDouble existing-class #-}
 {-# COMPILE AGDA2HS hsSigmoidJet existing-class #-}
 {-# COMPILE AGDA2HS hsPufferCandidateJet existing-class #-}
+{-# COMPILE AGDA2HS hsMulCotangentPair existing-class #-}
 {-# COMPILE AGDA2HS hsExpDouble existing-class #-}
 {-# COMPILE AGDA2HS hsLogDouble existing-class #-}
 {-# COMPILE AGDA2HS hsSqrtDouble existing-class #-}
@@ -1775,14 +1780,14 @@ cotangentWorklist (CotFuelSuc fuel) acc arena
          ((child , nextRef) ∷ work)
 cotangentWorklist (CotFuelSuc fuel) acc arena
   ((TapeMul left right lv rv , ref) ∷ work) =
-    let dy = listAtDouble ref 0.0 arena
-        leftCot = dy * rv
-        rightCot = dy * lv
-        leftRef = lengthNat arena
-        rightRef = suc leftRef
-        nextArena = appendList arena (leftCot ∷ rightCot ∷ [])
-    in cotangentWorklist fuel acc nextArena
-         ((left , leftRef) ∷ (right , rightRef) ∷ work)
+    withPair
+      (hsMulCotangentPair (listAtDouble ref 0.0 arena) lv rv)
+      (λ leftCot rightCot ->
+        let leftRef = lengthNat arena
+            rightRef = suc leftRef
+            nextArena = appendList arena (leftCot ∷ rightCot ∷ [])
+        in cotangentWorklist fuel acc nextArena
+             ((left , leftRef) ∷ (right , rightRef) ∷ work))
 cotangentWorklist (CotFuelSuc fuel) acc arena
   ((TapeSigmoid child slope , ref) ∷ work) =
     let value = listAtDouble ref 0.0 arena * slope
