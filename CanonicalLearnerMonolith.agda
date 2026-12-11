@@ -2753,6 +2753,9 @@ learnerBendManifest = record
       ∷ quote dupBool
       ∷ quote dupDouble
       ∷ quote philoxWord32UnitDouble
+      ∷ quote primNatToFloat
+      ∷ quote primFloatTimes
+      ∷ quote primFloatMinus
       ∷ quote philoxWord32CenteredDouble
       ∷ quote philoxFirstNat
       ∷ quote philoxSecondNat
@@ -3069,6 +3072,9 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.Eq._==_
       ∷ quote Haskell.Prelude.Ord._<_
       ∷ quote Haskell.Prelude.Ord._<=_
+      ∷ quote primNatToFloat
+      ∷ quote primFloatTimes
+      ∷ quote primFloatMinus
       ∷ []
   ; trustedTypes =
       quote List
