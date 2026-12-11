@@ -2187,7 +2187,7 @@ sparseMaskBuild seed layer index (suc slots) (suc selected) =
 {-# COMPILE AGDA2HS sparseMaskKeepNext #-}
 {-# COMPILE AGDA2HS sparseMaskBuild #-}
 
-data SparseNetworkMask (actions total : Nat) : Set where
+data SparseNetworkMask : Nat -> Nat -> Set where
   mkSparseNetworkMask :
     ∀ {actionRetained} ->
     SparseMask 2 1 ->
@@ -2942,8 +2942,12 @@ learnerBendManifest = record
       ∷ quote withCotTapeResult
       ∷ quote withPair
       ∷ quote Haskell.Prelude.Num._+_
+      ∷ quote Haskell.Prelude.Num._-_
+      ∷ quote Haskell.Prelude.Num._*_
       ∷ quote Haskell.Prelude.Eq._==_
       ∷ quote Haskell.Prelude.Ord._<_
+      ∷ quote Haskell.Prelude.Ord._>_
+      ∷ quote Haskell.Prelude.Ord._<=_
       ∷ quote Haskell.Prelude.iNumInt
       ∷ quote Haskell.Prelude.iNumberInt
       ∷ quote Haskell.Prelude.iEqInt
@@ -3008,9 +3012,17 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.lengthNat
       ∷ quote split2
       ∷ quote withPair
+      ∷ quote dupNat
+      ∷ quote appendList
+      ∷ quote listAtDouble
       ∷ quote CotMul
       ∷ quote TapeMul
       ∷ quote Haskell.Prelude.Num._+_
+      ∷ quote Haskell.Prelude.Num._-_
+      ∷ quote Haskell.Prelude.Num._*_
+      ∷ quote Haskell.Prelude.Ord._<_
+      ∷ quote Haskell.Prelude.Ord._>_
+      ∷ quote Haskell.Prelude.Ord._<=_
       ∷ quote Int
       ∷ quote Bool
       ∷ quote Integer
@@ -3050,8 +3062,12 @@ learnerBendManifest = record
       ∷ []
   ; trustedPrimitives =
       quote Haskell.Prelude.Num._+_
+      ∷ quote Haskell.Prelude.Num._-_
+      ∷ quote Haskell.Prelude.Num._*_
       ∷ quote Haskell.Prelude.Eq._==_
       ∷ quote Haskell.Prelude.Ord._<_
+      ∷ quote Haskell.Prelude.Ord._>_
+      ∷ quote Haskell.Prelude.Ord._<=_
       ∷ quote primNatToFloat
       ∷ quote primFloatTimes
       ∷ quote primFloatMinus

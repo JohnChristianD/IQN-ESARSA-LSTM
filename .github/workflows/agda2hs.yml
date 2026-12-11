@@ -78,8 +78,108 @@ jobs:
             exit 1
           fi
 
-          if grep -Eq '^[[:space:]]*quote[[:space:]]*$' CanonicalLearnerMonolith.agda; then
+          if grep -Eq '^[[:space:]]*quote[[:space:]]*
+      - name: Enforce reflected contraction whitelist
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual_types="$(sed -n '/; contractionWhitelist =/,/; chadRoots =/p' CanonicalLearnerMonolith.agda \
+            | grep -oE 'quote (Integer|Int|Bool|Nat|Double)' \
+            | awk '{print $2}' | sort -u)"
+          expected_types="$(printf '%s\n' Bool Int Integer Nat | sort -u)"
+          diff -u <(printf '%s\n' "$expected_types") <(printf '%s\n' "$actual_types")
+
+          copy_policy="$(sed -n '/; copyPolicy =/,/; copyEliminators =/p' CanonicalLearnerMonolith.agda)"
+          for ty in Int Integer Nat Bool; do
+            grep -Fq "quote dup${ty}" <<<"$copy_policy" || {
+              echo "split2 copy policy omits dup${ty}" >&2
+              exit 1
+            }
+          done
+          grep -Fq 'quote split2' CanonicalLearnerMonolith.agda
+          grep -Fq 'else if isRawDup f then ([] , False)' CanonicalLearnerMonolith.agda
+          grep -Fq 'quote Haskell.Prelude.iNumDouble' CanonicalLearnerMonolith.agda
+          ! grep -Fq 'quote Haskell.Prelude.iNumInteger' CanonicalLearnerMonolith.agda
+
+      - name: Enforce global Agda rewrite whitelists
+        shell: bash
+        run: |
+          set -euo pipefail
+          rewrite_names() {
+            awk '
+              index($0, "{-# REWRITE") {
+                sub(/^.*\{-# REWRITE[[:space:]]+/, "")
+                sub(/[[:space:]]+#-}.*/, "")
+                gsub(/[[:space:]]+/, "\n")
+                print
+              }
+            ' "$1" | sed '/^$/d' | sort -u
+          }
+
+          learner_expected="$(sed -n '/; rewriteRules =/,/; metatheorySymbols =/p' CanonicalLearnerMonolith.agda \
+            | grep -oE 'quote [[:alnum:]_.]+' | awk '{print $2}' | sort -u)"
+          theorem_expected="$(printf '%s\n' elZero elInt elArr elProd elVar elAll | sort -u)"
+
+          while IFS= read -r file; do
+            case "$file" in
+              CanonicalLearnerMonolith.agda) expected="$learner_expected" ;;
+              TheoremsMonolith.agda) expected="$theorem_expected" ;;
+              *) expected="" ;;
+            esac
+            actual="$(rewrite_names "$file")"
+            diff -u <(printf '%s\n' "$expected") <(printf '%s\n' "$actual") || {
+              echo "Unwhitelisted or stale REWRITE pragma in $file" >&2
+              exit 1
+            }
+          done < <(git ls-files '*.agda')
+
+      - name: Typecheck safe theorem module with Agda2HS
+        env:
+          XDG_CACHE_HOME: ${{ github.workspace }}/.cache
+        run: nix develop -L .#agda-ci -c agda2hs --disable-backend TheoremsMonolith.agda
+
+      - name: Typecheck canonical learner theorem layer with Agda2HS
+        env:
+          XDG_CACHE_HOME: ${{ github.workspace }}/.cache
+        run: nix develop -L .#agda-ci -c agda2hs --disable-backend CanonicalLearnerTheorems.agda
+
+      - name: Extract canonical learner with Agda2HS
+        env:
+          XDG_CACHE_HOME: ${{ github.workspace }}/.cache
+        run: nix develop -L .#agda-ci -c agda2hs CanonicalLearnerMonolith.agda -o build/agda2hs
+
+      - name: Typecheck extracted Haskell with GHC
+        run: nix develop -L .#agda-ci -c ghc -fno-code -fforce-recomp -i./build/agda2hs -odir build/ghc -hidir build/ghc build/agda2hs/CanonicalLearnerMonolith.hs
+
+      - name: Compile extracted Haskell with strict data and AVX2 target
+        run: nix develop -L .#agda-ci -c ghc -fforce-recomp -i./build/agda2hs -odir build/ghc -hidir build/ghc -c build/agda2hs/CanonicalLearnerMonolith.hs
+
+      - name: Save Nix store
+        if: always() && steps.nix-store-cache.outcome == 'success' && steps.nix-store-cache.outputs.hit-primary-key != 'true'
+        uses: nix-community/cache-nix-action/save@b16f249a0248efec86dd9d4224cb75f1ffa48bcc
+        with:
+          primary-key: nix-${{ runner.os }}-agda2hs-${{ hashFiles('flake.nix', 'flake.lock') }}
+          gc-max-store-size-linux: 12G
+ CanonicalLearnerMonolith.agda; then
             echo "Blank reflected trust entry found" >&2
+            exit 1
+          fi
+
+          if grep -Eq -- '--(type-in-type|omega-in-omega)|NO_UNIVERSE_CHECK|typeInType|omegaInOmega|resize(Type|Universe)|lowerUniverse|liftUniverse' \
+              CanonicalLearnerMonolith.agda CanonicalLearnerTheorems.agda; then
+            echo "Unapproved universe inconsistency or resizing escape hatch found" >&2
+            exit 1
+          fi
+
+          universes="$(sed -n '/; trustedUniverses =/,/; erasedConstraints =/p' CanonicalLearnerMonolith.agda)"
+          for level in Agda.Primitive.lzero Agda.Primitive.lsuc Agda.Primitive._⊔_; do
+            grep -Fq "quote ${level}" <<<"$universes" || {
+              echo "Missing permitted level constructor: ${level}" >&2
+              exit 1
+            }
+          done
+          if grep -Eqi 'resize|universe.*equiv|set.*universe' <<<"$universes"; then
+            echo "Universe resizing was added to the trusted reflection surface" >&2
             exit 1
           fi
 
