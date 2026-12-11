@@ -1226,50 +1226,6 @@ split2Spec duplicate duplicateSpec x k =
 
 
 
-split3 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> a) -> a
-split3 x k =
-  split2 dupInt x (\ x0 x12 ->
-    split2 dupInt x12 (\ x1 x2 -> k x0 x1 x2))
-
-split4 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> a) -> a
-split4 x k =
-  split2 dupInt x (\ x01 x23 ->
-    split2 dupInt x01 (\ x0 x1 ->
-      split2 dupInt x23 (\ x2 x3 -> k x0 x1 x2 x3)))
-
-split5 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> a) -> a
-split5 x k =
-  split2 dupInt x (\ x01 x24 ->
-    split2 dupInt x01 (\ x0 x1 ->
-      split3 x24 (\ x2 x3 x4 -> k x0 x1 x2 x3 x4)))
-
-split6 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
-split6 x k =
-  split2 dupInt x (\ x02 x35 ->
-    split3 x02 (\ x0 x1 x2 ->
-      split3 x35 (\ x3 x4 x5 -> k x0 x1 x2 x3 x4 x5)))
-
-split7 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
-split7 x k =
-  split2 dupInt x (\ x02 x36 ->
-    split3 x02 (\ x0 x1 x2 ->
-      split4 x36 (\ x3 x4 x5 x6 -> k x0 x1 x2 x3 x4 x5 x6)))
-
-split8 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
-split8 x k =
-  split2 dupInt x (\ x03 x47 ->
-    split4 x03 (\ x0 x1 x2 x3 ->
-      split4 x47 (\ x4 x5 x6 x7 -> k x0 x1 x2 x3 x4 x5 x6 x7)))
-
-
-{-# COMPILE AGDA2HS split3 #-}
-{-# COMPILE AGDA2HS split4 #-}
-{-# COMPILE AGDA2HS split5 #-}
-{-# COMPILE AGDA2HS split6 #-}
-{-# COMPILE AGDA2HS split7 #-}
-{-# COMPILE AGDA2HS split8 #-}
-
-
 -- ============================================================================
 -- SECTION II. PHILOX4X32-10
 --
@@ -3836,14 +3792,6 @@ module ReflectionAudit where
 
   -- A completed helper may be shared; only references into the active path
   -- constitute a mutual-recursion back edge.
-  @0 sharedDependencyIsAcyclic :
-    checkNoMutualSelf (quote split4) [] (quote split2 ∷ []) ≡ True
-  sharedDependencyIsAcyclic = refl
-
-  @0 ancestorBackEdgeIsCyclic :
-    checkNoMutualSelf (quote split4) (quote split2 ∷ []) (quote split2 ∷ []) ≡ False
-  ancestorBackEdgeIsCyclic = refl
-
   auditSingleFn : List Name -> List Name -> Name -> TC (List Occur × List Name)
   auditSingleFn wl stackSeen fn =
     Refl.withReconstructed True (getDefinition fn)
