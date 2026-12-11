@@ -2656,7 +2656,7 @@ stepModelConnected :
   Hyper ->
   Int -> Int -> Nat -> Nat -> Nat ->
   Double -> Double -> Double ->
-  Bool -> Bool -> Model
+  Bool -> Bool -> Model -> Model
 stepModelConnected _ h key0 key1 episode stepIndex noiseSite
   x0 x1 reward terminal anti model =
   stepModelRaw h model key0 key1 episode stepIndex noiseSite
