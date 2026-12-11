@@ -70,22 +70,6 @@ hsLogDouble = RawPrelude.log
 hsSqrtDouble :: Double -> Double
 hsSqrtDouble = RawPrelude.sqrt
 
-hsSigmoidJet :: Double -> (Double, Double)
-hsSigmoidJet x =
-  let z = RawPrelude.exp (0.0 - RawPrelude.abs x)
-      p = if x < 0.0 then z / (1.0 + z) else 1.0 / (1.0 + z)
-  in (p, p * (1.0 - p))
-
-hsPufferCandidateJet :: Double -> (Double, Double)
-hsPufferCandidateJet x =
-  if x < 0.0
-    then let z = RawPrelude.exp x
-             p = z / (1.0 + z)
-         in (p, p * (1.0 - p))
-    else (x + 0.5, 1.0)
-
-hsMulCotangentPair :: Double -> Double -> Double -> (Double, Double)
-hsMulCotangentPair dy left right = (dy * right, dy * left)
 #-}
 
 -- ============================================================================
@@ -98,9 +82,6 @@ postulate
   dupNat : Nat -> (Nat × Nat)
   dupBool : Bool -> (Bool × Bool)
   hsDivDouble : Double -> Double -> Double
-  hsSigmoidJet : Double -> Double × Double
-  hsPufferCandidateJet : Double -> Double × Double
-  hsMulCotangentPair : Double -> Double -> Double -> Double × Double
   hsExpDouble : Double -> Double
   hsLogDouble : Double -> Double
   hsSqrtDouble : Double -> Double
@@ -115,9 +96,6 @@ postulate
 {-# COMPILE AGDA2HS dupNat existing-class #-}
 {-# COMPILE AGDA2HS dupBool existing-class #-}
 {-# COMPILE AGDA2HS hsDivDouble existing-class #-}
-{-# COMPILE AGDA2HS hsSigmoidJet existing-class #-}
-{-# COMPILE AGDA2HS hsPufferCandidateJet existing-class #-}
-{-# COMPILE AGDA2HS hsMulCotangentPair existing-class #-}
 {-# COMPILE AGDA2HS hsExpDouble existing-class #-}
 {-# COMPILE AGDA2HS hsLogDouble existing-class #-}
 {-# COMPILE AGDA2HS hsSqrtDouble existing-class #-}
@@ -1501,6 +1479,21 @@ pufferCandidateAff : Double -> Double
 pufferCandidateAff x =
   if x < 0.0 then sigmoidAff x else x + 0.5
 
+sigmoidJet : Double -> Double × Double
+sigmoidJet x = (sigmoidAff x , sigmoidSlopeAff x)
+
+pufferCandidateJet : Double -> Double × Double
+pufferCandidateJet x =
+  (pufferCandidateAff x ,
+    if x < 0.0 then sigmoidSlopeAff x else 1.0)
+
+mulCotangentPair : Double -> Double -> Double -> Double × Double
+mulCotangentPair dy left right = (dy * right , dy * left)
+
+{-# COMPILE AGDA2HS sigmoidJet #-}
+{-# COMPILE AGDA2HS pufferCandidateJet #-}
+{-# COMPILE AGDA2HS mulCotangentPair #-}
+
 -- Kelly's canonical full-Kelly log-wealth utility. The admissible domain is
 -- 1 + fR > 0. No clipping or finite bankruptcy sentinel is applied.
 kellyFraction : Double
@@ -1728,12 +1721,12 @@ cotTape (CotMul left right) =
         (CotFuelSuc (cotFuelAdd lf rf)) (lv * rv)))
 cotTape (CotSigmoid expr) =
   withCotTapeResult (cotTape expr) (λ tape fuel value ->
-    withPair (hsSigmoidJet value) (λ probability slope ->
+    withPair (sigmoidJet value) (λ probability slope ->
       MkCotTapeResult (TapeSigmoid tape slope)
         (CotFuelSuc fuel) probability))
 cotTape (CotPufferCandidate expr) =
   withCotTapeResult (cotTape expr) (λ tape fuel value ->
-    withPair (hsPufferCandidateJet value) (λ candidate slope ->
+    withPair (pufferCandidateJet value) (λ candidate slope ->
       MkCotTapeResult (TapePufferCandidate tape slope)
         (CotFuelSuc fuel) candidate))
 
@@ -1781,7 +1774,7 @@ cotangentWorklist (CotFuelSuc fuel) acc arena
 cotangentWorklist (CotFuelSuc fuel) acc arena
   ((TapeMul left right lv rv , ref) ∷ work) =
     withPair
-      (hsMulCotangentPair (listAtDouble ref 0.0 arena) lv rv)
+      (mulCotangentPair (listAtDouble ref 0.0 arena) lv rv)
       (λ leftCot rightCot ->
         let leftRef = lengthNat arena
             rightRef = suc leftRef
@@ -1812,7 +1805,6 @@ iterativeCotangents expression zeroShape seed =
 {-# COMPILE AGDA2HS iterativeCotangents #-}
 
 
-{-# COMPILE AGDA2HS iterativeCotangents #-}
 
 paramWeights : List ParamState -> List Double
 paramWeights [] = []
@@ -2747,9 +2739,6 @@ learnerBendManifest = record
       ∷ quote hsExpDouble
       ∷ quote hsLogDouble
       ∷ quote hsSqrtDouble
-      ∷ quote hsSigmoidJet
-      ∷ quote hsPufferCandidateJet
-      ∷ quote hsMulCotangentPair
       ∷ quote absAff
       ∷ quote signAff
       ∷ quote minDouble
@@ -2799,11 +2788,16 @@ learnerBendManifest = record
       ∷ quote sigmoidSlopeAff
       ∷ quote pufferCandidateAff
       ∷ quote cotTape
+      ∷ quote sigmoidJet
+      ∷ quote pufferCandidateJet
+      ∷ quote mulCotangentPair
       ∷ quote cotZeros
+      ∷ quote listZerosDouble
       ∷ quote cotangentAccumulate
       ∷ quote cotangentWorklist
       ∷ quote iterativeCotangents
       ∷ quote cotIndexAtParam
+      ∷ quote cotIndexOfNat
       ∷ quote cotParamValue
       ∷ quote paramWeights
       ∷ quote cotNoisyWeight
@@ -2981,6 +2975,9 @@ learnerBendManifest = record
       ∷ quote cotParamValue
       ∷ quote paramWeights
       ∷ quote cotTape
+      ∷ quote sigmoidJet
+      ∷ quote pufferCandidateJet
+      ∷ quote mulCotangentPair
       ∷ quote cotFuelAdd
       ∷ quote withCotTapeResult
       ∷ quote cotZeros
@@ -3012,6 +3009,10 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.lengthNat
       ∷ quote split2
       ∷ quote withPair
+      ∷ quote withParam
+      ∷ quote appendList
+      ∷ quote listAtDouble
+      ∷ quote withMinGruFrame
       ∷ quote dupNat
       ∷ quote appendList
       ∷ quote listAtDouble
@@ -3036,11 +3037,12 @@ learnerBendManifest = record
       ∷ quote hsExpDouble
       ∷ quote hsLogDouble
       ∷ quote hsSqrtDouble
-      ∷ quote hsSigmoidJet
-      ∷ quote hsPufferCandidateJet
-      ∷ quote hsMulCotangentPair
       ∷ quote sigmoidSlopeAff
       ∷ quote absAff
+      ∷ quote Haskell.Prelude.iNumNat
+      ∷ quote Haskell.Prelude.iNumberNat
+      ∷ quote Haskell.Prelude.iEqNat
+      ∷ quote Haskell.Prelude.iOrdNat
       ∷ quote Haskell.Prelude.iNumDouble
       ∷ quote Haskell.Prelude.iNumberDouble
       ∷ quote Haskell.Prelude.iEqDouble
@@ -3056,9 +3058,6 @@ learnerBendManifest = record
       ∷ quote hsExpDouble
       ∷ quote hsLogDouble
       ∷ quote hsSqrtDouble
-      ∷ quote hsSigmoidJet
-      ∷ quote hsPufferCandidateJet
-      ∷ quote hsMulCotangentPair
       ∷ []
   ; trustedPrimitives =
       quote Haskell.Prelude.Num._+_
@@ -3952,4 +3951,3 @@ module ReflectionAudit where
 
 open ReflectionAudit public
 
-{-# COMPILE AGDA2HS stepModelConnected #-}
