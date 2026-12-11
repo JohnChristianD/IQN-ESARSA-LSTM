@@ -1441,27 +1441,7 @@ modelAction (MkModel _ _ _ _ _ action) = action
 
 {-# COMPILE AGDA2HS modelAction #-}
 
-data MinGruStep : Set where
-  MkMinGruStep : Double -> Double -> MinGruStep
 
-{-# COMPILE AGDA2HS MinGruStep #-}
-
-minGruApplyStep : MinGruStep -> Double -> Double
-minGruApplyStep (MkMinGruStep gate candidate) state =
-  state + gate * (candidate - state)
-
-minGruApplySteps : List MinGruStep -> Double -> Double
-minGruApplySteps [] state = state
-minGruApplySteps (step ∷ steps) state =
-  minGruApplySteps steps (minGruApplyStep step state)
-
-appendMinGruSteps : List MinGruStep -> List MinGruStep -> List MinGruStep
-appendMinGruSteps [] ys = ys
-appendMinGruSteps (x ∷ xs) ys = x ∷ appendMinGruSteps xs ys
-
-{-# COMPILE AGDA2HS minGruApplyStep #-}
-{-# COMPILE AGDA2HS minGruApplySteps #-}
-{-# COMPILE AGDA2HS appendMinGruSteps #-}
 
 sigmoidAff : Double -> Double
 sigmoidAff x =
@@ -2073,6 +2053,14 @@ scaleSparseScores _ [] = []
 scaleSparseScores tau (q ∷ qs) =
   hsDivDouble q tau ∷ scaleSparseScores tau qs
 
+sparseExpectedActionValue : List Double -> List Double -> Double
+sparseExpectedActionValue [] _ = 0.0
+sparseExpectedActionValue _ [] = 0.0
+sparseExpectedActionValue (q ∷ qs) (probability ∷ probabilities) =
+  q * probability + sparseExpectedActionValue qs probabilities
+
+{-# COMPILE AGDA2HS sparseExpectedActionValue #-}
+
 initialParamStates : List Double -> List Double -> List ParamState
 initialParamStates [] [] = []
 initialParamStates (mean ∷ means) (sigma ∷ sigmas) =
@@ -2530,11 +2518,11 @@ updateTrueOnlineTransition :
   Double -> Double -> Double -> Double -> Double -> Double ->
   List Double -> List ParamState -> List ParamState
 updateTrueOnlineTransition h key0 key1 episode stepIndex site anti
-  reward currentQ previousLogP qOld nextQ nextLogP currentGradient params =
+  reward currentQ previousActionGap qOld nextQ nextActionGap currentGradient params =
   withHyper h (λ gamma lambda tau alpha learningRate beta2 l2Decay _ ->
     let alphaTau = alpha * tau
-        previousMunch = alphaTau * previousLogP
-        nextMunch = alphaTau * nextLogP
+        previousMunch = alphaTau * previousActionGap
+        nextMunch = alphaTau * nextActionGap
         kellyReward = kellyLogGrowth reward
         delta = kellyReward + previousMunch
                   + gamma * (nextQ - nextMunch) - currentQ
@@ -2598,7 +2586,7 @@ stepModelRaw :
   Bool -> Bool -> Model
 stepModelRaw h model key0 key1 episode stepIndex noiseSite
   x0 x1 reward terminal anti =
-  withModel model (λ params history previousLogP qOld hasPending previousAction ->
+  withModel model (λ params history previousActionGap qOld hasPending previousAction ->
     withHyper h (λ _ _ tau _ _ _ _ _ ->
       if terminal then
         (let currentQ =
@@ -2612,14 +2600,14 @@ stepModelRaw h model key0 key1 episode stepIndex noiseSite
              paramsUpdated =
                if hasPending
                  then updateTrueOnlineTransition h key0 key1 episode stepIndex
-                        noiseSite anti reward currentQ previousLogP qOld 0.0 0.0
+                        noiseSite anti reward currentQ previousActionGap qOld 0.0 0.0
                         currentGradient params
                  else params
          in MkModel (clearDutchTraces paramsUpdated) [] 0.0 0.0 False 0)
       else
         (let actionCount = minGruQActionCount params
              noiseVector =
-               modelNoiseVector key0 key1 episode stepIndex noiseSite
+               modelNoiseVector key0 key1 episode zero noiseSite
                  actionCount anti
              frame = MkMinGruFrame x0 x1 noiseVector
              historyNow = appendList history (frame ∷ [])
@@ -2631,7 +2619,9 @@ stepModelRaw h model key0 key1 episode stepIndex noiseSite
                uniformForPolicy key0 key1 episode stepIndex noiseSite anti
              sampled = sampleSparsemaxAff uniform scores probabilities
          in withSparseAction sampled (λ action score probability ->
-              let qLogPi = probability - 1.0
+              let actionValueMean =
+                    sparseExpectedActionValue scores probabilities
+                  actionGap = score - actionValueMean
                   previousCurrentQ =
                     if hasPending
                       then minGruSequenceQValue params history previousAction
@@ -2643,10 +2633,10 @@ stepModelRaw h model key0 key1 episode stepIndex noiseSite
                   paramsNext =
                     if hasPending
                       then updateTrueOnlineTransition h key0 key1 episode stepIndex
-                             noiseSite anti reward previousCurrentQ previousLogP qOld
-                             score qLogPi previousGradient params
+                             noiseSite anti reward previousCurrentQ previousActionGap qOld
+                             score actionGap previousGradient params
                       else params
-              in MkModel paramsNext historyNow qLogPi
+              in MkModel paramsNext historyNow actionGap
                    (if hasPending then score else 0.0) True action))))
 
 {-# COMPILE AGDA2HS stepModelRaw #-}
@@ -2841,6 +2831,7 @@ learnerBendManifest = record
       ∷ quote natDropNine
       ∷ quote natHalfPairs
       ∷ quote scaleSparseScores
+      ∷ quote sparseExpectedActionValue
       ∷ quote initialParamStates
       ∷ quote natLeBool
       ∷ quote natEq
@@ -2879,14 +2870,10 @@ learnerBendManifest = record
       ∷ quote updateTrueOnlineTransition
       ∷ quote minGruQActionCount
       ∷ quote uniformForPolicy
-      ∷ quote minGruApplyStep
-      ∷ quote minGruApplySteps
-      ∷ quote appendMinGruSteps
       ∷ quote Hyper
       ∷ quote ParamState
       ∷ quote Model
       ∷ quote MinGruFrame
-      ∷ quote MinGruStep
       ∷ quote SparseAction
       ∷ quote CotIndex
       ∷ quote CotExpr
@@ -2915,7 +2902,6 @@ learnerBendManifest = record
       ∷ quote MkParam
       ∷ quote MkModel
       ∷ quote MkMinGruFrame
-      ∷ quote MkMinGruStep
       ∷ quote MkSparseAction
       ∷ quote sparseMaskNil
       ∷ quote sparseMaskDrop
@@ -3102,7 +3088,6 @@ learnerBendManifest = record
       ∷ quote ParamState
       ∷ quote Model
       ∷ quote MinGruFrame
-      ∷ quote MinGruStep
       ∷ quote SparseAction
       ∷ quote SparseMask
       ∷ quote SparseMaskResult
@@ -3132,7 +3117,6 @@ learnerBendManifest = record
       ∷ quote MkParam
       ∷ quote MkModel
       ∷ quote MkMinGruFrame
-      ∷ quote MkMinGruStep
       ∷ quote MkSparseAction
       ∷ quote sparseMaskNil
       ∷ quote sparseMaskDrop
