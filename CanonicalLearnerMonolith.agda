@@ -2539,10 +2539,10 @@ updateTrueOnlineTransition :
   Double -> Double -> Double -> Double -> Double -> Double ->
   List Double -> List ParamState -> List ParamState
 updateTrueOnlineTransition h key0 key1 episode stepIndex site anti
-  reward currentQ previousActionGap qOld nextQ nextActionGap currentGradient params =
+  reward currentQ previousTsallisLog qOld nextQ nextTsallisLog currentGradient params =
   withHyper h (λ gamma lambda tau alpha learningRate beta2 l2Decay _ ->
-    let previousMunch = alpha * previousActionGap
-        nextMunch = alpha * nextActionGap
+    let previousMunch = alpha * previousTsallisLog
+        nextMunch = alpha * nextTsallisLog
         kellyReward = kellyLogGrowth reward
         delta = kellyReward + previousMunch
                   + gamma * (nextQ - nextMunch) - currentQ
@@ -2597,7 +2597,7 @@ stepModelRaw :
   Bool -> Bool -> Model
 stepModelRaw h model key0 key1 episode stepIndex noiseSite
   x0 x1 reward terminal anti =
-  withModel model (λ params history previousActionGap qOld hasPending previousAction ->
+  withModel model (λ params history previousTsallisLog qOld hasPending previousAction ->
     withHyper h (λ _ _ tau _ _ _ _ _ ->
       if terminal then
         (let currentQ =
@@ -2611,7 +2611,7 @@ stepModelRaw h model key0 key1 episode stepIndex noiseSite
              paramsUpdated =
                if hasPending
                  then updateTrueOnlineTransition h key0 key1 episode stepIndex
-                        noiseSite anti reward currentQ previousActionGap qOld 0.0 0.0
+                        noiseSite anti reward currentQ previousTsallisLog qOld 0.0 0.0
                         currentGradient params
                  else params
          in MkModel (clearDutchTraces paramsUpdated) [] 0.0 0.0 False 0)
@@ -2624,16 +2624,14 @@ stepModelRaw h model key0 key1 episode stepIndex noiseSite
              historyNow = appendList history (frame ∷ [])
              scores =
                minGruSequenceQValues params historyNow 0 (natTokens actionCount)
-             scaledScores = scaleSparseScores tau scores
-             probabilities = sparsemaxProbsAff scaledScores
+             policy = tsallisHalfPolicy tau scores
+             probabilities = fst policy
+             munchausenTerms = snd policy
              uniform =
                uniformForPolicy key0 key1 episode stepIndex noiseSite anti
-             sampled = sampleSparsemaxAff uniform scores probabilities
-         in withSparseAction sampled (λ action score probability ->
-              let actionValueMean =
-                    sparseExpectedActionValue scores probabilities
-                  actionGap = score - actionValueMean
-                  previousCurrentQ =
+             sampled = sampleTsallisAff uniform scores probabilities munchausenTerms
+         in withTsallisAction sampled (λ action score probability munchausen ->
+              let previousCurrentQ =
                     if hasPending
                       then minGruSequenceQValue params history previousAction
                       else 0.0
@@ -2644,12 +2642,11 @@ stepModelRaw h model key0 key1 episode stepIndex noiseSite
                   paramsNext =
                     if hasPending
                       then updateTrueOnlineTransition h key0 key1 episode stepIndex
-                             noiseSite anti reward previousCurrentQ previousActionGap qOld
-                             score actionGap previousGradient params
+                             noiseSite anti reward previousCurrentQ previousTsallisLog qOld
+                             score munchausen previousGradient params
                       else params
-              in MkModel paramsNext historyNow actionGap
+              in MkModel paramsNext historyNow munchausen
                    (if hasPending then score else 0.0) True action))))
-
 {-# COMPILE AGDA2HS stepModelRaw #-}
 
 stepModelConnected :
