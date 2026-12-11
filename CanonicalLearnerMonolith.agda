@@ -2835,8 +2835,6 @@ learnerBendManifest = record
       ∷ quote scaleSparseScores
       ∷ quote initialParamStates
       ∷ quote natLeBool
-      ∷ quote natDropNine
-      ∷ quote natHalfPairs
       ∷ quote natEq
       ∷ quote divMod20
       ∷ quote SparseMask
@@ -2979,6 +2977,7 @@ learnerBendManifest = record
       ∷ quote cotNoisyWeight
       ∷ quote cotFrameNoise
       ∷ quote cotIndexAtParam
+      ∷ quote cotIndexOfNat
       ∷ quote cotParamValue
       ∷ quote paramWeights
       ∷ quote cotTape
@@ -2988,6 +2987,7 @@ learnerBendManifest = record
       ∷ quote cotFuelAdd
       ∷ quote withCotTapeResult
       ∷ quote cotZeros
+      ∷ quote listZerosDouble
       ∷ quote cotangentAccumulate
       ∷ quote cotangentWorklist
       ∷ quote iterativeCotangents
@@ -3021,16 +3021,10 @@ learnerBendManifest = record
       ∷ quote listAtDouble
       ∷ quote withMinGruFrame
       ∷ quote dupNat
-      ∷ quote appendList
-      ∷ quote listAtDouble
       ∷ quote CotMul
       ∷ quote TapeMul
       ∷ quote Haskell.Prelude.Num._+_
-      ∷ quote Haskell.Prelude.Num._-_
-      ∷ quote Haskell.Prelude.Num._*_
       ∷ quote Haskell.Prelude.Ord._<_
-      ∷ quote Haskell.Prelude.Ord._>_
-      ∷ quote Haskell.Prelude.Ord._<=_
       ∷ quote Int
       ∷ quote Bool
       ∷ quote Integer
@@ -3057,6 +3051,7 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.iNumInt
       ∷ quote dupInt
       ∷ []
+
 
   ; trustedAxioms =
       quote hsDivDouble
