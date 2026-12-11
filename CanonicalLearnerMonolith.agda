@@ -1485,7 +1485,7 @@ sigmoidJet x = (sigmoidAff x , sigmoidSlopeAff x)
 pufferCandidateJet : Double -> Double × Double
 pufferCandidateJet x =
   (pufferCandidateAff x ,
-    if x < 0.0 then sigmoidSlopeAff x else 1.0)
+    (if x < 0.0 then sigmoidSlopeAff x else 1.0))
 
 mulCotangentPair : Double -> Double -> Double -> Double × Double
 mulCotangentPair dy left right = (dy * right , dy * left)
