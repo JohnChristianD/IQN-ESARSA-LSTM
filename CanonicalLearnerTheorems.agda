@@ -8,7 +8,6 @@
 --erased-quotients
 --erased-propext
 --prop
---no-termination-check
 --no-positivity-check
 #-}
 
