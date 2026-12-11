@@ -1,11 +1,13 @@
 {-# OPTIONS
---erasure
 --rewriting
 --confluence-check
 --no-eta-equality
 --no-projection-like
---exact-split
 --no-fast-reduce
+--erased-funext
+--erased-quotients
+--erased-propext
+--prop
 --guardedness
 --without-K
 #-}
@@ -23,9 +25,15 @@ if false then yes else no = no
 
 open import Agda.Builtin.List public
 open import Agda.Builtin.Maybe public
-open import Agda.Builtin.Sigma public
 open import Agda.Builtin.Equality public
 open import Agda.Builtin.Equality.Rewrite public
+open import Agda.Builtin.Sigma public
+open import Agda.Builtin.String public
+open import Agda.Builtin.Reflection public
+open import Agda.Builtin.Word64 public
+open import Agda.Builtin.Erased.Funext public
+open import Agda.Builtin.Erased.Quotient public
+open import Agda.Builtin.Erased.Propext public
 
 -- Minimal congruence eliminators; kept local rather than imported from a
 -- larger prelude so the theorem monolith remains self-contained.
