@@ -123,8 +123,6 @@ dncInterfaceSmoke = typeTopologyDecidabilityOfNonContinuity
 
 {-# FOREIGN AGDA2HS
 import qualified Data.Bits as Bits
-import qualified Data.Int as Ints
-import qualified Data.Word as Words
 import qualified Prelude as RawPrelude
 #-}
 
@@ -201,30 +199,16 @@ hsMaxInt a b = hsSelectInt (a < b) b a
 
 -- Philox is defined in the pure Agda section below; this host boundary contains only shared primitives.
 
--- Signed high-half product, using four 32-bit limbs. All intermediate
--- operations have the same fixed-width wraparound semantics as libdivide.h.
+-- Signed high-half product. Integer supplies the exact 128-bit
+-- intermediate; conversion back to Int keeps the required low 64-bit
+-- two's-complement result. No Data.Int or Data.Word imports are needed.
 libdivideMullhiS64 :: Int -> Int -> Int
 libdivideMullhiS64 x y =
-  let mask = 0xFFFFFFFF :: Words.Word64
-      ux = RawPrelude.fromIntegral x :: Words.Word64
-      uy = RawPrelude.fromIntegral y :: Words.Word64
-      x0 = ux Bits..&. mask
-      y0 = uy Bits..&. mask
-      x1 = RawPrelude.fromIntegral
-        (Bits.shiftR (RawPrelude.fromIntegral x :: Ints.Int64) 32) :: Ints.Int64
-      y1 = RawPrelude.fromIntegral
-        (Bits.shiftR (RawPrelude.fromIntegral y :: Ints.Int64) 32) :: Ints.Int64
-      x0y0Hi = Bits.shiftR (x0 * y0) 32
-      t = x1 * RawPrelude.fromIntegral y0 +
-          RawPrelude.fromIntegral x0y0Hi
-      w1 = RawPrelude.fromIntegral x0 * y1 +
-           (t Bits..&. RawPrelude.fromIntegral mask)
-      hi = x1 * y1 + Bits.shiftR t 32 + Bits.shiftR w1 32
-  in RawPrelude.fromIntegral hi
+  RawPrelude.fromInteger
+    (RawPrelude.shiftR (RawPrelude.toInteger x * RawPrelude.toInteger y) 64)
 
--- One-time divider setup. This is the signed 64-bit branchfree generator:
--- power-of-two divisors use magic=0; all other divisors use the 65-bit
--- reciprocal construction and set ADD_MARKER. No quotient-time division.
+-- One-time divider setup. Integer arithmetic avoids overflow while forming
+-- the reciprocal; the final magic value is reduced to machine Int.
 libdivideS64BranchfreeGen :: Int -> (Int, Int)
 libdivideS64BranchfreeGen divisor
   | divisor == 0 = RawPrelude.error "libdivide: divisor must be nonzero"
@@ -232,18 +216,17 @@ libdivideS64BranchfreeGen divisor
       (0, floorLog Bits..|. negativeFlag)
   | otherwise =
       let exponent = floorLog + 63
-          dividend = Bits.shiftL (1 :: RawPrelude.Integer) exponent
+          dividend = RawPrelude.shiftL (1 :: RawPrelude.Integer) exponent
           (proposed, remainder) = RawPrelude.quotRem dividend absDInteger
           doubled = proposed * 2 +
             RawPrelude.fromIntegral (RawPrelude.fromEnum (remainder * 2 >= absDInteger))
-          magicWord = RawPrelude.fromInteger (doubled + 1) :: Words.Word64
-          magic = RawPrelude.fromIntegral magicWord :: Int
+          magic = RawPrelude.fromInteger (doubled + 1) :: Int
           more = floorLog Bits..|. 0x40 Bits..|. negativeFlag
       in (magic, more)
   where
     divisorInteger = RawPrelude.toInteger divisor
     absDInteger = RawPrelude.abs divisorInteger
-    absD = RawPrelude.fromInteger absDInteger :: Words.Word64
+    absD = RawPrelude.fromInteger absDInteger :: Int
     floorLog = 63 - Bits.countLeadingZeros absD
     negativeFlag = if divisor < 0 then 0x80 else 0
 
@@ -251,18 +234,15 @@ libdivideS64BranchfreeGen divisor
 -- The hot path contains only multiply-high, shifts, masks, and arithmetic.
 libdivideS64BranchfreeDo :: Int -> (Int, Int) -> Int
 libdivideS64BranchfreeDo numerator (magic, more) =
-  let n = RawPrelude.fromIntegral numerator :: Ints.Int64
-      shift = RawPrelude.fromIntegral (more Bits..&. 0x3F)
-      sign8 = RawPrelude.fromIntegral more :: Ints.Int8
-      sign = RawPrelude.fromIntegral (Bits.shiftR sign8 7) :: Ints.Int64
-      q = RawPrelude.fromIntegral (libdivideMullhiS64 numerator magic) + n
-      powerOfTwo = RawPrelude.fromIntegral (RawPrelude.fromEnum (magic == 0))
-      bias = Bits.shiftL (1 :: Ints.Int64) shift - powerOfTwo
+  let shift = more Bits..&. 0x3F
+      sign = if more Bits..&. 0x80 == 0 then 0 else -1
+      q = libdivideMullhiS64 numerator magic + numerator
+      powerOfTwo = RawPrelude.fromEnum (magic == 0)
+      bias = Bits.shiftL (1 :: Int) shift - powerOfTwo
       qSign = Bits.shiftR q 63
       corrected = q + (qSign Bits..&. bias)
       shifted = Bits.shiftR corrected shift
-      result = (Bits.xor shifted sign) - sign
-  in RawPrelude.fromIntegral result
+  in (Bits.xor shifted sign) - sign
 #-}
 
 record AffPair (a b : Set) : Set where
