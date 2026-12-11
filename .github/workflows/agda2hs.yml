@@ -46,60 +46,64 @@ jobs:
       - name: Enforce README-only documentation
         run: nix flake check -L
 
-      - name: Enforce integer-only numeric boundary
+      - name: Enforce Prelude and native math boundary
         shell: bash
         run: |
           set -euo pipefail
           foreign="$(awk '
             index($0, "{-# FOREIGN AGDA2HS") == 1 { inside=1; next }
-            inside && index($0, "#-}") == 1 { inside=0; print ""; next }
+            inside && index($0, "#-}") == 1 { inside=0; next }
             inside { print }
           ' CanonicalLearnerMonolith.agda)"
 
-          expected_imports="$(printf '%s\n' 'import qualified Data.Bits as Bits' 'import qualified Prelude as RawPrelude' | sort)"
-          actual_imports="$(grep '^import qualified ' <<<"$foreign" | sort)"
+          expected_imports="$(printf '%s\n' 'import qualified Prelude as RawPrelude')"
+          actual_imports="$(grep '^import qualified ' <<<"$foreign" || true)"
           diff -u <(printf '%s\n' "$expected_imports") <(printf '%s\n' "$actual_imports")
 
-          if grep -Eq 'Data[.](Int|Word)|(^|[^[:alnum:]_])(Int32|Int64|Word32|Word64)([^[:alnum:]_]|$)' <<<"$foreign"; then
-            echo "Redundant fixed-width host import/type in Agda2HS boundary" >&2
+          if grep -Eq 'Data[.](Bits|Int|Word)|(^|[^[:alnum:]_])(Int32|Int64|Word32|Word64)([^[:alnum:]_]|$)|vector|ieee754|Hackage' <<<"$foreign"; then
+            echo "Redundant fixed-width or non-base host dependency in Agda2HS boundary" >&2
             exit 1
           fi
 
-          # No floating/real types or transcendental operations may cross
-          # the opaque Agda2HS host boundary.
-          if grep -Eq '(^|[^[:alnum:]_])(Float|Double|Rational|Real|Complex)([^[:alnum:]_]|$)|(^|[^[:alnum:]_])(sqrt|exp|log|sin|cos|tan|tanh|atan|acos|asin)([^[:alnum:]_]|$)' <<<"$foreign"; then
-            echo "Floating/real or transcendental operation in Agda2HS host code" >&2
+          for op in 'RawPrelude./' 'RawPrelude.exp' 'RawPrelude.log' 'RawPrelude.sqrt'; do
+            grep -Fq "$op" <<<"$foreign" || {
+              echo "Expected native Prelude operation missing: $op" >&2
+              exit 1
+            }
+          done
+
+          if grep -Eq 'Q26|Q8[.]24|qmulAff|qdivAff|qShiftOf|Word64|Int64|libdivideS64|expNegAff|qlogUnitAff' \
+              CanonicalLearnerMonolith.agda CanonicalLearnerTheorems.agda .ci/*.hs; then
+            echo "Stale fixed-point or width-specific implementation remains" >&2
             exit 1
           fi
 
-          # The only integer quotient is the one-time libdivide descriptor
-          # generator. The quotient hot path must remain multiply/shift/mask.
-          setup="$(awk '
-            /libdivideS64BranchfreeGen ::/ { inside=1 }
-            /-- Branchfree quotient step/ { inside=0; next }
-            inside { print }
-          ' <<<"$foreign")"
-          test "$(grep -o 'RawPrelude[.]quotRem' <<<"$setup" | wc -l | tr -d ' ')" = "1"
-          hot="$(awk '
-            /libdivideS64BranchfreeGen ::/ { inside=1; next }
-            /-- Branchfree quotient step/ { inside=0; print; next }
-            !inside { print }
-          ' <<<"$foreign")"
-          hot_code="$(sed 's/--.*$//' <<<"$hot")"
-          if grep -Eq 'RawPrelude[.](quot|quotRem|div|mod|rem)|(^|[^[:alnum:]_])(quot|div|mod|rem|modulo)([^[:alnum:]_]|$)|[[:space:]]/[[:space:]]' <<<"$hot_code"; then
-            echo "Raw division outside the libdivide setup routine" >&2
+          if grep -Eq '^[[:space:]]*quote[[:space:]]*$' CanonicalLearnerMonolith.agda; then
+            echo "Blank reflected trust entry found" >&2
             exit 1
           fi
 
-          manifest="$(sed -n '/; trustedPrimitives =/,/; runtimeDataTypes =/p' CanonicalLearnerMonolith.agda)"
-          if grep -Eq 'quote (Float|Double|Rational|Real|Complex|sqrt|exp|log|sin|cos|tan|tanh|_/_|quot|quotRem|div|mod)' <<<"$manifest"; then
-            echo "Forbidden numeric primitive/type added to trusted Agda manifest" >&2
-            exit 1
-          fi
-          if ! grep -Fq 'quote libdivideS64BranchfreeGen' CanonicalLearnerMonolith.agda || ! grep -Fq 'quote libdivideS64BranchfreeDo' CanonicalLearnerMonolith.agda; then
-            echo "Approved integer division primitive missing from reflected manifest" >&2
-            exit 1
-          fi
+      - name: Enforce reflected contraction whitelist
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual_types="$(sed -n '/; contractionWhitelist =/,/; chadRoots =/p' CanonicalLearnerMonolith.agda \
+            | grep -oE 'quote (Integer|Int|Bool|Nat|Double)' \
+            | awk '{print $2}' | sort -u)"
+          expected_types="$(printf '%s\n' Bool Double Int Integer Nat | sort -u)"
+          diff -u <(printf '%s\n' "$expected_types") <(printf '%s\n' "$actual_types")
+
+          copy_policy="$(sed -n '/; copyPolicy =/,/; copyEliminators =/p' CanonicalLearnerMonolith.agda)"
+          for ty in Int Integer Nat Bool Double; do
+            grep -Fq "quote dup${ty}" <<<"$copy_policy" || {
+              echo "split2 copy policy omits dup${ty}" >&2
+              exit 1
+            }
+          done
+          grep -Fq 'quote split2' CanonicalLearnerMonolith.agda
+          grep -Fq 'else if isRawDup f then ([] , False)' CanonicalLearnerMonolith.agda
+          grep -Fq 'quote Haskell.Prelude.iNumDouble' CanonicalLearnerMonolith.agda
+          grep -Fq 'quote Haskell.Prelude.iNumInteger' CanonicalLearnerMonolith.agda
 
       - name: Enforce global Agda rewrite whitelists
         shell: bash
@@ -132,7 +136,7 @@ jobs:
               exit 1
             }
           done < <(git ls-files '*.agda')
-          
+
       - name: Typecheck safe theorem module with Agda2HS
         env:
           XDG_CACHE_HOME: ${{ github.workspace }}/.cache
@@ -151,15 +155,15 @@ jobs:
       - name: Typecheck extracted Haskell with GHC
         run: nix develop -L .#agda-ci -c ghc -fno-code -fforce-recomp -i./build/agda2hs -odir build/ghc -hidir build/ghc build/agda2hs/CanonicalLearnerMonolith.hs
 
-      - name: Compile extracted Haskell with optimized GHC code generation
+      - name: Compile extracted Haskell with strict data and AVX2 target
         run: nix develop -L .#agda-ci -c ghc -fforce-recomp -i./build/agda2hs -odir build/ghc -hidir build/ghc -c build/agda2hs/CanonicalLearnerMonolith.hs
 
-      - name: Run Philox4x32-10 reference vector
+      - name: Run Philox4x32-10 reference vectors
         run: |
           nix develop -L .#agda-ci -c ghc -fforce-recomp -i./build/agda2hs -odir build/ghc -hidir build/ghc .ci/PhiloxSmoke.hs -o build/philox-smoke
           ./build/philox-smoke
 
-      - name: Run Q26 transcendental and Marsaglia polar smoke test
+      - name: Run native Double, Kelly, and normal-sampling checks
         run: |
           nix develop -L .#agda-ci -c ghc -fforce-recomp -i./build/agda2hs -odir build/ghc -hidir build/ghc .ci/TranscendentalSmoke.hs -o build/transcendental-smoke
           ./build/transcendental-smoke

@@ -191,9 +191,9 @@ connectedRolloutCRNInvariantDC inv h key0 key1 episode noiseSite
     go (suc n) with stepWitness n
     ... | refl = stepOk n (rolloutAt n) (go n)
 
--- The Kelly increment log(1 + f*R) is unbounded below as
--- gross wealth approaches zero. The unbounded logarithmic return near bankruptcy does not bound
--- the corresponding real-valued increments or prove a martingale CLT.
+-- Kelly log-growth increments are unbounded below as gross wealth approaches
+-- zero. This record names sufficient-condition obligations; it does not carry
+-- evidence for a martingale CLT.
 -- These fields name proposition types; they do not carry evidence. A CLT
 -- still requires predictable quadratic-variation convergence, conditional
 -- Lindeberg, and explicit step-scale control.
