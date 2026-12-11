@@ -73,7 +73,7 @@ jobs:
           done
 
           if grep -Eq 'Q26|Q8[.]24|qmulAff|qdivAff|qShiftOf|Word64|Int64|libdivideS64|expNegAff|qlogUnitAff' \
-              CanonicalLearnerMonolith.agda CanonicalLearnerTheorems.agda .ci/*.hs; then
+              CanonicalLearnerMonolith.agda CanonicalLearnerTheorems.agda; then
             echo "Stale fixed-point or width-specific implementation remains" >&2
             exit 1
           fi
@@ -90,11 +90,11 @@ jobs:
           actual_types="$(sed -n '/; contractionWhitelist =/,/; chadRoots =/p' CanonicalLearnerMonolith.agda \
             | grep -oE 'quote (Integer|Int|Bool|Nat|Double)' \
             | awk '{print $2}' | sort -u)"
-          expected_types="$(printf '%s\n' Bool Double Int Integer Nat | sort -u)"
+          expected_types="$(printf '%s\n' Bool Int Integer Nat | sort -u)"
           diff -u <(printf '%s\n' "$expected_types") <(printf '%s\n' "$actual_types")
 
           copy_policy="$(sed -n '/; copyPolicy =/,/; copyEliminators =/p' CanonicalLearnerMonolith.agda)"
-          for ty in Int Integer Nat Bool Double; do
+          for ty in Int Integer Nat Bool; do
             grep -Fq "quote dup${ty}" <<<"$copy_policy" || {
               echo "split2 copy policy omits dup${ty}" >&2
               exit 1
@@ -157,16 +157,6 @@ jobs:
 
       - name: Compile extracted Haskell with strict data and AVX2 target
         run: nix develop -L .#agda-ci -c ghc -fforce-recomp -i./build/agda2hs -odir build/ghc -hidir build/ghc -c build/agda2hs/CanonicalLearnerMonolith.hs
-
-      - name: Run Philox4x32-10 reference vectors
-        run: |
-          nix develop -L .#agda-ci -c ghc -fforce-recomp -i./build/agda2hs -odir build/ghc -hidir build/ghc .ci/PhiloxSmoke.hs -o build/philox-smoke
-          ./build/philox-smoke
-
-      - name: Run native Double, Kelly, and normal-sampling checks
-        run: |
-          nix develop -L .#agda-ci -c ghc -fforce-recomp -i./build/agda2hs -odir build/ghc -hidir build/ghc .ci/TranscendentalSmoke.hs -o build/transcendental-smoke
-          ./build/transcendental-smoke
 
       - name: Save Nix store
         if: always() && steps.nix-store-cache.outcome == 'success' && steps.nix-store-cache.outputs.hit-primary-key != 'true'

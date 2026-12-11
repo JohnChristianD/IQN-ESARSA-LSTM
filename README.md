@@ -1,75 +1,109 @@
-# Scalar MinGRU True-Online SARSA
+# Scalar MinGRU True-Online q-Munchausen SARSA
 
-Agda2HS implementation of an action-count-agnostic scalar-action-value learner. The model combines a linear observation encoder, PufferLib-style MinGRU recurrence, highway output interpolation, and a list-valued action head. It has no CNN, IQN, dueling head, quantile head, epsilon-greedy exploration, or n-step return.
+Agda2HS implementation of an action-count-agnostic scalar-action-value learner. The runtime combines a linear observation encoder, a one-unit PufferLib-style MinGRU/highway cell, a list-valued action head, sparsemax policy sampling, factorized parameter noise, and true-online SARSA(\(\lambda\)).
+
+This is a specific on-policy SARSA adaptation of q-Munchausen and NoisyNet components; it is not an exact reproduction of the original q-Munchausen-DQN or NoisyNet-DQN training pipeline.
 
 ## Numeric representation
 
-The runtime uses the Agda2HS prelude types according to their mathematical roles:
+The Agda2HS prelude types are used according to their roles:
 
-- **Haskell.Prelude.Int** for signed seeds and Philox keys.
-- **Haskell.Prelude.Nat** for nonnegative counters, episode/step/noise coordinates, action indices, lengths, and CHAD variable indices.
-- **Haskell.Prelude.Bool** for flags.
-- **Haskell.Prelude.Double** for continuous model values: weights, biases, gates, probabilities, traces, gradients, optimizer state, and Gaussian noise.
-- **Haskell.Prelude.Integer** remains available as the arbitrary-precision signed scalar and participates in the same audited copy boundary; the hot learner path does not replace machine Int or counter Nat with it.
+- `Haskell.Prelude.Int`: signed Philox keys/seeds.
+- `Haskell.Prelude.Nat`: nonnegative episode/step/noise coordinates, sample and action indices, list lengths, worklist indices, and shared cotangent handles.
+- `Haskell.Prelude.Integer`: arbitrary-precision signed integer available at the audited affine-copy boundary; it is not the default hot-path integer.
+- `Haskell.Prelude.Bool`: flags and masks.
+- `Haskell.Prelude.Double`: continuous weights, gates, probabilities, traces, cotangents, optimizer values, and noise scales.
 
-Continuous neural values are genuinely fractional. Keeping them in Int without a fixed-point format would change the mathematics. No Q26, Q24, or other Q.M.N format remains.
+No Q26, Q24, or other Q.M.N representation remains. Continuous neural quantities require fractional values; substituting machine `Int` would change the model. The native math boundary uses GHC `base` operations for division, `exp`, `log`, and `sqrt`. Hackage remains reference material only, not a learner runtime dependency.
 
-The only host-side operations are qualified Prelude division, exp, log, and sqrt from GHC base. Hackage packages are reference material only; no Hackage package is imported as a learner runtime dependency. Philox itself remains a pure Agda Nat specification with modulo-2^32 word reduction and no Random123 runtime library.
+The reflected contraction whitelist is exactly `Bool`, `Nat`, `Int`, and `Integer`. `Double` remains a primitive scalar type but is not in the Data contraction policy. One generic `split2` receives an explicit duplicator for one of the four approved types. The reflected audit rejects raw duplicators outside the first runtime argument of `split2`.
 
-## Recurrent cell
+## PufferLib MinGRU/highway cell
 
-The recurrent implementation follows the MinGRU/PufferNet step:
+The recurrent cell follows PufferLib 5.0's MinGRU kernel:
+- candidate transform: `x + 0.5` for nonnegative preactivation, sigmoid for negative preactivation;
+- update gate: sigmoid;
+- recurrent state: `h' = h + z * (candidate - h)`;
+- highway output: `s * h' + (1 - s) * encodedInput`.
 
-- Linear input projections produce candidate, update-gate, and highway-gate preactivations.
-- Candidate is x + 1/2 for nonnegative preactivation and sigmoid for negative preactivation.
-- Update and highway gates use the stable sigmoid 1 / (1 + exp(-x)).
-- Recurrent state update is h' = h + z * (candidate - h).
-- Output is highway * h' + (1 - highway) * encodedInput.
+This is the kernel recurrence, with a narrower one-unit implementation and explicit linear projections. It is not a claim that the whole learner architecture is identical to PufferNet.
 
-There is no independent GeLU, ReLU, tanh, or SiLU block. Hidden width is currently one; action count is represented by a list.
+## True-Online SARSA(lambda)
 
-## Policy and learning rule
+The learner is on-policy scalar SARSA. It stores the pending action, Q estimate, and Munchausen correction; the next sampled action supplies the bootstrap value. Terminal transitions bootstrap from zero and clear Dutch traces.
 
-The policy computes scalar action values, applies sparsemax probabilities, and samples by inverse CDF. It does not use argmax or epsilon-greedy. Sparsemax is the Tsallis-entropy q=2 policy. Its matching Munchausen dual q-log has index q*=0, so ln_0(p)=p-1; the correction is alpha * tau * (pi(a|s) - 1).
+The update uses the Dutch eligibility trace and True-Online correction:
 
-Learning is on-policy scalar SARSA(lambda). The model stores the pending action, value, and Munchausen probability term. When the next observation and sampled next action arrive, the previous transition is updated using that sampled action's value. Terminal transitions bootstrap from zero and clear Dutch traces.
+    delta = reward + gamma * Q(next, sampledAction) - Q(current, action)
+    e     = gamma * lambda * e + (1 - alpha * gamma * lambda * dot(e, gradQ)) * gradQ
+    theta = theta + alpha * (delta + Q - Qold) * e
+                  - alpha * (Q - Qold) * gradQ
 
-The eligibility update follows True-Online SARSA/Dutch-trace structure:
+The implementation negates the SARSA ascent increment before passing it to the optimizer's descent interface. This is the True-Online SARSA update structure; the optimizer selected below changes the parameter-step rule, not the trace identity.
 
-    e <- gamma*lambda*e + (1 - alpha*gamma*lambda*(e dot g))*g
-    theta <- theta + alpha*(delta + Q - Qold)*e - alpha*(Q - Qold)*g
+## q-Munchausen and sparsemax
 
-The SARSA increment is an ascent direction. Before passing it to the descent-form optimizer, the implementation negates it into a loss gradient: (Q - Qold) * gradQ - (delta + Q - Qold) * trace. One global StoSignSGD-v2-style update then subtracts the signed, noise-perturbed loss gradient, with a beta2-damped coordinatewise envelope and decoupled L2 decay.
+The policy scales scalar Q scores by temperature `tau`, applies sparsemax, and samples by inverse CDF. It does not use argmax or epsilon-greedy. The current Tsallis index is `q = 2`, the sparsemax case; the dual q-log index is `q* = 0`, so `ln_0(p) = p - 1`. The Munchausen term is `alpha * tau * (pi(a|s) - 1)`. The same `tau` appears in score scaling and the correction.
 
-## Philox and factorized noise
+This is a q-Munchausen reward/target correction adapted to sampled on-policy SARSA. It should not be labelled as the original q-Munchausen-DQN algorithm, which has its own off-policy Q-learning and target-network machinery.
 
-Philox4x32-10 is a pure Agda Nat implementation. Each arithmetic word is explicitly reduced to 32 bits; the ten-round schedule, multiply-high/low steps, and XOR operations normalize in Agda. The learner uses signed Int keys and Nat counters. Identical keys and coordinates reproduce identical noise independent of evaluation order, supporting common random numbers and antithetic experiments.
+## Factorized NoisyNet parameters
 
-Factorized Gaussian weight noise uses bounded-rejection Marsaglia polar sampling, which produces two standard-normal variates without trigonometric functions. The Fortunato transform sign(x) * sqrt(abs(x)) is applied to sampled normals. CI checks Philox4x32-10 against Random123 reference vectors and checks the deterministic normal sample stream's approximate mean and variance.
+The layer uses Fortunato-style factorized Gaussian noise:
+- (f(x)=\operatorname{sign}(x)\sqrt{|x|});
+- weight perturbation (\epsilon^w_{ij}=f(\epsilon_i)f(\epsilon_j));
+- bias perturbation (\epsilon^b_j=f(\epsilon_j)).
 
-Random123 and other Hackage resources are references, never runtime dependencies.
+The factorization uses an input-noise term and output-noise term per layer. The implementation resamples the counter-addressed noise per transition; repeated keys and coordinates reproduce the same sample. The Gaussian pair is generated by bounded-rejection Marsaglia polar sampling.
 
-## Canonical Kelly objective
+Sparse initialization retains zero bias means. Bias noise scales remain active, so biases are perturbed around zero; this is a deliberate SparseInit hybrid, not Fortunato's exact default bias-mean initialization. Weight means use fan-in-scaled uniform initialization. The sparse mask is applied at initialization only; all retained model parameters remain trainable.
 
-For a simple return R, wealth changes by gross factor 1 + R. Canonical full-Kelly utility is per-transition log-wealth growth:
+## StoSignSGD-v2 and decoupled L2
 
-    r_K(R) = log(1 + R)
-    L_K(R) = -log(1 + R)
+The optimizer is the `beta1 = 0` specialization of StoSignSGD-v2. With (g_t) denoting the loss gradient:
 
-The SARSA update uses r_K as its reward (maximization convention); L_K is the corresponding loss under minimization. The domain condition is 1 + R > 0, equivalently R > -1. Returns outside this domain represent zero or negative gross wealth and are inadmissible; the implementation does not clip them to an arbitrary floor.
+    m_t = g_t
+    G_t = max(beta2 * G_(t-1), abs(m_t))
+    n_t ~ Uniform([-1, 1])
+    theta_(t+1) = theta_t
+                 - lr * sign(m_t + G_t * n_t)
+                 - lr * l2Decay * theta_t
 
-This is the textbook Kelly log-growth criterion, not a robust TD-error loss and not a learned exposure estimator. It is valid only when the supplied environment reward is a dimensionless simple return. For arbitrary shaped RL rewards, log(1 + R) has no Kelly interpretation. With discount gamma < 1, SARSA learns discounted log-growth; exact undiscounted finite-horizon Kelly accumulation uses gamma = 1.
+The L2 term is decoupled from the stochastic sign direction. There is no first-moment state; `beta2` controls the damped coordinatewise envelope. This is not AdamW and not the general `beta1 > 0` StoSignSGD-v2 variant.
 
-Foundational reference: J. L. Kelly Jr., “A New Interpretation of Information Rate,” Bell System Technical Journal 35(4), 917–926 (1956), DOI 10.1002/j.1538-7305.1956.tb03809.x. Busseti, Ryu, and Boyd, “Risk-Constrained Kelly Gambling,” The Journal of Investing 25(3), 118–134 (2016), develops drawdown-constrained alternatives and discusses fractional Kelly as a risk-reduction heuristic. This learner uses fixed canonical full-Kelly log growth, not fractional Kelly.
+## Kelly log-growth and Markowitz
 
-## Iterative cotangent evaluator and affine boundary
+For a dimensionless simple return (R), full-Kelly wealth growth is `log(1 + R)`; the corresponding minimization loss is `-log(1 + R)`. The admissible domain is (R > -1). This has a Kelly interpretation only when the environment reward is a simple return on wealth, not for arbitrary shaped RL rewards. With discount `gamma < 1`, the learner optimizes discounted log-growth; ordinary finite-horizon Kelly accumulation uses `gamma = 1`.
 
-The recurrent Q expression is assembled as a cotangent AST over shared parameter variables. cotTape constructs a reverse tape and exact worklist fuel; cotangentWorklist accumulates cotangents iteratively. The CHAD root and reflected whitelist cover the AST, tape rules, and evaluator closure. No handwritten recursive BPTT is used.
+Markowitz mean-variance selection is related but is not generally identical. For portfolio return (R_p=w^\top r), a small-return expansion gives:
 
-A single generic split2 is the only scalar-copy interface. Its explicit duplicator argument is accepted only for audited Int, Integer, Bool, Nat, and Double primitives. The reflected audit rejects a raw duplicator used outside the first argument of split2. The contraction whitelist names those five scalar types.
+    E[log(1 + R_p)]
+      ~= w' * mu - 0.5 * w' * (Sigma + mu * mu') * w
 
-## Build and target
+When the (\mu\mu^\top) term is small relative to (\Sigma), this is approximated by (w^\top\mu - \tfrac12 w^\top\Sigma w), a particular mean-variance objective. The exact log-growth criterion retains higher-order distributional effects and the positive-gross-wealth domain; Markowitz's quadratic criterion is an approximation/alternative portfolio objective, not a synonym for Kelly.
 
-CI extracts with pinned Agda2HS and typechecks/compiles using GHC 9.14.1. The x86-64 build uses -O2 -fasm -XStrictData -mavx2; non-x86 targets omit the AVX2 option. An AVX2-capable processor is required for the x86-64 build. FMA remains disabled to avoid fused multiply-add rounding changes. StrictData makes fields strict; -O2 already enables -funbox-small-strict-fields for eligible strict fields, so the more aggressive global -funbox-strict-fields switch is not used.
+References:
+- J. L. Kelly Jr., “A New Interpretation of Information Rate,” *Bell System Technical Journal* 35(4), 917–926 (1956), DOI: https://doi.org/10.1002/j.1538-7305.1956.tb03809.x.
+- H. Markowitz, “Portfolio Selection,” *The Journal of Finance* 7(1), 77–91 (1952), DOI: https://doi.org/10.1111/j.1540-6261.1952.tb01525.x.
 
-GHC's native backend is retained as the default. LLVM is not enabled without measurements showing a benefit for this scalar/list-based learner. The Haskell side uses GHC base only.
+## Non-sigma iterative CHAD
+
+The runtime CHAD representation is a cotangent AST, iterative tape, and explicit worklist. Cotangent scalars are stored once in a scalar arena; the worklist carries `Nat` handles. Add-node fan-out copies only the handle. Multiplication emits two distinct cotangent values through a single-input/multi-output scalar primitive. The live CHAD path does not use dependent `Sigma` data and does not include `Double` in the contraction whitelist.
+
+`Sigma` remains in the separate object-language/reflection metatheory where existential and dependent-pair syntax is modeled; that is not the runtime CHAD representation.
+
+## Church thesis and quote operators: scope
+
+The source contains a small object-language AST with `quote`, `step`, and `reflect` nodes, together with bounded evaluators and a realization-conditional CT lemma. The lemma derives CT for a function given an explicit closed, normal program and a proof that it realizes the function on every input. It does not establish the internal Church thesis for arbitrary functions.
+
+This is a prototype interface, not a completed port of Pédrot's LICS 2024 development. That paper's consistency, strong-normalization, canonicity, and CT results rely on its precise MLTT extension and logical-relations model. Its primitive quote/step/reflect semantics should be ported as the paper's operational/type-theoretic semantics; they should not be declared as Agda conversion rewrites merely to make them reduce. Agda rewrite rules currently cover only the qStep/SMN equations listed in the manifest.
+
+The source contains no Markov-principle postulate. Its bounded interpreter search returns an option with a fuel-bounded trace; it does not infer an unbounded termination witness from double negation. No MP substitute is needed for that bounded computation. Markov's principle has several inequivalent constructive-type-theory variants (propositional, Boolean, and model-computable); adding one would be a substantive axiom choice, not a routine replacement.
+
+No universe-resizing axiom or resizing rewrite is present. The reflected universe list admits only `lzero`, `lsuc`, and level join for type-level inspection; it does not assert a resizing equivalence. Agda's universe checks remain enabled. `--confluence-check` does not prove termination or consistency of arbitrary added axioms. The consistency of a future resizing extension would require a separate relative-consistency argument. Classifying axioms as “negative” does not establish mutual consistency: contradictory negative assumptions can still derive absurdity.
+
+## Build and verification
+
+CI verifies policy and reflection boundaries, checks the theorem modules with Agda2HS, extracts the canonical learner, typechecks the Haskell output, and compiles it with GHC. No Haskell smoke-test executables or extra runtime dependencies are retained.
+
+The pinned compiler wrapper uses `-O2 -fasm -XStrictData` and conditionally `-mavx2` on x86-64. FMA remains disabled. `-O2` enables eligible small strict-field unboxing; no blanket claim is made that all fields become unboxed. `-mavx2` is an ISA feature selection, not a cross-CPU floating-point determinism guarantee. The native GHC backend remains the default; LLVM is not enabled without benchmarks.
