@@ -1385,14 +1385,13 @@ philoxWordsToInt (w0 , (w1 , (w2 , w3))) =
       (philoxWord32ToInt w2 , philoxWord32ToInt w3)))
 
 philox4x32Ten :
-  Int -> Int -> Int -> Int -> Int -> Int ->
+  Int -> Int -> Nat -> Nat -> Nat -> Nat ->
   Int × (Int × (Int × Int))
 philox4x32Ten key0 key1 c0 c1 c2 c3 =
   philoxWordsToInt
     (philox4x32Core
       (intToWord32 key0) (intToWord32 key1)
-      (intToWord32 c0) (intToWord32 c1)
-      (intToWord32 c2) (intToWord32 c3))
+      (word32 c0) (word32 c1) (word32 c2) (word32 c3))
 
 {-# COMPILE AGDA2HS philoxWord32ToInt #-}
 {-# COMPILE AGDA2HS philoxWordsToInt #-}
@@ -1402,8 +1401,8 @@ philox4x32Ten key0 key1 c0 c1 c2 c3 =
 -- SECTION III. RNN LEARNER + ITERATIVE CHAD RUNTIME
 -- ============================================================================
 
--- Machine Int is reserved for Philox coordinates, counters, lengths, and
--- action indices. All mathematical learner quantities use Prelude Double.
+-- Machine Int is used for signed keys/seeds. Nat carries nonnegative counters,
+-- lengths and action indices. Continuous model quantities use Prelude Double.
 -- No fixed-point scale or representation selector exists in this runtime.
 
 postulate
@@ -1624,10 +1623,10 @@ pufferCandidateAff : Double -> Double
 pufferCandidateAff x =
   if x < 0.0 then sigmoidAff x else x + 0.5
 
--- Kelly's fixed half-Kelly log-wealth utility. The admissible domain is
+-- Kelly's canonical full-Kelly log-wealth utility. The admissible domain is
 -- 1 + fR > 0. No clipping or finite bankruptcy sentinel is applied.
 kellyFraction : Double
-kellyFraction = 0.5
+kellyFraction = 1.0
 
 kellyGrossWealth : Double -> Double
 kellyGrossWealth simpleReturn = 1.0 + kellyFraction * simpleReturn
