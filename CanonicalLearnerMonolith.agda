@@ -1327,7 +1327,7 @@ intToWord32 : Int -> Nat
 intToWord32 value = word32 (unsafeIntToNat value)
 
 philoxWord32ToInt : Nat -> Int
-philoxWord32ToInt value = fromNat (word32 value)
+philoxWord32ToInt value = Haskell.Prelude.integerToInt (Agda.Builtin.Int.pos (word32 value))
 
 philoxWordsToInt :
   Nat × (Nat × (Nat × Nat)) ->
@@ -2771,6 +2771,8 @@ learnerBendManifest = record
       ∷ quote philox4x32Ten
       ∷ quote philoxWordsToInt
       ∷ quote philoxWord32ToInt
+      ∷ quote Haskell.Prelude.integerToInt
+      ∷ quote Agda.Builtin.Int.pos
       ∷ quote intToWord32
       ∷ quote unsafeIntToNat
       ∷ quote philox4x32Core
@@ -3027,6 +3029,7 @@ learnerBendManifest = record
 
   ; trustedAxioms =
       quote hsDivDouble
+      ∷ quote Haskell.Prelude.integerToInt
       ∷ quote unsafeIntToNat
       ∷ quote hsExpDouble
       ∷ quote hsLogDouble
@@ -3075,6 +3078,7 @@ learnerBendManifest = record
 
   ; dataConstructors =
       quote True
+      ∷ quote Agda.Builtin.Int.pos
       ∷ quote False
       ∷ quote zero
       ∷ quote suc
