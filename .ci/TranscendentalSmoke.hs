@@ -103,7 +103,7 @@ main = do
   -- of the learner's current Q26 record/default configuration.
   let qOne24 = 16777216
   P.mapM_
-    (\\i ->
+    (\i ->
       let magnitude = P.div (qOne24 * i) 32
       in checkQ26
            "Q8.24 expNegAff exceeds 128 fixed-point units"
@@ -114,7 +114,7 @@ main = do
     [0 .. 256]
 
   P.mapM_
-    (\\i ->
+    (\i ->
       let x = P.div (qOne24 * i) 16
           expected = 1 P./ (1 P.+ P.exp (P.negate (P.fromIntegral x P./ P.fromIntegral qOne24)))
       in checkQ26
@@ -125,7 +125,7 @@ main = do
     [-128 .. 128]
 
   P.mapM_
-    (\\p ->
+    (\p ->
       checkQ26
         "Q8.24 qlogUnitAff exceeds 40 fixed-point units"
         (Learner.qlogUnitAff qOne24 p 1)
