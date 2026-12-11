@@ -118,6 +118,6 @@ No universe-resizing axiom or resizing rewrite is present. The reflected univers
 
 ## Build and verification
 
-CI checks the documentation and Nix closure, host numeric boundary, four-type affine contraction policy, global rewrite whitelist, and theorem modules. It then extracts the canonical learner and typechecks and compiles the generated Haskell. There is no standalone Haskell smoke-test or regression executable; verification remains at the Agda proof/typechecking layer and the extracted-module typecheck/compile boundary.
+CI typechecks the standalone proof metatheory and canonical learner theorem layer with Agda2HS, extracts the canonical learner, then typechecks and compiles the generated Haskell with GHC. There is no standalone Haskell smoke-test or regression executable; verification remains at the Agda proof/typechecking layer and the extracted-module typecheck/compile boundary. Affine contraction and rewrite checks live in the Agda reflection audit and are checked by Agda itself rather than duplicated as shell text-match policies.
 
 The pinned compiler wrapper uses -O2 -fasm -XStrictData and conditionally -mavx2 on x86-64. FMA remains disabled. -O2 enables eligible small strict-field unboxing; no blanket claim is made that all fields become unboxed. -mavx2 is an ISA feature selection, not a cross-CPU floating-point determinism guarantee. The native GHC backend remains the default; LLVM is not enabled without benchmarks.
