@@ -47,12 +47,12 @@ All mean and noise-scale parameters share one global optimizer. Momentum is abse
 
 The update kernel is the beta1=0 specialization of the StoSignSGD-v2 equation. It uses the supplied gradient, updates the coordinatewise envelope by a beta2-damped maximum, obtains signed Q26 perturbations from Philox, and applies decoupled L2 decay. The supplied gradient is the True-Online SARSA/Dutch-trace correction, not a minibatch gradient. Its finite Q26 noise lies on [-1,1), and signAff returns zero on an exact tie; the paper's continuous-uniform unbiasedness identity remains a separate proof obligation for this discrete implementation.
 
-The transition reward is a dimensionless simple return R in Q26 units. With wealth update W[t+1] = W[t] * (1 + f*R[t]), the Kelly criterion maximizes expected log wealth growth:
+The transition reward is a dimensionless simple return R in Q26 units. With wealth update W[t+1] = W[t] * (1 + f*R[t]), the The finite-horizon Kelly objective maximizes expected log terminal wealth. Since wealth compounds multiplicatively, this is equivalent to maximizing the sum of per-transition log returns:
 
-    J_Kelly(π; f) = E_π[Σ_t γ^t log(1 + f*R_t)]
+    J_Kelly(π; f) = E_π[Σ_t log(1 + f*R_t)]
     L_Kelly(π; f) = -J_Kelly(π; f)
 
-The per-transition utility `log(1 + f*R)` is therefore the reward supplied to scalar SARSA(lambda); minimizing the corresponding loss is equivalent to maximizing its expected discounted sum. This is the standard expected-log-wealth objective originating with Kelly (1956), with the usual positive-gross-wealth constraint `1 + f*R > 0` on every transition. In this implementation `champHyper` fixes `f = 1/2` (`kellyExposureDivisor = 2`). That is a fixed half-Kelly exposure, not an estimate of the full-Kelly-optimal fraction: the learner does not optimize f from the return distribution. The exposure divisor is configurable.
+The long-run form maximizes asymptotic average expected log growth. The per-transition utility `log(1 + f*R)` is therefore the Kelly reward. The current SARSA implementation applies its configured discount factor γ to future rewards; it exactly matches the undiscounted finite-horizon Kelly objective only when γ = 1. With γ < 1 it learns a discounted log-growth variant, not canonical long-run Kelly. The usual positive-gross-wealth constraint `1 + f*R > 0` applies on every transition. In this implementation `champHyper` fixes `f = 1/2` (`kellyExposureDivisor = 2`). That is a fixed half-Kelly exposure, not an estimate of the full-Kelly-optimal fraction: the learner does not optimize f from the return distribution. The exposure divisor is configurable.
 
 `kellyReturnAdmissibleQ26` exposes the positive-wealth check. Positive gross wealth is passed to `qlogUnitAff` without clipping. `kellyRuinWealthFloor` supplies a finite sentinel only when gross wealth is nonpositive, making the extracted function total; this sentinel is an engineering convention, not the Kelly utility at bankruptcy. Valid task data must satisfy the positive-wealth condition if the exact Kelly objective is intended.
 
