@@ -3707,28 +3707,6 @@ module ReflectionAudit where
     refsClauses (absurd-clause _ ps ∷ cs) = appendNames (refsPats ps) (refsClauses cs)
     refsClauses (clause _ ps body ∷ cs) = appendNames (refsPats ps) (appendNames (refsTerm body) (refsClauses cs))
 
-  countName : Name -> List Name -> Nat
-  countName _ [] = zero
-  countName target (fn ∷ fns) =
-    natAdd (if primQNameEquality target fn then suc zero else zero) (countName target fns)
-
-  allCopyRefsZero : List (Name × Name) -> List Name -> Bool
-  allCopyRefsZero [] _ = True
-  allCopyRefsZero ((boundary , raw) ∷ policies) refs =
-    auditNatEq (countName raw refs) zero && allCopyRefsZero policies refs
-
-  allOtherCopyRefsZero : Name -> List (Name × Name) -> List Name -> Bool
-  allOtherCopyRefsZero _ [] _ = True
-  allOtherCopyRefsZero expected ((boundary , raw) ∷ policies) refs =
-    (primQNameEquality expected raw || auditNatEq (countName raw refs) zero) &&
-    allOtherCopyRefsZero expected policies refs
-
-  -- Structural validation of copy arguments is performed in auditTermVec:
-  -- each raw duplicator is rejected in ordinary position and accepted only
-  -- as the first runtime argument of the generic split2 eliminator.
-  checkDupPolicy : Name -> List Name -> Bool
-  checkDupPolicy _ _ = True
-
   @0 intCopyAdapterAccepted :
     auditCopyArgument (quote dupInt ∷ []) [] (def (quote dupInt) []) ≡ ([] , True)
   intCopyAdapterAccepted = refl
@@ -3881,8 +3859,6 @@ module ReflectionAudit where
         Refl.withReconstructed True (getType fn)
           >>=TC \ ty ->
             let (occs , affineOK) = auditTopClauses wl (isPrimitiveCopyBoundary fn) cs
-                refs = appendNames (refsClauses cs) (refsPolType ty)
-                dupOK = checkDupPolicy fn refs
                 polOK = auditPolType ty
                 acycOK = checkNoMutualSelf fn stackSeen refs
                 chadOK = nameMember fn wl
