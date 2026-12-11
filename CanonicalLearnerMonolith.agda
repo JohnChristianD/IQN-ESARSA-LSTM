@@ -49,6 +49,18 @@ natLeBool m n = m <= n
 natTokens : Nat -> List Nat
 natTokens n = enumFromTo 1 n
 
+dropFour : List Nat -> List Nat
+dropFour (_ ∷ _ ∷ _ ∷ _ ∷ rest) = rest
+dropFour _ = []
+
+dropNine : List Nat -> List Nat
+dropNine (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ rest) = rest
+dropNine _ = []
+
+ensureNonEmpty : List Nat -> List Nat
+ensureNonEmpty [] = zero ∷ []
+ensureNonEmpty tokens = tokens
+
 {-# COMPILE AGDA2HS natTokens #-}
 
 {-# COMPILE AGDA2HS natLeBool #-}
@@ -2074,11 +2086,6 @@ initialParamStates _ _ = []
 
 
 
-natEq : Nat -> Nat -> Bool
-natEq zero zero = True
-natEq zero (suc _) = False
-natEq (suc _) zero = False
-natEq (suc n) (suc m) = natEq n m
 
 -- A single pass computes exact quotient and remainder by twenty.
 divMod20 : Nat -> Nat × Nat
@@ -2455,8 +2462,8 @@ initModel h seed actionWeights =
       actionCount = lengthNat actions
       totalWeights = suc (suc (suc (suc (suc actionCount))))
       exactBudget = fst (divMod20 totalWeights)
-      retained = if natLeBool 5 exactBudget then exactBudget else 5
-      actionRetained = natTokens (retained - 4)
+      actionRetained = ensureNonEmpty (dropFour (natTokens exactBudget))
+      retained = suc (suc (suc (suc (lengthNat actionRetained))))
   in finishSparseInit h seed actions totalWeights retained actionRetained
        (sparseNetworkMaskBuild seed actions actionRetained)
 
@@ -2552,7 +2559,7 @@ updateTrueOnlineTransition h key0 key1 episode stepIndex site anti
 {-# COMPILE AGDA2HS updateTrueOnlineTransition #-}
 
 natDropNine : Nat -> Nat
-natDropNine n = n - 9
+natDropNine n = lengthNat (dropNine (natTokens n))
 
 {-# COMPILE AGDA2HS natDropNine #-}
 
@@ -2826,13 +2833,15 @@ learnerBendManifest = record
       ∷ quote withSparseAction
       ∷ quote paramPairCount
       ∷ quote natDropNine
+      ∷ quote dropNine
+      ∷ quote dropFour
+      ∷ quote ensureNonEmpty
       ∷ quote natHalfPairs
       ∷ quote scaleSparseScores
       ∷ quote sparseExpectedActionValue
       ∷ quote initialParamStates
       ∷ quote natLeBool
       ∷ quote natTokens
-      ∷ quote natEq
       ∷ quote divMod20
       ∷ quote SparseMask
       ∷ quote SparseMaskResult
