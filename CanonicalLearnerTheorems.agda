@@ -191,10 +191,12 @@ connectedRolloutCRNInvariantDC inv h key0 key1 episode noiseSite
     go (suc n) with stepWitness n
     ... | refl = stepOk n (rolloutAt n) (go n)
 
--- This is a bounded-score assumption, not a free CLT theorem. A martingale
--- CLT additionally needs predictable quadratic-variation convergence and
--- the conditional Lindeberg condition; the clipped score supplies bounded
--- increments when step sizes are bounded.
+-- The real-valued Kelly increment log(1 + f*R) is unbounded below as
+-- gross wealth approaches zero. The finite Q26 ruin sentinel does not bound
+-- the corresponding real-valued increments or prove a martingale CLT.
+-- These fields name proposition types; they do not carry evidence. A CLT
+-- still requires predictable quadratic-variation convergence, conditional
+-- Lindeberg, and explicit step-scale control.
 
 record KellyMartingaleConditions (increments : Nat -> Int) : Set₁ where
   field
