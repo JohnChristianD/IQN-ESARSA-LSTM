@@ -1742,25 +1742,34 @@ optimizerNoiseListQ26 key0 key1 episode stepIndex site anti count =
 
 {-# COMPILE AGDA2HS optimizerNoiseListQ26 #-}
 
--- Range-reduced Q26 exponential using ln(2) and a degree-10
--- Taylor denominator on [0, ln(2)). For x = k*ln(2) + r,
--- exp(-x) = 2^(-k) / exp(r). No floating host primitive is involved.
-polyEvalQ26 : List Int -> Int -> Int
-polyEvalQ26 [] _ = 0
-polyEvalQ26 (c ∷ cs) x = c + qmulAff 26 x (polyEvalQ26 cs x)
+-- Fixed-point scale is inferred from qOne = 2^qShift; no runtime format choice.
+qShiftOf : Int -> Int
+qShiftOf qOne = 63 - hsCountLeadingZeros (hsMaxInt 1 qOne)
 
+lnTwoFixed : Int -> Int
+lnTwoFixed qShift = qdivAff qShift 69314718 100000000 + 1
+
+polyEvalFixed : Int -> List Int -> Int -> Int
+polyEvalFixed _ [] _ = 0
+polyEvalFixed qShift (c ∷ cs) x =
+  c + qmulAff qShift x (polyEvalFixed qShift cs x)
+
+-- Symmetric ln(2) reduction followed by the diagonal [3/3] Padé approximant.
+-- k = floor(x/ln(2) + 1/2), hence |r| <= ln(2)/2 and
+-- exp(-x) = 2^(-k) * exp(-r). The [3/3] rational is the standard
+-- (120 - 60r + 12r^2 - r^3) / (120 + 60r + 12r^2 + r^3).
 expNegAff : Int -> Int -> Int
 expNegAff qOne magnitude =
-  let lnTwoQ26 = 46516320
-      clipped = minIntAff (8 * qOne) (hsMaxInt 0 magnitude)
-      exponent = intDivAff clipped lnTwoQ26
-      reduced = clipped - exponent * lnTwoQ26
-      expDenominator =
-        polyEvalQ26
-          (qOne ∷ qOne ∷ 33554432 ∷ 11184811 ∷
-           2796203 ∷ 559241 ∷ 93207 ∷ 13315 ∷
-           1664 ∷ 185 ∷ 18 ∷ []) reduced
-      expNegativeReduced = qdivAff 26 qOne expDenominator
+  let qShift = qShiftOf qOne
+      lnTwo = lnTwoFixed qShift
+      safeMagnitude = minIntAff (8 * qOne) (hsMaxInt 0 magnitude)
+      exponent = intDivAff (safeMagnitude + hsShiftR lnTwo 1) lnTwo
+      remainder = safeMagnitude - exponent * lnTwo
+      remainder2 = qmulAff qShift remainder remainder
+      remainder3 = qmulAff qShift remainder2 remainder
+      numerator = 120 * qOne - 60 * remainder + 12 * remainder2 - remainder3
+      denominator = 120 * qOne + 60 * remainder + 12 * remainder2 + remainder3
+      expNegativeReduced = qdivAff qShift numerator denominator
   in hsShiftR expNegativeReduced exponent
 
 sigmoidAff : Int -> Int -> Int
@@ -1774,45 +1783,48 @@ sigmoidAff qOne x =
 sigmoidSlopeAff : Int -> Int -> Int
 sigmoidSlopeAff qOne x =
   let probability = sigmoidAff qOne x
-  in qmulAff 26 probability (qOne - probability)
+  in qmulAff (qShiftOf qOne) probability (qOne - probability)
 
 pufferCandidateAff : Int -> Int -> Int
 pufferCandidateAff qOne x =
   if x < 0 then sigmoidAff qOne x else x + hsShiftR qOne 1
 
-{-# COMPILE AGDA2HS polyEvalQ26 #-}
+{-# COMPILE AGDA2HS qShiftOf #-}
+{-# COMPILE AGDA2HS lnTwoFixed #-}
+{-# COMPILE AGDA2HS polyEvalFixed #-}
 {-# COMPILE AGDA2HS expNegAff #-}
 {-# COMPILE AGDA2HS sigmoidAff #-}
 {-# COMPILE AGDA2HS sigmoidSlopeAff #-}
 {-# COMPILE AGDA2HS pufferCandidateAff #-}
 
 qlogUnitAff : Int -> Int -> Int -> Int
-qlogUnitAff qOne pQ26 lnEps =
-  let p = hsMaxInt pQ26 lnEps
-      k = (64 - hsCountLeadingZeros (hsMaxInt p 1) - 1) - 26
+qlogUnitAff qOne pFixed lnEps =
+  let qShift = qShiftOf qOne
+      p = hsMaxInt pFixed lnEps
+      k = (64 - hsCountLeadingZeros (hsMaxInt p 1) - 1) - qShift
       m = if k < 0 then hsShiftL p (0 - k) else hsShiftR p k
-      t = qdivAff 26 (m - qOne) (m + qOne)
-      t2 = qmulAff 26 t t
-      -- 2 * atanh(t) = 2*t*(1 + t^2/3 + ... + t^14/15).
-      -- With m normalized to [1,2), |t| <= 1/3; the omitted t^17 tail
-      -- is below one Q26 unit before fixed-point rounding.
+      t = qdivAff qShift (m - qOne) (m + qOne)
+      t2 = qmulAff qShift t t
+      -- ln(m) = 2*atanh(t); coefficients are generated at active scale.
       polynomial =
-        polyEvalQ26
-          (22369621 ∷ 13421773 ∷ 9586981 ∷ 7456540 ∷
-           6100806 ∷ 5162220 ∷ 4473924 ∷ []) t2
+        polyEvalFixed qShift
+          ( qdivAff qShift 1 3 ∷ qdivAff qShift 1 5 ∷
+            qdivAff qShift 1 7 ∷ qdivAff qShift 1 9 ∷
+            qdivAff qShift 1 11 ∷ qdivAff qShift 1 13 ∷
+            qdivAff qShift 1 15 ∷ [] ) t2
       logMantissa =
         hsShiftL
-          (qmulAff 26 t (qOne + qmulAff 26 t2 polynomial))
+          (qmulAff qShift t (qOne + qmulAff qShift t2 polynomial))
           1
-  in k * 46516320 + logMantissa
+  in k * lnTwoFixed qShift + logMantissa
 
 kellyExposureQ26 : Int -> Int -> Int
 kellyExposureQ26 qOne exposureDivisor =
-  qdivAff 26 qOne (hsMaxInt qOne exposureDivisor)
+  qdivAff (qShiftOf qOne) qOne (hsMaxInt qOne exposureDivisor)
 
 kellyGrossWealthQ26 : Int -> Int -> Int -> Int
 kellyGrossWealthQ26 qOne exposureDivisor simpleReturn =
-  qOne + qmulAff 26 (kellyExposureQ26 qOne exposureDivisor) simpleReturn
+  qOne + qmulAff (qShiftOf qOne) (kellyExposureQ26 qOne exposureDivisor) simpleReturn
 
 kellyReturnAdmissibleQ26 : Int -> Int -> Int -> Bool
 kellyReturnAdmissibleQ26 qOne exposureDivisor simpleReturn =
@@ -3042,6 +3054,8 @@ learnerBendManifest = record
       ∷ quote sqrtNewton
       ∷ quote integerSqrtAff
       ∷ quote invSqrtQ26
+      ∷ quote qShiftOf
+      ∷ quote lnTwoFixed
       ∷ quote expNegAff
       ∷ quote absAff
       ∷ quote signAff
@@ -3055,7 +3069,7 @@ learnerBendManifest = record
       ∷ quote sigmoidAff
       ∷ quote sigmoidSlopeAff
       ∷ quote pufferCandidateAff
-      ∷ quote polyEvalQ26
+      ∷ quote polyEvalFixed
       ∷ quote sparsemaxQLogDualZeroAff
       ∷ quote qlogUnitAff
       ∷ quote kellyExposureQ26
@@ -3295,7 +3309,7 @@ learnerBendManifest = record
       ∷ quote sigmoidAff
       ∷ quote expNegAff
       ∷ quote pufferCandidateAff
-      ∷ quote polyEvalQ26
+      ∷ quote polyEvalFixed
       ∷ quote listAtInt
       ∷ quote listLengthInt
       ∷ quote split2

@@ -35,7 +35,7 @@
           name = "ghc";
           runtimeInputs = [ ghc ];
           text = ''
-            exec ${ghc}/bin/ghc -O0 -fasm "$@"
+            exec ${ghc}/bin/ghc -O2 -fasm -XStrictData -funbox-strict-fields "$@"
           '';
         };
 

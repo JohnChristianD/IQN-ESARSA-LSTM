@@ -70,15 +70,16 @@ This is an in-repository iterative reverse-cotangent evaluator over a fixed-poin
 
 - Runtime values are integers, booleans, lists, and products.
 - No `Float`, `Double`, `Rational`, or `Real` values cross the Agda2HS runtime boundary.
-- `exp`, `log`, and sigmoid are integer-Q26 approximations. `kellyLogGrowthAff` evaluates the log-wealth reward with `qlogUnitAff`. No host `Floating` operation or trigonometric function is used at runtime.
-- The exponential uses ln(2) range reduction: for x = k*ln(2) + r, with r in [0, ln(2)), exp(-x) = 2^(-k)/exp(r). The denominator exp(r) is evaluated by a degree-10 Q26 Taylor polynomial.
-- The logarithm normalizes x as 2^k*m with m in [1,2), evaluates ln(m) = 2*atanh((m-1)/(m+1)), then adds k*ln(2). Thus ln(x) = ln(2)*log_2(x), with an explicit mantissa evaluation rather than a host transcendental.
-- Sigmoid uses the stable exponential identity. No host Floating operation or trigonometric call occurs at runtime.
+- `champHyper` retains Q26 as its default representation. The `exp`, `log`, sigmoid slope, and Kelly exposure/log-growth helpers derive their fractional shift from `qOne`; changing the whole learner format still requires converting the remaining Q26-specific noise, sparsemax, initializer, and optimizer constants.
+- The exponential uses symmetric ln(2) range reduction: `k = floor(x/ln(2) + 1/2)`, so `|r| <= ln(2)/2`, followed by the diagonal `[3/3]` Padé rational. For `exp(-x)`, it evaluates `(120 - 60r + 12r² - r³)/(120 + 60r + 12r² + r³)`, then applies the binary shift `2^-k`. All runtime operations and coefficients are integer fixed-point.
+- The logarithm normalizes `x = 2^k*m`, `m in [1,2)`, evaluates the standard identity `ln(m) = 2*atanh((m-1)/(m+1))` with odd-power coefficients generated at the active fixed-point scale, and adds `k*ln(2)`.
+- Sigmoid follows PufferLib's stable `exp(-abs(x))` identity. No host `Floating` operation or trigonometric call occurs at runtime.
 - Rational trigonometry, including spread and quadrance, remains appropriate for geometric constructions and angle-free trigonometric identities. It is not an evaluator for exp/log/sigmoid, so it is not substituted for the scalar learner's logarithmic kernel; no unused geometry layer is added.
 - Roots use integer arithmetic. Marsaglia polar supplies the Gaussian variates; the Fortunato signed-square-root transform uses the project's bounded integer square-root approximation.
 - The only general division path is the approved signed-64 libdivide implementation: one-time descriptor generation followed by a branchfree multiply/shift quotient.
 - `.ci/TranscendentalSmoke.hs` checks Q26 exponential, logarithm, and sigmoid errors against independent test-only Double calculations and checks moments of a fixed Marsaglia sample stream.
-- The CI workflow checks opaque Agda2HS host code and the reflected Agda runtime/rewrite manifests.
+- GHC compiles extracted records with `-O2 -XStrictData -funbox-strict-fields`. Strict scalar `Int` fields in learner records are unpacked into machine `Int#` fields when eligible. `List Int` remains an ordinary linked list; this is not a claim that list elements form an unboxed array.
+- CI enforces the integer-only numeric boundary and reflected Agda runtime/rewrite manifests. It does not restrict source imports with a separate allowlist.
 
 ## Constructive theorem layer
 
