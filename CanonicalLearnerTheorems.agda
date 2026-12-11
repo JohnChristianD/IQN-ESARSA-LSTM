@@ -6,6 +6,8 @@
 --no-fast-reduce
 --erased-funext
 --erased-quotients
+--erased-propext
+--prop
 #-}
 
 module CanonicalLearnerTheorems where
