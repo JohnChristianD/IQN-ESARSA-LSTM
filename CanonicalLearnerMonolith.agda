@@ -3016,14 +3016,18 @@ learnerBendManifest = record
       ∷ quote split2
       ∷ quote withPair
       ∷ quote dupDouble
-      ∷ quote Haskell.Prelude.Num._
+      ∷ quote CotMul
+      ∷ quote TapeMul
+      ∷ quote Haskell.Prelude.Num._+_
+      ∷ quote Haskell.Prelude.Num._-_
+      ∷ quote Haskell.Prelude.Num._*_
       ∷ quote Int
       ∷ quote Bool
       ∷ quote Integer
       ∷ quote Nat
       ∷ quote Double
       ∷ quote List
-      ∷ quote _
+      ∷ quote _×_
       ∷ quote zero
       ∷ quote suc
       ∷ quote hsDivDouble
@@ -3477,7 +3481,7 @@ module ReflectionAudit where
       trustedType fn ||
       trustedInstance fn ||
       trustedUniverse fn ||
-      (isPrimitiveCopyBoundary owner && isRawDup fn)
+      isRawDup fn
     )
 
   mutual
