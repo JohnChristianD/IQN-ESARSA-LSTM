@@ -41,84 +41,13 @@ import Agda.Builtin.Reflection as Refl
 
 -- ============================================================================
 -- SECTION I. METATHEORY + METAPROGRAMMING (FOUNDATIONS)
--- TypeTopology's erased continuity interface is a metatheory component.
---
--- Target: TypeTopology.DecidabilityOfNonContinuity
--- Pinned upstream source:
--- https://martinescardo.github.io/TypeTopology/TypeTopology.DecidabilityOfNonContinuity.html
---
--- The theorem is (f : ℕ∞ → ℕ) → ¬ continuous f + ¬¬ continuous f.
--- The erased declaration below records the external theorem interface. It is
--- not claimed as a local proof of the full TypeTopology development.
 -- ============================================================================
-
-data DNCFalsehood : Set where
-
-DNCNot : Set -> Set
-DNCNot P = P -> DNCFalsehood
-
 natLeBool : Nat -> Nat -> Bool
 natLeBool zero _ = True
 natLeBool (suc _) zero = False
 natLeBool (suc m) (suc n) = natLeBool m n
 
 {-# COMPILE AGDA2HS natLeBool #-}
-
-finiteNatMonotone :
-  (bound index : Nat) ->
-  natLeBool (suc index) bound ≡ True ->
-  natLeBool index bound ≡ True
-finiteNatMonotone bound zero _ = refl
-finiteNatMonotone zero (suc index) ()
-finiteNatMonotone (suc bound) (suc index) p =
-  finiteNatMonotone bound index p
-
-record CantorNatInfinity : Set where
-  no-eta-equality
-  constructor MkCantorNatInfinity
-  field
-    coNatBits : Nat -> Bool
-    @0 coNatMonotone :
-      (n : Nat) -> coNatBits (suc n) ≡ True -> coNatBits n ≡ True
-
-open CantorNatInfinity public
-
-coNatInfinite : CantorNatInfinity
-coNatInfinite =
-  MkCantorNatInfinity (λ _ -> True) (λ _ _ -> refl)
-
-finiteCantorNat : Nat -> CantorNatInfinity
-finiteCantorNat n =
-  MkCantorNatInfinity
-    (λ k -> natLeBool k n)
-    (finiteNatMonotone n)
-
-CantorContinuousAtInfinity :
-  (CantorNatInfinity -> Nat) -> Set
-CantorContinuousAtInfinity f =
-  Σ Nat (λ bound ->
-    (n : Nat) ->
-    natLeBool bound n ≡ True ->
-    f (finiteCantorNat n) ≡ f coNatInfinite)
-
-data DecidableNonContinuity (f : CantorNatInfinity -> Nat) : Set where
-  discontinuous :
-    DNCNot (CantorContinuousAtInfinity f) ->
-    DecidableNonContinuity f
-  notNotContinuous :
-    DNCNot (DNCNot (CantorContinuousAtInfinity f)) ->
-    DecidableNonContinuity f
-
-postulate
-  -- Erased statement copied from TypeTopology's constructive theorem.
-  @0 typeTopologyDecidabilityOfNonContinuity :
-    (f : CantorNatInfinity -> Nat) ->
-    DecidableNonContinuity f
-
-@0 dncInterfaceSmoke :
-  (f : CantorNatInfinity -> Nat) ->
-  DecidableNonContinuity f
-dncInterfaceSmoke = typeTopologyDecidabilityOfNonContinuity
 
 {-# FOREIGN AGDA2HS
 import qualified Prelude as RawPrelude
@@ -1638,18 +1567,17 @@ factorizedBiasNoise key0 key1 episode stepIndex site outputBlock anti =
 actionNoiseList :
   Int -> Int -> Nat -> Nat -> Nat -> Nat -> Nat -> Double ->
   Bool -> List Double
-actionNoiseList key0 key1 episode stepIndex site index count inputNoise anti =
-  if natLeBool count zero then []
-  else
-    let outputNoise =
-          signedSqrtNormal
-            (normalMarsagliaPolar key0 key1 episode stepIndex site (suc index))
-        rawWeight = inputNoise * outputNoise
-        weightNoise = if anti then 0.0 - rawWeight else rawWeight
-        biasNoise = if anti then 0.0 - outputNoise else outputNoise
-    in weightNoise ∷ biasNoise ∷
-       actionNoiseList key0 key1 episode stepIndex site
-         (suc index) (count - 1) inputNoise anti
+actionNoiseList key0 key1 episode stepIndex site index zero inputNoise anti = []
+actionNoiseList key0 key1 episode stepIndex site index (suc count) inputNoise anti =
+  let outputNoise =
+        signedSqrtNormal
+          (normalMarsagliaPolar key0 key1 episode stepIndex site (suc index))
+      rawWeight = inputNoise * outputNoise
+      weightNoise = if anti then 0.0 - rawWeight else rawWeight
+      biasNoise = if anti then 0.0 - outputNoise else outputNoise
+  in weightNoise ∷ biasNoise ∷
+     actionNoiseList key0 key1 episode stepIndex site
+       (suc index) count inputNoise anti
 
 modelNoiseVector :
   Int -> Int -> Nat -> Nat -> Nat -> Nat -> Bool -> List Double
@@ -1685,12 +1613,11 @@ optimizerNoiseList key0 key1 episode stepIndex site anti count =
   go zero count
   where
     go : Nat -> Nat -> List Double
-    go index remaining =
-      if natLeBool remaining zero then []
-      else
-        let uniform = philoxFirstCentered key0 key1 episode stepIndex site index
-            noise = if anti then 0.0 - uniform else uniform
-        in noise ∷ go (suc index) (remaining - 1)
+    go index zero = []
+    go index (suc remaining) =
+      let uniform = philoxFirstCentered key0 key1 episode stepIndex site index
+          noise = if anti then 0.0 - uniform else uniform
+      in noise ∷ go (suc index) remaining
 
 uniformForPolicy :
   Int -> Int -> Nat -> Nat -> Nat -> Bool -> Double
@@ -1980,10 +1907,10 @@ minGruSequenceQValue params frames action =
 
 minGruSequenceQValues :
   List ParamState -> List MinGruFrame -> Nat -> Nat -> List Double
-minGruSequenceQValues params frames action count =
-  if count <= 0 then []
-  else minGruSequenceQValue params frames action ∷
-       minGruSequenceQValues params frames (action + 1) (count - 1)
+minGruSequenceQValues params frames action zero = []
+minGruSequenceQValues params frames action (suc count) =
+  minGruSequenceQValue params frames action ∷
+    minGruSequenceQValues params frames (suc action) count
 
 minGruSequenceCotangents :
   List ParamState -> List MinGruFrame -> Nat -> List Double
@@ -2055,9 +1982,10 @@ addSparseResidual residual (p ∷ ps) =
 
 normalizeSparseProbs : List Double -> List Double
 normalizeSparseProbs [] = []
-normalizeSparseProbs raw =
-  let total = listSumDouble raw
-  in if total <= 0.0 then 1.0 ∷ listZerosDouble (lengthNat raw - 1)
+normalizeSparseProbs (first ∷ rest) =
+  let raw = first ∷ rest
+      total = first + listSumDouble rest
+  in if total <= 0.0 then 1.0 ∷ listZerosDouble (lengthNat rest)
      else
        let scaled = scaleSparseProbs total raw
            residual = 1.0 - listSumDouble scaled
@@ -2123,10 +2051,6 @@ natEq zero zero = True
 natEq zero (suc _) = False
 natEq (suc _) zero = False
 natEq (suc n) (suc m) = natEq n m
-
-natToInt : Nat -> Int
-natToInt zero = 0
-natToInt (suc n) = natToInt n + 1
 
 -- A single pass computes exact quotient and remainder by twenty.
 divMod20 : Nat -> Nat × Nat
@@ -2410,39 +2334,39 @@ actionMeanValues : Int -> Nat -> List Double -> List Double
 actionMeanValues _ _ [] = []
 actionMeanValues seed index (_ ∷ weights) =
   uniformInitValue seed index 1 ∷
-  0.0 ∷
+  uniformInitValue seed (suc index) 1 ∷
   actionMeanValues seed (index + 2) weights
 
 networkMeanValues : Int -> List Double -> List Double
 networkMeanValues seed actions =
   uniformInitValue seed 0 2 ∷
   uniformInitValue seed 1 2 ∷
-  0.0 ∷
+  uniformInitValue seed 2 2 ∷
   uniformInitValue seed 3 1 ∷
-  0.0 ∷
+  uniformInitValue seed 4 1 ∷
   uniformInitValue seed 5 1 ∷
-  0.0 ∷
+  uniformInitValue seed 6 1 ∷
   uniformInitValue seed 7 1 ∷
-  0.0 ∷
+  uniformInitValue seed 8 1 ∷
   actionMeanValues seed 9 actions
 
 actionSigmaValues : Double -> Nat -> List Double
 actionSigmaValues _ zero = []
 actionSigmaValues weightSigma (suc count) =
-  weightSigma ∷ 0.0 ∷ actionSigmaValues weightSigma count
+  weightSigma ∷ weightSigma ∷ actionSigmaValues weightSigma count
 
 networkSigmaValues : Double -> Nat -> List Double
 networkSigmaValues stdInit actionCount =
   let encoderSigma = hsDivDouble stdInit (hsSqrtDouble 2.0)
-  in encoderSigma ∷ encoderSigma ∷ 0.0 ∷
-     stdInit ∷ 0.0 ∷ stdInit ∷ 0.0 ∷ stdInit ∷ 0.0 ∷
+  in encoderSigma ∷ encoderSigma ∷ encoderSigma ∷
+     stdInit ∷ stdInit ∷ stdInit ∷ stdInit ∷ stdInit ∷ stdInit ∷
      actionSigmaValues stdInit actionCount
 
 data SparseInitResult : Set where
   sparseInitReady : Model -> SparseInitResult
-  sparseInitNonIntegralBudget : Int -> Int -> SparseInitResult
-  sparseInitTooFewRetained : Int -> Int -> Int -> SparseInitResult
-  sparseInitMaskUnavailable : Int -> Int -> SparseInitResult
+  sparseInitNonIntegralBudget : Nat -> Nat -> SparseInitResult
+  sparseInitTooFewRetained : Nat -> Nat -> Nat -> SparseInitResult
+  sparseInitMaskUnavailable : Nat -> Nat -> SparseInitResult
 
 {-# COMPILE AGDA2HS SparseInitResult #-}
 
@@ -2451,7 +2375,7 @@ finishSparseInit :
   SparseNetworkMaskResult (lengthNat actions) retained ->
   SparseInitResult
 finishSparseInit _ _ actions total retained sparseNetworkMaskUnavailable =
-  sparseInitMaskUnavailable (natToInt total) (natToInt retained)
+  sparseInitMaskUnavailable total retained
 finishSparseInit h seed actions total retained
   (sparseNetworkMaskReady mask) =
   withHyper h (λ _ _ _ _ _ _ _ noiseScale ->
@@ -2480,10 +2404,10 @@ initModel h seed actionWeights =
              (sparseNetworkMaskBuild seed actionCount retained)
          else
            sparseInitTooFewRetained
-             (natToInt totalWeights) (natToInt retained) 5
+             totalWeights retained 5
        else
          sparseInitNonIntegralBudget
-           (natToInt totalWeights) (natToInt remainder)
+           totalWeights remainder
 
 {-# COMPILE AGDA2HS uniformInitValue #-}
 {-# COMPILE AGDA2HS ensureActionWeights #-}
@@ -2575,9 +2499,15 @@ updateTrueOnlineTransition h key0 key1 episode stepIndex site anti
 {-# COMPILE AGDA2HS clearDutchTraces #-}
 {-# COMPILE AGDA2HS updateTrueOnlineTransition #-}
 
+natDropFive : Nat -> Nat
+natDropFive (suc (suc (suc (suc (suc n))))) = n
+natDropFive _ = zero
+
+{-# COMPILE AGDA2HS natDropFive #-}
+
 minGruQActionCount : List ParamState -> Nat
 minGruQActionCount params =
-  let count = paramPairCount params - 5
+  let count = natDropFive (paramPairCount params)
   in if natLeBool 1 count then count else 1
 
 stepModelRaw :
@@ -2827,7 +2757,6 @@ learnerBendManifest = record
       ∷ quote initialParamStates
       ∷ quote natLeBool
       ∷ quote natEq
-      ∷ quote natToInt
       ∷ quote divMod20
       ∷ quote SparseMask
       ∷ quote SparseMaskResult
@@ -2859,6 +2788,7 @@ learnerBendManifest = record
       ∷ quote stoSignUpdateList
       ∷ quote clearDutchTraces
       ∷ quote updateTrueOnlineTransition
+      ∷ quote natDropFive
       ∷ quote minGruQActionCount
       ∷ quote uniformForPolicy
       ∷ quote minGruApplyStep
