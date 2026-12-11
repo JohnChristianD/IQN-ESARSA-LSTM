@@ -1559,6 +1559,8 @@ pufferCandidateAff x =
 kellyFraction : Double
 kellyFraction = 1.0
 
+{-# COMPILE AGDA2HS kellyFraction #-}
+
 kellyGrossWealth : Double -> Double
 kellyGrossWealth simpleReturn = 1.0 + kellyFraction * simpleReturn
 
