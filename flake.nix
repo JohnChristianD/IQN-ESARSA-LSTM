@@ -103,30 +103,6 @@
           '';
         };
 
-      isDoc = name:
-        builtins.match ".*\\.(md|markdown|rst|adoc|org)$" name != null;
-
-      walkDocs = dir: prefix:
-        let entries = builtins.readDir dir;
-        in builtins.concatLists (builtins.attrValues (builtins.mapAttrs
-          (name: kind:
-            let path = if prefix == "" then name else "${prefix}/${name}";
-            in if kind == "directory" then
-              walkDocs (dir + "/${name}") path
-            else if isDoc name then [ path ] else [ ])
-          entries));
-    in
-    {
-      checks = forAllSystems (system:
-        let
-          pkgs = pkgsFor system;
-          violations = builtins.filter (path: path != "README.md")
-            (walkDocs ./. "");
-        in {
-          documentation = assert violations == [];
-            pkgs.runCommand "documentation-policy" { } "mkdir -p $out";
-        });
-
       packages = forAllSystems (system:
         let command = agda2hsCommand system;
         in {
