@@ -1978,14 +1978,14 @@ withTsallisAction (MkTsallisAction action score probability munchausen) k =
 
 {-# COMPILE AGDA2HS withTsallisAction #-}
 
-listMaxDouble : List Double -> Double
-listMaxDouble [] = 0.0
-listMaxDouble (x ∷ xs) = listMaxStarting x xs
-
 listMaxStarting : Double -> List Double -> Double
 listMaxStarting best [] = best
 listMaxStarting best (x ∷ xs) =
   listMaxStarting (maxDouble best x) xs
+
+listMaxDouble : List Double -> Double
+listMaxDouble [] = 0.0
+listMaxDouble (x ∷ xs) = listMaxStarting x xs
 
 scaleTsallisGaps : Double -> Double -> List Double -> List Double
 scaleTsallisGaps _ _ [] = []
