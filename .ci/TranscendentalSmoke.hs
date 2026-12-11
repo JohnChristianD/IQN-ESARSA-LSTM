@@ -74,7 +74,7 @@ main = do
     then P.error "Kelly admissibility accepted zero gross wealth"
     else P.pure ()
   P.mapM_
-    (\\r ->
+    (\r ->
       checkQ26
         "kellyLogGrowthAff differs from log(1 + f*R)"
         (Learner.kellyLogGrowthAff qOne exposureDivisor r 67)
