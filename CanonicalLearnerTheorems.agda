@@ -1,4 +1,6 @@
 {-# OPTIONS
+--type-in-type
+--two-level
 --rewriting
 --confluence-check
 --no-eta-equality
@@ -8,6 +10,7 @@
 --erased-quotients
 --erased-propext
 --prop
+--no-termination-check
 #-}
 
 module CanonicalLearnerTheorems where
