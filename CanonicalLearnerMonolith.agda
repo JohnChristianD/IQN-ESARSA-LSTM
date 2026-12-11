@@ -2157,26 +2157,28 @@ sparseMaskKeepNext seed layer index slots selected =
   in randomUnit < threshold
 
 sparseMaskBuild :
-  ∀ {A : Set} ->
+  ∀ {A : Set} {slotCount selectedCount} ->
   Int -> Nat -> Nat -> (slots : List A) -> (selected : List Nat) ->
-  SparseMaskResult (lengthNat slots) (lengthNat selected)
-sparseMaskBuild seed layer index [] [] =
+  (@0 slotsLength : lengthNat slots ≡ slotCount) ->
+  (@0 selectedLength : lengthNat selected ≡ selectedCount) ->
+  SparseMaskResult slotCount selectedCount
+sparseMaskBuild seed layer index [] [] refl refl =
   sparseMaskReady sparseMaskNil
-sparseMaskBuild _ _ _ [] (_ ∷ _) =
+sparseMaskBuild _ _ _ [] (_ ∷ _) refl refl =
   sparseMaskUnavailable
-sparseMaskBuild seed layer index (_ ∷ slots) [] =
+sparseMaskBuild seed layer index (_ ∷ slots) [] refl refl =
   sparseMaskDropResult
-    (sparseMaskBuild seed layer (index + 1) slots [])
-sparseMaskBuild seed layer index (_ ∷ slots) (_ ∷ selected) =
+    (sparseMaskBuild seed layer (index + 1) slots [] refl refl)
+sparseMaskBuild seed layer index (_ ∷ slots) (_ ∷ selected) refl refl =
   if sparseMaskKeepNext seed layer index
        (suc (lengthNat slots)) (suc (lengthNat selected))
   then
     sparseMaskKeepResult
-      (sparseMaskBuild seed layer (index + 1) slots selected)
+      (sparseMaskBuild seed layer (index + 1) slots selected refl refl)
   else
     sparseMaskDropResult
-      (sparseMaskBuild seed layer (index + 1) slots (zero ∷ selected))
-
+      (sparseMaskBuild seed layer (index + 1) slots
+        (zero ∷ selected) refl refl)
 {-# COMPILE AGDA2HS sparseMaskKeepNext #-}
 {-# COMPILE AGDA2HS sparseMaskBuild #-}
 
@@ -2232,17 +2234,18 @@ sparseNetworkMaskBuild seed actions actionRetained =
   sparseNetworkMaskCombine
     {actions = lengthNat actions}
     {actionRetained = lengthNat actionRetained}
-    (sparseMaskBuild {A = Nat} seed 0 0
-      (zero ∷ suc zero ∷ []) (zero ∷ []))
-    (sparseMaskBuild {A = Nat} seed 1 0
-      (zero ∷ []) (zero ∷ []))
-    (sparseMaskBuild {A = Nat} seed 2 0
-      (zero ∷ []) (zero ∷ []))
-    (sparseMaskBuild {A = Nat} seed 3 0
-      (zero ∷ []) (zero ∷ []))
-    (sparseMaskBuild {A = Double} seed 4 0
-      actions actionRetained)
-
+    (sparseMaskBuild {A = Nat} {slotCount = 2} {selectedCount = 1}
+      seed 0 0 (zero ∷ suc zero ∷ []) (zero ∷ []) refl refl)
+    (sparseMaskBuild {A = Nat} {slotCount = 1} {selectedCount = 1}
+      seed 1 0 (zero ∷ []) (zero ∷ []) refl refl)
+    (sparseMaskBuild {A = Nat} {slotCount = 1} {selectedCount = 1}
+      seed 2 0 (zero ∷ []) (zero ∷ []) refl refl)
+    (sparseMaskBuild {A = Nat} {slotCount = 1} {selectedCount = 1}
+      seed 3 0 (zero ∷ []) (zero ∷ []) refl refl)
+    (sparseMaskBuild {A = Double}
+      {slotCount = lengthNat actions}
+      {selectedCount = lengthNat actionRetained}
+      seed 4 0 actions actionRetained refl refl)
 {-# COMPILE AGDA2HS sparseNetworkMaskBuild #-}
 
 appendMaskBits : List Bool -> List Bool -> List Bool
