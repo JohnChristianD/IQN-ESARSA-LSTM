@@ -1563,10 +1563,9 @@ factorizedNoisePair :
 factorizedNoisePair key0 key1 episode stepIndex site inputBlock outputBlock anti =
   let rawWeight =
         signedSqrtNormal
-          (normalMarsagliaPolar key0 key1 episode stepIndex site inputBlock)
-      *
-      signedSqrtNormal
-        (normalMarsagliaPolar key0 key1 episode stepIndex site outputBlock)
+          (normalMarsagliaPolar key0 key1 episode stepIndex site inputBlock) *
+        signedSqrtNormal
+          (normalMarsagliaPolar key0 key1 episode stepIndex site outputBlock)
   in if anti then 0.0 - rawWeight else rawWeight
 
 factorizedBiasNoise :
