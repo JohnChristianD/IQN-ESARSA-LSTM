@@ -1590,7 +1590,7 @@ normalPolarAttempt :
   Nat -> Int -> Int -> Nat -> Nat -> Nat -> Nat -> Nat -> Double × Double
 normalPolarAttempt zero _ _ _ _ _ _ _ = (0.0 , 0.0)
 normalPolarAttempt (suc fuel) key0 key1 episode stepIndex site baseBlock attempt =
-  split2 dupDouble
+  withPair
     (philoxFirstTwoCentered key0 key1 episode stepIndex site (baseBlock + attempt))
     (λ u v ->
       let radius = u * u + v * v
@@ -1614,7 +1614,7 @@ normalMarsagliaPolar :
 normalMarsagliaPolar key0 key1 episode stepIndex site sampleIndex =
   let pairIndex = word32Half sampleIndex
       useSecond = word32Odd sampleIndex
-  in split2 dupDouble
+  in withPair
        (normalMarsagliaPolarPair key0 key1 episode stepIndex site pairIndex)
        (λ first second -> if useSecond then second else first)
 
