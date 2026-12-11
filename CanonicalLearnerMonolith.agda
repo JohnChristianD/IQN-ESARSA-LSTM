@@ -3138,11 +3138,6 @@ learnerBendManifest = record
       ∷ quote MinGruFrame
       ∷ quote MinGruStep
       ∷ quote SparseAction
-      ∷ quote SparseMask
-      ∷ quote SparseMaskResult
-      ∷ quote SparseNetworkMask
-      ∷ quote SparseNetworkMaskResult
-      ∷ quote SparseInitResult
       ∷ quote CotIndex
       ∷ quote CotExpr
       ∷ quote CotTape
@@ -3225,8 +3220,6 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.Eq._==_
       ∷ quote Haskell.Prelude.Ord._<_
       ∷ quote Haskell.Prelude.Ord._<=_
-      ∷ quote Agda.Builtin.Word.primWord64FromNat
-      ∷ quote Agda.Builtin.Word.primWord64ToNat
       ∷ quote Haskell.Prelude.iNumInt
       ∷ quote Haskell.Prelude.iNumberInt
       ∷ quote Haskell.Prelude.iEqInt
