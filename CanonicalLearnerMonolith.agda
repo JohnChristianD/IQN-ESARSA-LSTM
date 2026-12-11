@@ -2717,6 +2717,7 @@ learnerBendManifest = record
       ∷ quote hsSqrtDouble
       ∷ quote hsSigmoidJet
       ∷ quote hsPufferCandidateJet
+      ∷ quote hsMulCotangentPair
       ∷ quote absAff
       ∷ quote signAff
       ∷ quote minDouble
@@ -2989,6 +2990,9 @@ learnerBendManifest = record
       ∷ quote hsExpDouble
       ∷ quote hsLogDouble
       ∷ quote hsSqrtDouble
+      ∷ quote hsSigmoidJet
+      ∷ quote hsPufferCandidateJet
+      ∷ quote hsMulCotangentPair
       ∷ quote sigmoidSlopeAff
       ∷ quote absAff
       ∷ quote Haskell.Prelude.iNumDouble
@@ -3008,6 +3012,7 @@ learnerBendManifest = record
       ∷ quote hsSqrtDouble
       ∷ quote hsSigmoidJet
       ∷ quote hsPufferCandidateJet
+      ∷ quote hsMulCotangentPair
       ∷ []
   ; trustedPrimitives =
       quote Haskell.Prelude.Num._+_
