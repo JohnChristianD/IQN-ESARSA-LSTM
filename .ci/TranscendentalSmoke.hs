@@ -55,7 +55,39 @@ main = do
            128)
     [-128 .. 128]
 
-  
+  -- Kelly utility is log gross-wealth growth, not a robust loss of TD error.
+  -- champHyper uses an exposure divisor of two, hence f = 1/2.
+  let exposureDivisor = qOne * 2
+      returns =
+        [ P.negate (P.div (qOne * 3) 2)
+        , P.negate qOne
+        , P.negate (P.div qOne 2)
+        , 0
+        , P.div qOne 2
+        , qOne
+        , qOne * 2
+        ]
+  if Learner.kellyReturnAdmissibleQ26 qOne exposureDivisor (P.negate (P.div (qOne * 3) 2))
+    then P.pure ()
+    else P.error "Kelly admissibility rejected positive gross wealth"
+  if Learner.kellyReturnAdmissibleQ26 qOne exposureDivisor (P.negate (qOne * 2))
+    then P.error "Kelly admissibility accepted zero gross wealth"
+    else P.pure ()
+  P.mapM_
+    (\\r ->
+      checkQ26
+        "kellyLogGrowthAff differs from log(1 + f*R)"
+        (Learner.kellyLogGrowthAff qOne exposureDivisor r 67)
+        (P.log (1 P.+ P.fromIntegral r P./ (2 P.* P.fromIntegral qOne))
+          P.* P.fromIntegral qOne)
+        40)
+    returns
+  checkQ26
+    "Kelly ruin floor differs from log epsilon"
+    (Learner.kellyLogGrowthAff qOne exposureDivisor (P.negate (qOne * 2)) 67)
+    (P.log (67 P./ P.fromIntegral qOne) P.* P.fromIntegral qOne)
+    20
+
   -- Fixed-key Marsaglia polar samples should have approximately zero mean
   -- and unit variance. The stream is deterministic, not a flaky RNG test.
   let normals =
