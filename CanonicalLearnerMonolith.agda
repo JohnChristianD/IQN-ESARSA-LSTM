@@ -2532,14 +2532,16 @@ dutchTraceParams gammaLambda correction (p ∷ ps) (g ∷ gs) =
       (gammaLambda * trace + correction * g)
       envelope ∷ dutchTraceParams gammaLambda correction ps gs)
 
-trueOnlineCorrectedGrad :
+-- StoSignSGD performs descent (weight - lr*sign(gradient)). Negate
+-- the True-Online SARSA ascent increment to supply an actual loss gradient.
+trueOnlineLossGradient :
   Double -> Double -> List ParamState -> List Double -> List Double
-trueOnlineCorrectedGrad _ _ [] _ = []
-trueOnlineCorrectedGrad _ _ (_ ∷ _) [] = []
-trueOnlineCorrectedGrad scale qDiff (p ∷ ps) (g ∷ gs) =
+trueOnlineLossGradient _ _ [] _ = []
+trueOnlineLossGradient _ _ (_ ∷ _) [] = []
+trueOnlineLossGradient scale qDiff (p ∷ ps) (g ∷ gs) =
   withParam p (λ _ trace _ ->
-    (scale * trace - qDiff * g) ∷
-      trueOnlineCorrectedGrad scale qDiff ps gs)
+    (qDiff * g - scale * trace) ∷
+      trueOnlineLossGradient scale qDiff ps gs)
 
 stoSignUpdateList :
   Double -> Double -> Double -> List ParamState ->
@@ -2582,16 +2584,16 @@ updateTrueOnlineTransition h key0 key1 episode stepIndex site anti
         traceDot = sumTraceDot params currentGradient
         correction = 1.0 - (learningRate * gammaLambda) * traceDot
         traceNext = dutchTraceParams gammaLambda correction params currentGradient
-        corrected = trueOnlineCorrectedGrad
+        lossGradient = trueOnlineLossGradient
           (delta + qDifference) qDifference traceNext currentGradient
         optimizerNoise = optimizerNoiseList key0 key1 episode stepIndex
           (site + 17) anti (listLengthNat params)
     in stoSignUpdateList beta2 l2Decay learningRate
-         traceNext corrected optimizerNoise)
+         traceNext lossGradient optimizerNoise)
 
 {-# COMPILE AGDA2HS sumTraceDot #-}
 {-# COMPILE AGDA2HS dutchTraceParams #-}
-{-# COMPILE AGDA2HS trueOnlineCorrectedGrad #-}
+{-# COMPILE AGDA2HS trueOnlineLossGradient #-}
 {-# COMPILE AGDA2HS stoSignUpdateList #-}
 {-# COMPILE AGDA2HS clearDutchTraces #-}
 {-# COMPILE AGDA2HS updateTrueOnlineTransition #-}
@@ -2877,7 +2879,7 @@ learnerBendManifest = record
       ∷ quote finishSparseInit
       ∷ quote sumTraceDot
       ∷ quote dutchTraceParams
-      ∷ quote trueOnlineCorrectedGrad
+      ∷ quote trueOnlineLossGradient
       ∷ quote stoSignUpdateList
       ∷ quote clearDutchTraces
       ∷ quote updateTrueOnlineTransition
