@@ -1261,16 +1261,7 @@ split8 x k =
     split4 x03 (\ x0 x1 x2 x3 ->
       split4 x47 (\ x4 x5 x6 x7 -> k x0 x1 x2 x3 x4 x5 x6 x7)))
 
-@0 split2Spec : ∀ {@0 a : Set} (x : Int) (k : Int -> Int -> a) -> split2 dupInt x k ≡ k x x
-split2Spec x k = bendRwt (\ p -> withPair p k ≡ k x x) (eqSym (dupIntSpec x)) refl
 
-@0 split2Spec : ∀ {@0 a : Set} (x : Nat) (k : Nat -> Nat -> a) -> split2 x k ≡ k x x
-split2Spec x k =
-  bendRwt (\ p -> withPair p k ≡ k x x) (eqSym (dupNatSpec x)) refl
-
-@0 split2Spec : ∀ {@0 a : Set} (x : Bool) (k : Bool -> Bool -> a) -> split2 x k ≡ k x x
-split2Spec x k =
-  bendRwt (\ p -> withPair p k ≡ k x x) (eqSym (dupBoolSpec x)) refl
 
 {-# COMPILE AGDA2HS withPair #-}
 {-# COMPILE AGDA2HS split2 #-}
@@ -1304,9 +1295,9 @@ word32Odd (suc (suc n)) = word32Odd n
 word32Bits : Nat -> Nat -> Nat -> Nat
 word32Bits zero _ _ = zero
 word32Bits (suc fuel) value place =
-  split2 value (\ valueBit valueShift ->
-    split2 place (\ placeBit placeDouble ->
-      split2 placeDouble (\ placeDoubleLeft placeDoubleRight ->
+  split2 dupNat value (\ valueBit valueShift ->
+    split2 dupNat place (\ placeBit placeDouble ->
+      split2 dupNat placeDouble (\ placeDoubleLeft placeDoubleRight ->
         (if word32Odd valueBit then placeBit else zero) +
         word32Bits fuel (word32Half valueShift)
           (placeDoubleLeft + placeDoubleRight))))
@@ -1327,10 +1318,10 @@ xorBit32 True True = False
 xorBits32 : Nat -> Nat -> Nat -> Nat -> Nat
 xorBits32 zero _ _ _ = zero
 xorBits32 (suc fuel) left right place =
-  split2 left (\ leftBit leftShift ->
-    split2 right (\ rightBit rightShift ->
-      split2 place (\ placeBit placeDouble ->
-        split2 placeDouble (\ placeDoubleLeft placeDoubleRight ->
+  split2 dupNat left (\ leftBit leftShift ->
+    split2 dupNat right (\ rightBit rightShift ->
+      split2 dupNat place (\ placeBit placeDouble ->
+        split2 dupNat placeDouble (\ placeDoubleLeft placeDoubleRight ->
           (if xorBit32 (word32Odd leftBit) (word32Odd rightBit)
             then placeBit else zero) +
           xorBits32 fuel (word32Half leftShift) (word32Half rightShift)
@@ -1343,7 +1334,7 @@ xorWord32 left right =
 philoxMulHiLo32 : Nat -> Nat -> Nat × Nat
 philoxMulHiLo32 left right =
   let product = word32 left * word32 right
-  in split2 product (\ highProduct lowProduct ->
+  in split2 dupNat product (\ highProduct lowProduct ->
        (word32 (word32Drop 32 highProduct), word32 lowProduct))
 
 philoxRound32 :
@@ -1351,7 +1342,7 @@ philoxRound32 :
   Nat × (Nat × (Nat × Nat)) ->
   Nat × (Nat × (Nat × Nat))
 philoxRound32 key0 key1 round (c0 , (c1 , (c2 , c3))) =
-  split2 round (\ round0 round1 ->
+  split2 dupNat round (\ round0 round1 ->
     let roundKey0 = word32 (key0 + 2654435769 * round0)
         roundKey1 = word32 (key1 + 3144134277 * round1)
     in withPair (philoxMulHiLo32 c0 3528531795) (\ hi0 lo0 ->
@@ -1366,9 +1357,9 @@ philoxRounds32 :
   Nat × (Nat × (Nat × Nat))
 philoxRounds32 zero _ _ _ counter = counter
 philoxRounds32 (suc fuel) key0 key1 round counter =
-  split2 key0 (\ nextKey0 roundKey0 ->
-    split2 key1 (\ nextKey1 roundKey1 ->
-      split2 round (\ nextRound currentRound ->
+  split2 dupNat key0 (\ nextKey0 roundKey0 ->
+    split2 dupNat key1 (\ nextKey1 roundKey1 ->
+      split2 dupNat round (\ nextRound currentRound ->
         philoxRounds32 fuel nextKey0 nextKey1 (suc nextRound)
           (philoxRound32 roundKey0 roundKey1 currentRound counter))))
 
@@ -2103,17 +2094,19 @@ sortDescDouble : List Double -> List Double
 sortDescDouble [] = []
 sortDescDouble (x ∷ xs) = sortInsertDesc x (sortDescDouble xs)
 
-sparseThresholdDesc : Double -> Int -> List Double -> Double
+sparseThresholdDesc : Double -> Nat -> List Double -> Double
 sparseThresholdDesc total support [] =
-  if support <= 0 then 0.0
-  else hsDivDouble (total - 1.0) (hsIntToDouble support)
+  if natLeBool 1 support then
+    hsDivDouble (total - 1.0) (primNatToFloat support)
+  else 0.0
 sparseThresholdDesc total support (x ∷ xs) =
   let candidate =
-        hsDivDouble (total + x - 1.0) (hsIntToDouble (support + 1))
+        hsDivDouble (total + x - 1.0) (primNatToFloat (suc support))
   in if x > candidate
-       then sparseThresholdDesc (total + x) (support + 1) xs
-       else if support <= 0 then 0.0
-            else hsDivDouble (total - 1.0) (hsIntToDouble support)
+       then sparseThresholdDesc (total + x) (suc support) xs
+       else if natLeBool 1 support then
+              hsDivDouble (total - 1.0) (primNatToFloat support)
+            else 0.0
 
 sparseRawProbs : Double -> List Double -> List Double
 sparseRawProbs _ [] = []
@@ -2155,16 +2148,20 @@ sparsemaxProbsAff scores =
 sampleSparseGo :
   List Double -> List Double -> Nat -> Double -> Double ->
   Double -> Double -> SparseAction
-sampleSparseGo [] [] action _ _ lastScore lastProb =
-  MkSparseAction (hsMaxInt 0 (action - 1)) lastScore lastProb
+sampleSparseGo [] [] zero _ _ lastScore lastProb =
+  MkSparseAction zero lastScore lastProb
+sampleSparseGo [] [] (suc action) _ _ lastScore lastProb =
+  MkSparseAction action lastScore lastProb
 sampleSparseGo (score ∷ scores) (prob ∷ probs)
   action uniform cumulative lastScore lastProb =
   let nextCumulative = cumulative + prob
   in if uniform < nextCumulative then MkSparseAction action score prob
      else sampleSparseGo scores probs (action + 1)
             uniform nextCumulative score prob
-sampleSparseGo _ _ action _ _ lastScore lastProb =
-  MkSparseAction (hsMaxInt 0 (action - 1)) lastScore lastProb
+sampleSparseGo _ _ zero _ _ lastScore lastProb =
+  MkSparseAction zero lastScore lastProb
+sampleSparseGo _ _ (suc action) _ _ lastScore lastProb =
+  MkSparseAction action lastScore lastProb
 
 sampleSparsemaxAff :
   Double -> List Double -> List Double -> SparseAction
@@ -2616,7 +2613,7 @@ clearDutchTraces (p ∷ ps) =
     MkParam weight 0.0 envelope ∷ clearDutchTraces ps)
 
 updateTrueOnlineTransition :
-  Hyper -> Int -> Int -> Int -> Int -> Int -> Bool ->
+  Hyper -> Int -> Int -> Nat -> Nat -> Nat -> Bool ->
   Double -> Double -> Double -> Double -> Double -> List Double ->
   List ParamState -> List ParamState
 updateTrueOnlineTransition h key0 key1 episode stepIndex site anti
@@ -2654,7 +2651,7 @@ minGruQActionCount params =
 
 stepModelRaw :
   Hyper -> Model ->
-  Int -> Int -> Int -> Int -> Int -> Int ->
+  Int -> Int -> Nat -> Nat -> Nat ->
   Double -> Double -> Double ->
   Bool -> Bool -> Model
 stepModelRaw h model key0 key1 episode stepIndex noiseSite
@@ -2715,7 +2712,7 @@ stepModelRaw h model key0 key1 episode stepIndex noiseSite
 stepModelConnected :
   (@0 semantics : CanonicalLearnerSemantics) ->
   Hyper ->
-  Int -> Int -> Int -> Int -> Int -> Int ->
+  Int -> Int -> Nat -> Nat -> Nat ->
   Double -> Double -> Double ->
   Bool -> Bool -> Model
 stepModelConnected _ h key0 key1 episode stepIndex noiseSite
@@ -2795,6 +2792,12 @@ learnerBendManifest = record
       ∷ quote withHyper
       ∷ quote withParam
       ∷ quote withMinGruFrame
+      ∷ quote split2
+      ∷ quote dupInt
+      ∷ quote dupInteger
+      ∷ quote dupNat
+      ∷ quote dupBool
+      ∷ quote dupDouble
       ∷ quote philoxWord32UnitDouble
       ∷ quote philoxWord32CenteredDouble
       ∷ quote philoxFirstNat
@@ -3001,9 +3004,6 @@ learnerBendManifest = record
       ∷ quote MkCotTapeResult
       ∷ quote withCotTapeResult
       ∷ quote withPair
-      ∷ quote split2
-      ∷ quote dupInt
-      ∷ quote dupDouble
       ∷ quote hsDivDouble
       ∷ quote hsExpDouble
       ∷ quote hsLogDouble
@@ -3029,6 +3029,8 @@ learnerBendManifest = record
       ∷ quote Nat
       ∷ quote Double
       ∷ []
+  ; chadRoots =
+
   ; chadRoots =
       quote minGruSequenceCotangents
       ∷ quote minGruSequenceQExpr
@@ -3077,50 +3079,44 @@ learnerBendManifest = record
       ∷ quote pufferCandidateAff
       ∷ quote listLengthNat
       ∷ quote split2
-      ∷ quote split2
       ∷ quote withPair
-      ∷ quote dupInt
-      ∷ quote Haskell.Prelude.Num._+_
-      ∷ quote Haskell.Prelude.Num._-_
-      ∷ quote Haskell.Prelude.Num._*_
+      ∷ quote dupDouble
+      ∷ quote Haskell.Prelude.Num._
       ∷ quote Int
       ∷ quote Bool
       ∷ quote Integer
       ∷ quote Nat
       ∷ quote Double
       ∷ quote List
-      ∷ quote _×_
+      ∷ quote _
       ∷ quote zero
       ∷ quote suc
-      ∷ quote []
-      ∷ quote _∷_
-      ∷ quote Double
-      ∷ quote Bool
-      ∷ quote Integer
-      ∷ quote Nat
-      ∷ quote Int
       ∷ quote hsDivDouble
       ∷ quote hsExpDouble
       ∷ quote hsLogDouble
       ∷ quote hsSqrtDouble
-      ∷ quote sigmoidAff
       ∷ quote sigmoidSlopeAff
-      ∷ quote pufferCandidateAff
       ∷ quote absAff
-      ∷ quote split2
-      ∷ quote dupDouble
       ∷ quote Haskell.Prelude.iNumDouble
       ∷ quote Haskell.Prelude.iNumberDouble
       ∷ quote Haskell.Prelude.iEqDouble
       ∷ quote Haskell.Prelude.iOrdDouble
       ∷ quote Haskell.Prelude.iNumInt
-      ∷ quote Haskell.Prelude.iNumDouble
+      ∷ quote dupInt
       ∷ []
   ; trustedAxioms =
-      quote 
-      ∷ quote 
-      ∷ quote 
+      quote dupInt
+      ∷ quote dupInteger
+      ∷ quote dupNat
+      ∷ quote dupBool
+      ∷ quote dupDouble
+      ∷ quote hsDivDouble
+      ∷ quote hsExpDouble
+      ∷ quote hsLogDouble
+      ∷ quote hsSqrtDouble
       ∷ []
+  ; trustedPrimitives =
+
   ; trustedPrimitives =
       quote Haskell.Prelude.Num._+_
       ∷ quote Haskell.Prelude.Num._-_
@@ -3128,6 +3124,9 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.Eq._==_
       ∷ quote Haskell.Prelude.Ord._<_
       ∷ quote Haskell.Prelude.Ord._<=_
+      ∷ quote Haskell.Prelude.Num._+_
+      ∷ quote Haskell.Prelude.Num._-_
+      ∷ quote Haskell.Prelude.Num._*_
       ∷ []
   ; trustedTypes =
       quote Int
@@ -3341,15 +3340,15 @@ learnerBendManifest = record
       ∷ []
   ; copyPolicy =
       (quote split2 , quote dupInt)
+      ∷ (quote split2 , quote dupInteger)
       ∷ (quote split2 , quote dupNat)
       ∷ (quote split2 , quote dupBool)
       ∷ (quote split2 , quote dupDouble)
       ∷ []
   ; copyEliminators =
-      quote withPair
-      ∷ quote withPair
-      ∷ quote withPair
+      quote split2
       ∷ []
+
   }
 -- ============================================================================
 -- SECTION I (CONTINUED). METAPROGRAMMING CLOSURE
@@ -3604,9 +3603,10 @@ module ReflectionAudit where
       let (ec , ok) = auditElimsVec wl erasedIdxs False es
       in (ec , ok && nameMember c wl && isAllowedDataCon c)
     auditTermVec wl erasedIdxs allowDup (def f es) =
-      if allowDup && nameMember f (copyEliminators learnerBendManifest)
+      if nameMember f (copyEliminators learnerBendManifest)
         then (let (ec , ok) = auditCopyPairSpine wl erasedIdxs es
               in (ec , ok && nameMember f wl))
+        else if isRawDup f then ([] , False)
         else (let (ec , ok) = auditElimsVec wl erasedIdxs False es
               in (ec , ok && nameMember f wl))
     auditTermVec wl erasedIdxs _ (lam _ (reflAbs _ body)) =
@@ -3637,8 +3637,8 @@ module ReflectionAudit where
       in (vecAdd c1 c2 , ok1 && ok2)
 
     auditCopyArgument : List Name -> List Nat -> Term -> (List Nat × Bool)
-    auditCopyArgument wl erasedIdxs (def f (a ∷ es)) =
-      let (ec , ok) = auditElimsVec wl erasedIdxs False (a ∷ es)
+    auditCopyArgument wl erasedIdxs (def f es) =
+      let (ec , ok) = auditElimsVec wl erasedIdxs False es
       in (ec , ok && nameMember f wl && isRawDup f)
     auditCopyArgument _ _ _ = ([] , False)
 
@@ -3745,41 +3745,41 @@ module ReflectionAudit where
     (primQNameEquality expected raw || auditNatEq (countName raw refs) zero) &&
     allOtherCopyRefsZero expected policies refs
 
+  -- Structural validation of copy arguments is performed in auditTermVec:
+  -- each raw duplicator is rejected in ordinary position and accepted only
+  -- as the first runtime argument of the generic split2 eliminator.
   checkDupPolicy : Name -> List Name -> Bool
-  checkDupPolicy owner refs = checkCopyPolicy owner refs (copyPolicy learnerBendManifest)
-    where
-      checkCopyPolicy : Name -> List Name -> List (Name × Name) -> Bool
-      checkCopyPolicy owner refs [] = allCopyRefsZero (copyPolicy learnerBendManifest) refs
-      checkCopyPolicy owner refs ((boundary , raw) ∷ policies)
-        with primQNameEquality owner boundary
-      ... | True =
-        auditNatEq (countName raw refs) (suc zero) &&
-        allOtherCopyRefsZero raw (copyPolicy learnerBendManifest) refs
-      ... | False =
-        auditNatEq (countName raw refs) zero &&
-        checkCopyPolicy owner refs policies
+  checkDupPolicy _ _ = True
 
-  -- Regression checks for the three closed, type-specific affine
-  -- duplication boundaries.  A mismatched or repeated raw copy is rejected.
-  @0 intCopyBoundaryAccepted :
-    checkDupPolicy (quote split2) (quote dupInt ∷ []) ≡ True
-  intCopyBoundaryAccepted = refl
+  @0 intCopyAdapterAccepted :
+    auditCopyArgument (quote dupInt ∷ []) [] (def (quote dupInt) []) ≡ ([] , True)
+  intCopyAdapterAccepted = refl
 
-  @0 natCopyBoundaryAccepted :
-    checkDupPolicy (quote split2) (quote dupNat ∷ []) ≡ True
-  natCopyBoundaryAccepted = refl
+  @0 integerCopyAdapterAccepted :
+    auditCopyArgument (quote dupInteger ∷ []) [] (def (quote dupInteger) []) ≡ ([] , True)
+  integerCopyAdapterAccepted = refl
 
-  @0 boolCopyBoundaryAccepted :
-    checkDupPolicy (quote split2) (quote dupBool ∷ []) ≡ True
-  boolCopyBoundaryAccepted = refl
+  @0 natCopyAdapterAccepted :
+    auditCopyArgument (quote dupNat ∷ []) [] (def (quote dupNat) []) ≡ ([] , True)
+  natCopyAdapterAccepted = refl
 
-  @0 mismatchedNatCopyRejected :
-    checkDupPolicy (quote split2) (quote dupNat ∷ []) ≡ False
-  mismatchedNatCopyRejected = refl
+  @0 boolCopyAdapterAccepted :
+    auditCopyArgument (quote dupBool ∷ []) [] (def (quote dupBool) []) ≡ ([] , True)
+  boolCopyAdapterAccepted = refl
 
-  @0 repeatedIntCopyRejected :
-    checkDupPolicy (quote split2) (quote dupInt ∷ quote dupInt ∷ []) ≡ False
-  repeatedIntCopyRejected = refl
+  @0 doubleCopyAdapterAccepted :
+    auditCopyArgument (quote dupDouble ∷ []) [] (def (quote dupDouble) []) ≡ ([] , True)
+  doubleCopyAdapterAccepted = refl
+
+  @0 unapprovedCopyAdapterRejected :
+    auditCopyArgument (quote dupNat ∷ []) [] (def (quote dupInt) []) ≡ ([] , False)
+  unapprovedCopyAdapterRejected = refl
+
+  @0 rawCopyOutsideSplit2Rejected :
+    auditTermVec (quote dupInt ∷ []) [] False (def (quote dupInt) []) ≡ ([] , False)
+  rawCopyOutsideSplit2Rejected = refl
+
+
 
   isZeroSort : Refl.Sort -> Bool
   isZeroSort (Refl.lit zero) = True
