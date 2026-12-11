@@ -2771,7 +2771,7 @@ learnerBendManifest = record
       ∷ quote sortDescDouble
       ∷ quote CotMul
       ∷ quote TapeMul
-      ∷ quote Haskell.Prim.lengthNat
+      ∷ quote Haskell.Prelude.lengthNat
       ∷ quote philox4x32Ten
       ∷ quote philoxWordsToInt
       ∷ quote philoxWord32ToInt
@@ -2792,7 +2792,7 @@ learnerBendManifest = record
       ∷ quote absAff
       ∷ quote signAff
       ∷ quote appendList
-      ∷ quote Haskell.Prim.lengthNat
+      ∷ quote Haskell.Prelude.lengthNat
       ∷ quote sigmoidAff
       ∷ quote sigmoidSlopeAff
       ∷ quote pufferCandidateAff
@@ -2834,7 +2834,7 @@ learnerBendManifest = record
       ∷ quote natLeBool
       ∷ quote natEq
       ∷ quote natToInt
-      ∷ quote Haskell.Prim.lengthNat
+      ∷ quote Haskell.Prelude.lengthNat
       ∷ quote divMod20
       ∷ quote SparseMask
       ∷ quote SparseMaskResult
@@ -3012,7 +3012,7 @@ learnerBendManifest = record
       ∷ quote MkCotTapeResult
       ∷ quote sigmoidAff
       ∷ quote pufferCandidateAff
-      ∷ quote Haskell.Prim.lengthNat
+      ∷ quote Haskell.Prelude.lengthNat
       ∷ quote split2
       ∷ quote withPair
       ∷ quote dupDouble
