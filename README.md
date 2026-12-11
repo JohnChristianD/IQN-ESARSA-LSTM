@@ -1,6 +1,6 @@
-# Scalar MinGRU True-Online q-Munchausen SARSA
+# Scalar MinGRU True-Online Tsallis-q Munchausen SARSA
 
-Agda2HS implementation of an action-count-agnostic scalar-action-value learner. The runtime combines a linear observation encoder, a one-unit PufferLib-style MinGRU/highway cell, a list-valued action head, sparsemax policy sampling, factorized parameter noise, and true-online SARSA(\(\lambda\)).
+Agda2HS implementation of an action-count-agnostic scalar-action-value learner. The runtime combines a linear observation encoder, a one-unit PufferLib-style MinGRU/highway cell, a list-valued action head, full-support Tsallis-q policy sampling, factorized parameter noise, and true-online SARSA(\(\lambda\)).
 
 This is a specific on-policy SARSA adaptation of q-Munchausen and NoisyNet components; it is not an exact reproduction of the original q-Munchausen-DQN or NoisyNet-DQN training pipeline.
 
@@ -32,7 +32,7 @@ This is the kernel recurrence, with a narrower one-unit implementation and expli
 
 ## True-Online SARSA(lambda)
 
-The learner is sampled on-policy scalar SARSA. It stores the pending action, Q estimate, and q=2 Munchausen action-gap correction; the next sampled action supplies the bootstrap value. Terminal transitions bootstrap from zero and clear Dutch traces.
+The learner is sampled on-policy scalar SARSA. It stores the pending action, Q estimate, and matching Tsallis q-log Munchausen correction; the next sampled action supplies the bootstrap value. Terminal transitions bootstrap from zero and clear Dutch traces.
 
 For each observation, let \(\pi_{\tau,2}(a\mid s)=\operatorname{sparsemax}(Q(s,\cdot)/\tau)_a\), and let \(V_{\tau,2}(s)=\sum_b\pi_{\tau,2}(b\mid s)Q(s,b)\). For selected action \(a_t\), the Munchausen correction is \(m_t=\alpha_M(Q_t-V_{\tau,2}(s_t))\). Then:
 
@@ -47,12 +47,34 @@ Here \(\eta\) is the learning rate used in the Dutch-trace correction. The imple
 
 The runtime calls \(\log(1+R_t)\) directly. Therefore \(R_t>-1\) is an input precondition, not a dynamically enforced guard: kellyReturnAdmissible is available as a predicate, but stepModelRaw does not reject inadmissible rewards. Shaped rewards require an explicit return mapping before they can be interpreted as Kelly wealth returns.
 
-## q-Munchausen and sparsemax
+## Full-support Tsallis-q and Munchausen
 
-The policy uses the q=2 Tsallis-entropy case: \(\pi_{\tau,2}=\operatorname{sparsemax}(Q/\tau)\). Its regularized value is \(M_{2,\tau}Q=\sum_a\pi_{\tau,2}(a\mid s)Q(s,a)\). The Munchausen action-gap correction is \(\alpha_M[Q(s,a)-M_{2,\tau}Q(s)]\). Temperature \(\tau\) scales the Q scores and therefore determines the sparsemax policy and its weighted value; it is not an extra multiplier on the centered action gap. The required domain is \(\tau>0\); Hyper is a plain record, so this precondition is not checked by a smart constructor. The q index is fixed at 2; this is not a general-q implementation.
+The action policy maximizes expected Q plus Tsallis entropy at index \\(q_*=1/2\\), paired with its dual q-log index \\(q=3/2\\). Use the standard entropy normalization
 
-This is an MVI(q=2)-style action-gap correction adapted to sampled on-policy SARSA with a nonlinear recurrent approximator. It is not the full published MVI(q) value-iteration algorithm or an exact reproduction of the original q-Munchausen-DQN training pipeline: the bootstrap here is the next sampled SARSA action, not the paper's full policy expectation and target-update machinery.
+    S_(1/2)(pi) = 2 * (sum_a sqrt(pi_a) - 1).
 
+The first-order condition gives a single threshold \\(\\lambda>\\max_a Q_a\\):
+
+    pi(a|s) = (tau / (lambda - Q(s,a)))^2
+    sum_a pi(a|s) = 1.
+
+Equivalently, set \\(g_a=(Q_{max}-Q_a)/\\tau\\) and \\(z=(\\lambda-Q_{max})/\\tau\\). Then
+
+    sum_a 1 / (z + g_a)^2 = 1
+    pi(a|s) = 1 / (z + g_a)^2.
+
+The mass function is strictly decreasing in \\(z>0\\). For \\(n\\) actions, its unique root lies in \\((0,n]\\): it diverges at the lower endpoint because at least one gap is zero, while its value at \\(n\\) is at most \\(1/n\\). The implementation uses a fixed 64-step bisection driven by a finite list. It needs only addition, multiplication, division, comparison, and list traversal for policy construction; there is no exponential, logarithm, square root, polynomial approximation, sorting, or new foreign numeric import in this policy.
+
+The matching dual q-log Munchausen term is computed from the same threshold:
+
+    tau * ln_(3/2)(pi_i)
+      = 2 * tau * (1 - 1/sqrt(pi_i))
+      = 2 * tau * (1 - z - g_i)
+      = 2 * (Q_i + tau - lambda).
+
+Substitution removes the square root, so both action probabilities and the q-log correction share one rational threshold solve. The sampled on-policy SARSA update uses \\(\\alpha_M\\tau\\ln_{3/2}\\pi(a\\mid s)\\) for the pending and bootstrap actions. This is a full-support Tsallis/q-Munchausen SARSA adaptation, not the published MVI(q) value-iteration algorithm or an exact reproduction of q-Munchausen-DQN: the bootstrap remains the next sampled SARSA action, not the paper's full policy expectation and target-update machinery.
+
+The mathematical support claim assumes \\(\\tau>0\\) and finite Q scores: every exact probability is positive. The implementation uses IEEE `Double`, so an extreme score gap can underflow to machine zero; there is no algorithmic sparse support threshold or deliberate zero-probability action. `Hyper` remains a plain record, so positive temperature is a documented caller precondition, not a checked smart-constructor invariant.
 ## Factorized NoisyNet parameters
 
 The layer uses Fortunato-style factorized Gaussian noise:
