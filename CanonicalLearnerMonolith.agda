@@ -1262,9 +1262,6 @@ split8 x k =
       split4 x47 (\ x4 x5 x6 x7 -> k x0 x1 x2 x3 x4 x5 x6 x7)))
 
 
-
-{-# COMPILE AGDA2HS withPair #-}
-{-# COMPILE AGDA2HS split2 #-}
 {-# COMPILE AGDA2HS split3 #-}
 {-# COMPILE AGDA2HS split4 #-}
 {-# COMPILE AGDA2HS split5 #-}
