@@ -148,9 +148,6 @@ fixedZero = 0
 fixedOne : Int
 fixedOne = 4294967296
 
-{-# COMPILE AGDA2HS fixedZero #-}
-{-# COMPILE AGDA2HS fixedOne #-}
-
 fixedFromInteger : Integer -> Int
 fixedFromInteger value = fixedSaturate (value * fixedScale)
 
