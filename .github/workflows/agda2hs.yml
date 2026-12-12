@@ -208,6 +208,11 @@ jobs:
                   Learner.ModelStepReady _ ->
                     error "wrong-width observation was accepted"
 
+              Learner.SparseInitInvalidShape ->
+                error "positive network shape was rejected"
+              Learner.SparseInitMaskUnavailable total retained ->
+                error ("SparseInit mask unavailable: " ++ show total ++ "/" ++ show retained)
+
             putStrLn "Philox, lazy-noise, and dimension-generic MinGRU checks passed."
           
           HS
