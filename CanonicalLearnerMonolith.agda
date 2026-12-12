@@ -183,7 +183,8 @@ fixedSqrt value =
   if value < 0 then fixedZero
   else
     let radicand = intToInteger value * fixedScale
-    in fixedSaturate
+    in if radicand == 0 then fixedZero
+       else fixedSaturate
          (fixedIntegerSqrt (natTokens 128) radicand radicand)
 
 fixedToDouble : Int -> Double
