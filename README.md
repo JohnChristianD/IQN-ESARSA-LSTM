@@ -6,19 +6,24 @@ This is a specific on-policy SARSA adaptation of q-Munchausen and NoisyNet compo
 
 ## Numeric representation
 
-The Agda2HS prelude types are used according to their roles:
+The learner runtime defaults to signed `Int` with one Q32.32 representation for every fractional quantity. Model parameters, observations, activations, probabilities, traces, cotangents, gradients, optimizer noise and hyperparameters are stored as Q32.32 `Int`. Philox keys/seeds also use `Int`, but remain raw key words rather than fixed-point values.
 
-- `Haskell.Prelude.Int`: signed Philox keys/seeds.
-- `Haskell.Prelude.Nat`: nonnegative episode/step/noise coordinates, sample and action indices, list lengths, worklist indices, and shared cotangent handles.
-- `Haskell.Prelude.Integer`: arbitrary-precision signed integer available at the audited affine-copy boundary; it is not the default hot-path integer.
+- `Haskell.Prelude.Int`: Q32.32 learner values and signed Philox key words.
+- `Haskell.Prelude.Nat`: nonnegative episode/step/noise coordinates, sample and action indices, list lengths, worklist indices and shared cotangent handles.
+- `Haskell.Prelude.Integer`: arbitrary-precision intermediates for fixed-point multiplication, division, square roots and fused L₂ numerators.
 - `Haskell.Prelude.Bool`: flags and masks.
-- `Haskell.Prelude.Double`: continuous weights, gates, probabilities, traces, cotangents, optimizer values, and noise scales.
+- `Haskell.Prelude.Double`: conversion-only representation around native `exp`, `log` and `log1p`; it is not learner state.
 
-No Q26, Q24, or other Q.M.N representation remains. Continuous neural quantities require fractional values; substituting machine `Int` would change the model. The native math boundary uses GHC `base` operations for division, `exp`, `log`, and `sqrt`. Hackage remains reference material only, not a learner runtime dependency.
+For Q32.32, the scale is S = 2³², so the represented real value is `raw / S`. The signed 64-bit range is [−2³¹, 2³¹−2⁻³²], with resolution 2⁻³². Fixed multiplication and division use `Integer` intermediates and truncate the quotient toward zero. Addition, subtraction and conversion back to `Int` saturate at the signed 64-bit limits. Fixed division requires a nonzero denominator. Fixed square root is integer square root; its total helper maps negative input to zero, while runtime callers supply nonnegative arguments.
 
-Philox uses four 32-bit counter lanes. Each `Nat` coordinate is reduced modulo \(2^{32}\); callers must keep coordinates within that range when unique counter addressing is required. Reuse or wraparound repeats a counter lane and can repeat samples.
+Native `Double` conversion is confined to the transcendental adapters. `exp` handles the sigmoid path; `log` handles the Marsaglia polar transform; `log1p` handles Kelly log-growth and avoids cancellation for small returns. Conversion back to Q32.32 truncates toward zero and saturates. The mathematical domains remain explicit: logarithm requires a positive input, Kelly requires R > −1, and exponential outputs beyond the representable fixed-point range saturate or underflow to zero.
 
-The reflected contraction whitelist is exactly `Bool`, `Nat`, `Int`, and `Integer`. `Double` remains a primitive scalar type but is not in the Data contraction policy. One generic `split2` receives an explicit duplicator for one of the four approved types. The reflected audit rejects raw duplicators outside the first runtime argument of `split2`.
+The `Hyper` record centralizes discount, trace decay, policy temperature, Munchausen coefficient, learning rate, optimizer envelope decay, decoupled L₂ coefficient, noise scale and Kelly fraction. All nine fields use Q32.32 `Int`.
+
+Philox uses four 32-bit counter lanes. The four `Nat` coordinates are reduced modulo 2³²; callers must keep coordinates within that range when unique counter addressing is required. Reuse or wraparound repeats a counter lane and can repeat samples. Each of the two signed `Int` key arguments is reduced to one 32-bit key word, so the effective Philox key contains 64 bits. `optimizerNoiseStream` consumes all four output lanes in order before advancing the block counter. The next block remains deferred until demanded by another parameter update. The Marsaglia polar sampler tests both candidate pairs from each four-word block and preserves its 64-candidate rejection bound.
+
+The reflected contraction whitelist is exactly `Bool`, `Nat`, `Int` and `Integer`. `Double` is a primitive conversion type, not part of learner state or the contraction policy. One generic `split2` receives an explicit duplicator for one of the four approved types. The reflected audit rejects raw duplicators outside the first runtime argument of `split2`.
+
 
 ## PufferLib MinGRU/highway architecture
 
@@ -39,7 +44,7 @@ For layer input x and previous carry h, the projection yields (u,v,q), each in R
 
 The layer stores h' as its next carry and emits y. These are the PufferLib cell equations, applied elementwise across H. The encoder and decoder are also bias-free, matching PufferLib's `Linear` implementation. The learner keeps its own SARSA/Q-learning target, sparsemax action selection, return objective, optimizer, and regularization; this is not a port of PufferLib's PPO training algorithm or its Gaussian action head.
 
-`NetworkShape` makes D, H, L, and A explicit. `stepModelRaw` accepts `List Double` observations and returns `ModelStepObservationSizeMismatch expected actual` when a nonterminal observation has the wrong length. Structured observations still need an environment-specific feature encoder that produces D numeric features.
+`NetworkShape` makes D, H, L, and A explicit. `stepModelRaw` accepts `List Int` Q32.32 observations and returns `ModelStepObservationSizeMismatch expected actual` when a nonterminal observation has the wrong length. Structured observations still need an environment-specific feature encoder that produces D numeric features.
 
 ## True-Online SARSA(lambda)
 
@@ -83,11 +88,16 @@ The optimizer is the `beta1 = 0` specialization of StoSignSGD-v2. With (g_t) den
     m_t = g_t
     G_t = max(beta2 * G_(t-1), abs(m_t))
     n_t ~ Uniform([-1, 1])
-    theta_(t+1) = theta_t
-                 - lr * sign(m_t + G_t * n_t)
-                 - lr * l2Decay * theta_t
+    rho = 1 - lr * l2Decay
+    theta_(t+1) = rho * theta_t - lr * sign(m_t + G_t * n_t)
 
-The L2 term is decoupled from the stochastic sign direction. There is no first-moment state; `beta2` controls the damped coordinatewise envelope. This is not AdamW and not the general `beta1 > 0` StoSignSGD-v2 variant.
+The algebraic L₂ factorization is performed once per transition. Its exact Q32.32 coefficients are held as arbitrary-precision `Integer` values: the retention numerator and the signed-step numerator. Each coordinate then computes one wide retention product, subtracts its selected signed step, divides once by S², and saturates the final result to `Int`. The scalar identity is:
+
+    θ − η·sign(d) − η·λ·θ = (1 − η·λ)·θ − η·sign(d)
+
+The Agda `fixedL2WeightsBishop` theorem proves by structural induction that the fused list traversal produces exactly the aligned parameter/step prefix length. The fixed-point implementation deliberately rounds once at the final quotient; it is algebraically factored, but it is not claimed bit-for-bit identical to an implementation that rounds each former intermediate multiplication separately.
+
+There is no first-moment state; `beta2` controls the damped coordinatewise envelope. This is not AdamW and not the general `beta1 > 0` StoSignSGD-v2 variant.
 
 ## Kelly log-growth and Markowitz
 
