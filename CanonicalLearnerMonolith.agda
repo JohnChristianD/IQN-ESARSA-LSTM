@@ -51,7 +51,6 @@ module PublicErasedQuotient = Agda.Builtin.Erased.Quotient
 module PublicErasedPropext = Agda.Builtin.Erased.Propext
 module PublicHaskellPrelude = Haskell.Prelude
 module PublicBuiltinWord = Agda.Builtin.Word
-module PublicReflection = Refl
 
 
 -- ============================================================================
