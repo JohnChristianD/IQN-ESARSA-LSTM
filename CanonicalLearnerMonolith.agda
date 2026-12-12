@@ -1295,6 +1295,15 @@ philoxFirstWord (first , _) = first
 philoxSecondWord : Word × (Word × (Word × Word)) -> Word
 philoxSecondWord (_ , (second , _)) = second
 
+philoxThirdWord : Word × (Word × (Word × Word)) -> Word
+philoxThirdWord (_ , (_ , (third , _))) = third
+
+philoxFourthWord : Word × (Word × (Word × Word)) -> Word
+philoxFourthWord (_ , (_ , (_ , fourth))) = fourth
+
+{-# COMPILE AGDA2HS philoxThirdWord #-}
+{-# COMPILE AGDA2HS philoxFourthWord #-}
+
 philoxFirstUnit :
   Int -> Int -> Nat -> Nat -> Nat -> Nat -> Double
 philoxFirstUnit key0 key1 episode stepIndex site block =
@@ -1780,30 +1789,114 @@ data NoiseStream (@0 i : Size) : Set where
 
 {-# COMPILE AGDA2HS NoiseStream #-}
 
-optimizerNoiseStreamFrom :
+optimizerNoiseFromFourth :
   ∀ {@0 i : Size} ->
-  Int -> Int -> Nat -> Nat -> Nat -> Bool -> Nat -> Nat -> NoiseStream i
-optimizerNoiseStreamFrom key0 key1 episode stepIndex site anti index count =
-  split2 dupNat count (λ countHead countTail →
+  Int -> Int -> Nat -> Nat -> Nat -> Bool -> Nat -> Nat ->
+  Word -> NoiseStream i
+optimizerNoiseFromFourth key0 key1 episode stepIndex site anti
+  block count word =
+  split2 dupNat count (λ _ countTail ->
     if countTail < 1 then NoiseNil else λ {{countPositive}} →
-      split2 dupInt key0 (λ key0Head key0Tail →
-      split2 dupInt key1 (λ key1Head key1Tail →
-      split2 dupNat episode (λ episodeHead episodeTail →
-      split2 dupNat stepIndex (λ stepHead stepTail →
-      split2 dupNat site (λ siteHead siteTail →
       split2 dupBool anti (λ antiHead antiTail →
-      split2 dupNat index (λ indexHead indexTail →
-        let uniform = philoxFirstCentered
-              key0Head key1Head episodeHead stepHead siteHead indexHead
+        let uniform = philoxWord32CenteredDouble word
             noise = if antiHead then 0.0 - uniform else uniform
         in NoiseCons noise
              (λ _ → λ where
                .Thunk.force →
                  optimizerNoiseStreamFrom
-                   key0Tail key1Tail episodeTail stepTail siteTail antiTail
-                   (suc indexTail)
+                   key0 key1 episode stepIndex site antiTail
+                   (suc block)
                    ((countTail - 1) {{falseEvidence countPositive}})
-      )))))))))
+      ))
+
+optimizerNoiseFromThird :
+  ∀ {@0 i : Size} ->
+  Int -> Int -> Nat -> Nat -> Nat -> Bool -> Nat -> Nat ->
+  Word -> Word -> NoiseStream i
+optimizerNoiseFromThird key0 key1 episode stepIndex site anti
+  block count word2 word3 =
+  split2 dupNat count (λ _ countTail ->
+    if countTail < 1 then NoiseNil else λ {{countPositive}} →
+      split2 dupBool anti (λ antiHead antiTail →
+        let uniform = philoxWord32CenteredDouble word2
+            noise = if antiHead then 0.0 - uniform else uniform
+        in NoiseCons noise
+             (λ _ → λ where
+               .Thunk.force →
+                 optimizerNoiseFromFourth
+                   key0 key1 episode stepIndex site antiTail block
+                   ((countTail - 1) {{falseEvidence countPositive}})
+                   word3
+      ))
+
+optimizerNoiseFromSecond :
+  ∀ {@0 i : Size} ->
+  Int -> Int -> Nat -> Nat -> Nat -> Bool -> Nat -> Nat ->
+  Word -> Word -> Word -> NoiseStream i
+optimizerNoiseFromSecond key0 key1 episode stepIndex site anti
+  block count word1 word2 word3 =
+  split2 dupNat count (λ _ countTail ->
+    if countTail < 1 then NoiseNil else λ {{countPositive}} →
+      split2 dupBool anti (λ antiHead antiTail →
+        let uniform = philoxWord32CenteredDouble word1
+            noise = if antiHead then 0.0 - uniform else uniform
+        in NoiseCons noise
+             (λ _ → λ where
+               .Thunk.force →
+                 optimizerNoiseFromThird
+                   key0 key1 episode stepIndex site antiTail block
+                   ((countTail - 1) {{falseEvidence countPositive}})
+                   word2 word3
+      ))
+
+optimizerNoiseFromFirst :
+  ∀ {@0 i : Size} ->
+  Int -> Int -> Nat -> Nat -> Nat -> Bool -> Nat -> Nat ->
+  Word -> Word -> Word -> Word -> NoiseStream i
+optimizerNoiseFromFirst key0 key1 episode stepIndex site anti
+  block count word0 word1 word2 word3 =
+  split2 dupNat count (λ _ countTail ->
+    if countTail < 1 then NoiseNil else λ {{countPositive}} →
+      split2 dupBool anti (λ antiHead antiTail →
+        let uniform = philoxWord32CenteredDouble word0
+            noise = if antiHead then 0.0 - uniform else uniform
+        in NoiseCons noise
+             (λ _ → λ where
+               .Thunk.force →
+                 optimizerNoiseFromSecond
+                   key0 key1 episode stepIndex site antiTail block
+                   ((countTail - 1) {{falseEvidence countPositive}})
+                   word1 word2 word3
+      ))
+
+optimizerNoiseStreamFrom :
+  ∀ {@0 i : Size} ->
+  Int -> Int -> Nat -> Nat -> Nat -> Bool -> Nat -> Nat -> NoiseStream i
+optimizerNoiseStreamFrom key0 key1 episode stepIndex site anti block count =
+  split2 dupNat count (λ countGuard countStream →
+    if countGuard < 1 then NoiseNil else λ {{countPositive}} →
+      split2 dupInt key0 (λ key0Core key0Tail →
+      split2 dupInt key1 (λ key1Core key1Tail →
+      split2 dupNat episode (λ episodeCore episodeTail →
+      split2 dupNat stepIndex (λ stepCore stepTail →
+      split2 dupNat site (λ siteCore siteTail →
+      split2 dupNat block (λ blockCore blockTail →
+        let words = philox4x32Core
+              (intToWord32 key0Core) (intToWord32 key1Core)
+              (word32 episodeCore) (word32 stepCore)
+              (word32 siteCore) (word32 blockCore)
+        in optimizerNoiseFromFirst
+             key0Tail key1Tail episodeTail stepTail siteTail anti
+             blockTail countStream
+             (philoxFirstWord words)
+             (philoxSecondWord words)
+             (philoxThirdWord words)
+             (philoxFourthWord words)
+      )))))))
+{-# COMPILE AGDA2HS optimizerNoiseFromFourth #-}
+{-# COMPILE AGDA2HS optimizerNoiseFromThird #-}
+{-# COMPILE AGDA2HS optimizerNoiseFromSecond #-}
+{-# COMPILE AGDA2HS optimizerNoiseFromFirst #-}
 {-# COMPILE AGDA2HS optimizerNoiseStreamFrom #-}
 
 optimizerNoiseStream :
@@ -3064,6 +3157,12 @@ learnerBendManifest = record
       ∷ quote modelNoiseVector
       ∷ quote optimizerNoiseStream
       ∷ quote optimizerNoiseStreamFrom
+      ∷ quote optimizerNoiseFromFirst
+      ∷ quote optimizerNoiseFromSecond
+      ∷ quote optimizerNoiseFromThird
+      ∷ quote optimizerNoiseFromFourth
+      ∷ quote philoxThirdWord
+      ∷ quote philoxFourthWord
       ∷ quote decoupledL2Retention
       ∷ quote decoupledL2Weight
       ∷ quote stoSignUpdateStream
