@@ -66,6 +66,13 @@ jobs:
           
           main :: IO ()
           main = do
+            assertEqual "Q32.32 one" (Learner.fixedOne) 4294967296
+            assertEqual "Q32.32 half" (Learner.fixedRatio 1 2) 2147483648
+            assertEqual "Q32.32 wide multiply" 
+              (Learner.fixedMul (Learner.fixedRatio 3 2) (Learner.fixedRatio 2 1))
+              12884901888
+            assertEqual "Q32.32 fixed square root"
+              (Learner.fixedSqrt (Learner.fixedRatio 4 1)) 8589934592
             assertEqual
               "Philox4x32-10 zero counter/key"
               (Learner.philox4x32Core 0 0 0 0 0 0)
