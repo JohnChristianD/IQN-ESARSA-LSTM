@@ -102,23 +102,15 @@ dupBoolSpec x = refl
 {-# COMPILE AGDA2HS dupNat #-}
 {-# COMPILE AGDA2HS dupBool #-}
 
--- Reuse Haskell.Prelude's Fractional and Floating instances for Double.
-hsDivDouble : Double -> Double -> Double
-hsDivDouble x y = Haskell.Prelude._/_ x y
-
+-- Native Double is isolated behind the two transcendental fallbacks.
 hsExpDouble : Double -> Double
 hsExpDouble = exp
 
 hsLogDouble : Double -> Double
 hsLogDouble = log
 
-hsSqrtDouble : Double -> Double
-hsSqrtDouble = sqrt
-
-{-# COMPILE AGDA2HS hsDivDouble #-}
 {-# COMPILE AGDA2HS hsExpDouble #-}
 {-# COMPILE AGDA2HS hsLogDouble #-}
-{-# COMPILE AGDA2HS hsSqrtDouble #-}
 
 -- Q32.32 arithmetic uses signed Int storage and arbitrary-precision Integer
 -- intermediates. Conversion back to Int is saturating; multiplication and
@@ -1420,7 +1412,9 @@ withHyper (MkHyper gm la t alpha lr b2 wd sigma kelly) k =
 {-# COMPILE AGDA2HS withHyper #-}
 
 champHyper : Hyper
-champHyper = MkHyper fixedOne fixedRatio 19 20 fixedOne fixedOne fixedRatio 1 1000 fixedRatio 19999 20000 fixedRatio 1 10000 fixedRatio 1 2 fixedOne
+champHyper = MkHyper fixedOne (fixedRatio 19 20) fixedOne fixedOne
+  (fixedRatio 1 1000) (fixedRatio 19999 20000)
+  (fixedRatio 1 10000) (fixedRatio 1 2) fixedOne
 
 {-# COMPILE AGDA2HS champHyper #-}
 
@@ -1711,7 +1705,7 @@ normalPolarTry u v =
      else
        let factor =
              fixedSqrt
-               (fixedDiv (fixedZero - fixedRatio 2 1 * fixedLog radius) radius)
+               (fixedDiv (fixedZero - fixedMul (fixedRatio 2 1) (fixedLog radius)) radius)
        in (True , (fixedMul u factor , fixedMul v factor))
 
 normalPolarAttempt :
@@ -1985,7 +1979,7 @@ uniformForPolicy :
   Int -> Int -> Nat -> Nat -> Nat -> Bool -> Int
 uniformForPolicy key0 key1 episode stepIndex site anti =
   let raw = philoxFirstUnit key0 key1 episode stepIndex (site + 99) 0
-  in if anti then fixedOne - raw else raw
+  in if anti then fixedSub fixedOne raw else raw
 
 {-# COMPILE AGDA2HS normalPolarAttempt #-}
 {-# COMPILE AGDA2HS normalMarsagliaPolarPair #-}
@@ -2065,7 +2059,7 @@ cotTape (CotVar index value) =
 cotTape (CotAdd left right) =
   withCotTapeResult (cotTape left) (λ l lf lv ->
     withCotTapeResult (cotTape right) (λ r rf rv ->
-      MkCotTapeResult (TapeAdd l r) (CotFuelSuc (cotFuelAdd lf rf)) (lv + rv)))
+      MkCotTapeResult (TapeAdd l r) (CotFuelSuc (cotFuelAdd lf rf)) (fixedAdd lv rv)))
 cotTape (CotNeg expr) =
   withCotTapeResult (cotTape expr) (λ tape fuel value ->
     MkCotTapeResult (TapeNeg tape) (CotFuelSuc fuel) (fixedZero - value))
@@ -2095,7 +2089,7 @@ cotZeros (_ ∷ xs) = fixedZero ∷ cotZeros xs
 
 cotangentAccumulate : CotIndex -> Int -> List Int -> List Int
 cotangentAccumulate _ _ [] = []
-cotangentAccumulate CotIndexZero dy (x ∷ xs) = (x + dy) ∷ xs
+cotangentAccumulate CotIndexZero dy (x ∷ xs) = fixedAdd x dy ∷ xs
 cotangentAccumulate (CotIndexSuc index) dy (x ∷ xs) =
   x ∷ cotangentAccumulate index dy xs
 
@@ -2458,7 +2452,7 @@ sparseThresholdDesc total support (x ∷ xs) =
 sparseRawProbs : Int -> List Int -> List Int
 sparseRawProbs _ [] = []
 sparseRawProbs tau (q ∷ qs) =
-  maxFixed fixedZero (q - tau) ∷ sparseRawProbs tau qs
+  maxFixed fixedZero (fixedSub q tau) ∷ sparseRawProbs tau qs
 
 {-# COMPILE AGDA2HS sparseRawProbs #-}
 
@@ -2472,7 +2466,7 @@ scaleSparseProbs total (p ∷ ps) =
 addSparseResidual : Int -> List Int -> List Int
 addSparseResidual _ [] = []
 addSparseResidual residual (p ∷ ps) =
-  if p > fixedZero then (p + residual) ∷ ps
+  if p > fixedZero then fixedAdd p residual ∷ ps
   else p ∷ addSparseResidual residual ps
 
 {-# COMPILE AGDA2HS addSparseResidual #-}
@@ -2481,11 +2475,11 @@ normalizeSparseProbs : List Int -> List Int
 normalizeSparseProbs [] = []
 normalizeSparseProbs (first ∷ rest) =
   let raw = first ∷ rest
-      total = first + listSumFixed rest
+      total = fixedAdd first (listSumFixed rest)
   in if total <= fixedZero then fixedOne ∷ listZerosFixed (listLengthNat rest)
      else
        let scaled = scaleSparseProbs total raw
-           residual = fixedOne - listSumFixed scaled
+           residual = fixedSub fixedOne (listSumFixed scaled)
        in addSparseResidual residual scaled
 
 {-# COMPILE AGDA2HS normalizeSparseProbs #-}
@@ -2508,7 +2502,7 @@ sampleSparseGo [] [] action _ _ lastScore lastProb =
   MkSparseAction action lastScore lastProb
 sampleSparseGo (score ∷ scores) (prob ∷ probs)
   action uniform cumulative lastScore lastProb =
-  let nextCumulative = cumulative + prob
+  let nextCumulative = fixedAdd cumulative prob
   in if uniform < nextCumulative then MkSparseAction action score prob
      else sampleSparseGo scores probs (action + 1)
             uniform nextCumulative score prob
@@ -2783,7 +2777,7 @@ uniformInitValue seed index fanIn =
         philoxFirstCentered seed (seed + 2654435769) zero zero 701 index
       safeFanIn = if natLeBool 1 fanIn then fanIn else 1
       scale =
-        fixedSqrt (fixedDiv fixedRatio 3 1 (natToFixed safeFanIn))
+        fixedSqrt (fixedDiv (fixedRatio 3 1) (natToFixed safeFanIn))
   in fixedMul centered scale
 
 matrixMeanValuesFrom :
@@ -2915,15 +2909,17 @@ updateTrueOnlineTransition h key0 key1 episode stepIndex site anti
     let previousMunch = fixedMul alpha previousActionGap
         nextMunch = fixedMul alpha nextActionGap
         kellyReward = kellyLogGrowth kellyFraction reward
-        delta = kellyReward + previousMunch
-                  + fixedMul gamma (nextQ - nextMunch) - currentQ
-        qDifference = currentQ - qOld
+        delta = fixedSub
+                  (fixedAdd kellyReward
+                    (fixedAdd previousMunch (fixedMul gamma (fixedSub nextQ nextMunch))))
+                  currentQ
+        qDifference = fixedSub currentQ qOld
         gammaLambda = fixedMul gamma lambda
         traceDot = sumTraceDot params currentGradient
         correction = fixedSub fixedOne (fixedMul (fixedMul learningRate gammaLambda) traceDot)
         traceNext = dutchTraceParams gammaLambda correction params currentGradient
         lossGradient = trueOnlineLossGradient
-          (delta + qDifference) qDifference traceNext currentGradient
+          (fixedAdd delta qDifference) qDifference traceNext currentGradient
         optimizerNoise = optimizerNoiseStream key0 key1 episode stepIndex
           (site + 17) anti (listLengthNat params)
     in stoSignUpdateStream beta2
@@ -2980,7 +2976,7 @@ stepModelRaw h model key0 key1 episode stepIndex noiseSite
         in withSparseAction sampled (λ action score probability ->
              let actionValueMean =
                    sparseExpectedActionValue scores probabilities
-                 actionGap = score - actionValueMean
+                 actionGap = fixedSub score actionValueMean
                  previousCurrentQ =
                    if hasPending
                      then minGruSequenceQValue params shape history previousAction
@@ -3148,27 +3144,17 @@ learnerBendManifest = record
       ∷ quote dupInteger
       ∷ quote dupNat
       ∷ quote dupBool
-      ∷ quote philoxWord32UnitDouble
       ∷ quote Haskell.Prelude.wordToInteger
-      ∷ quote natToDouble
       ∷ quote primFloatTimes
       ∷ quote primFloatMinus
-      ∷ quote philoxWord32CenteredDouble
       ∷ quote philoxFirstWord
       ∷ quote philoxSecondWord
       ∷ quote philoxFirstUnit
       ∷ quote philoxFirstCentered
-      ∷ quote hsDivDouble
       ∷ quote hsExpDouble
       ∷ quote hsLogDouble
-      ∷ quote hsSqrtDouble
       ∷ quote absAff
       ∷ quote signAff
-      ∷ quote minDouble
-      ∷ quote maxDouble
-      ∷ quote listZerosDouble
-      ∷ quote listSumDouble
-      ∷ quote listAtDouble
       ∷ quote kellyGrossWealth
       ∷ quote kellyReturnAdmissible
       ∷ quote kellyLogGrowth
@@ -3190,7 +3176,6 @@ learnerBendManifest = record
       ∷ quote stoSignUpdateStream
       ∷ quote stoSignUpdateAfterParam
       ∷ quote stoSignUpdateAfterGradient
-      ∷ quote sortDescDouble
       ∷ quote CotMul
       ∷ quote TapeMul
       ∷ quote listLengthNat
@@ -3222,7 +3207,6 @@ learnerBendManifest = record
       ∷ quote pufferCandidateJet
       ∷ quote mulCotangentPair
       ∷ quote cotZeros
-      ∷ quote listZerosDouble
       ∷ quote cotangentAccumulate
       ∷ quote cotangentWorklist
       ∷ quote iterativeCotangents
@@ -3430,7 +3414,6 @@ learnerBendManifest = record
       ∷ quote cotFuelAdd
       ∷ quote withCotTapeResult
       ∷ quote cotZeros
-      ∷ quote listZerosDouble
       ∷ quote cotangentAccumulate
       ∷ quote cotangentWorklist
       ∷ quote iterativeCotangents
@@ -3461,7 +3444,6 @@ learnerBendManifest = record
       ∷ quote withPair
       ∷ quote withParam
       ∷ quote appendList
-      ∷ quote listAtDouble
       ∷ quote withMinGruFrame
       ∷ quote dupNat
       ∷ quote CotMul
@@ -3477,10 +3459,8 @@ learnerBendManifest = record
       ∷ quote _×_
       ∷ quote zero
       ∷ quote suc
-      ∷ quote hsDivDouble
       ∷ quote hsExpDouble
       ∷ quote hsLogDouble
-      ∷ quote hsSqrtDouble
       ∷ quote sigmoidSlopeAff
       ∷ quote absAff
       ∷ quote Haskell.Prelude.iNumNat
@@ -3517,7 +3497,6 @@ learnerBendManifest = record
       ∷ quote log
       ∷ quote sqrt
       ∷ quote Haskell.Prelude.wordToInteger
-      ∷ quote natToDouble
       ∷ quote primFloatTimes
       ∷ quote primFloatMinus
       ∷ []
