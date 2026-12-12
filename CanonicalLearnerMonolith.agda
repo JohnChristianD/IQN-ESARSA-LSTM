@@ -120,6 +120,100 @@ hsSqrtDouble = sqrt
 {-# COMPILE AGDA2HS hsLogDouble #-}
 {-# COMPILE AGDA2HS hsSqrtDouble #-}
 
+-- Q32.32 arithmetic uses signed Int storage and arbitrary-precision Integer
+-- intermediates. Conversion back to Int is saturating; multiplication and
+-- division truncate toward zero. fixedDiv and fixedRatio require nonzero
+-- denominators. fixedSqrt maps negative inputs to zero.
+fixedScale : Integer
+fixedScale = Haskell.Prelude.Integer.pos 4294967296
+
+fixedScaleSquared : Integer
+fixedScaleSquared = fixedScale * fixedScale
+
+fixedMaxInteger : Integer
+fixedMaxInteger = Haskell.Prelude.Integer.pos 9223372036854775807
+
+fixedMinInteger : Integer
+fixedMinInteger = Haskell.Prelude.Integer.negsuc 9223372036854775807
+
+fixedSaturate : Integer -> Int
+fixedSaturate value =
+  if fixedMaxInteger < value then integerToInt fixedMaxInteger
+  else if value < fixedMinInteger then integerToInt fixedMinInteger
+  else integerToInt value
+
+fixedZero : Int
+fixedZero = 0
+
+fixedOne : Int
+fixedOne = 4294967296
+
+fixedFromInteger : Integer -> Int
+fixedFromInteger value = fixedSaturate (value * fixedScale)
+
+fixedToInteger : Int -> Integer
+fixedToInteger value = intToInteger value
+
+fixedRatio : Int -> Int -> Int
+fixedRatio numerator denominator =
+  fixedSaturate
+    (quot (intToInteger numerator * fixedScale)
+          (intToInteger denominator))
+
+fixedMul : Int -> Int -> Int
+fixedMul left right =
+  fixedSaturate
+    (quot (intToInteger left * intToInteger right) fixedScale)
+
+fixedDiv : Int -> Int -> Int
+fixedDiv numerator denominator =
+  fixedSaturate
+    (quot (intToInteger numerator * fixedScale)
+          (intToInteger denominator))
+
+fixedIntegerSqrt : List Nat -> Integer -> Integer -> Integer
+fixedIntegerSqrt [] _ estimate = estimate
+fixedIntegerSqrt (_ ∷ fuel) value estimate =
+  let next = quot (estimate + quot value estimate) 2
+  in if estimate <= next then estimate
+     else fixedIntegerSqrt fuel value next
+
+fixedSqrt : Int -> Int
+fixedSqrt value =
+  if value < 0 then fixedZero
+  else
+    let radicand = intToInteger value * fixedScale
+    in fixedSaturate
+         (fixedIntegerSqrt (natTokens 128) radicand radicand)
+
+fixedToDouble : Int -> Double
+fixedToDouble value =
+  Haskell.Prelude.fromInteger (intToInteger value) / 4294967296.0
+
+fixedFromDouble : Double -> Int
+fixedFromDouble value =
+  fixedSaturate
+    (Haskell.Prelude.truncate (value * 4294967296.0))
+
+fixedExp : Int -> Int
+fixedExp value = fixedFromDouble (hsExpDouble (fixedToDouble value))
+
+fixedLog1pFallback : Int -> Int
+fixedLog1pFallback value =
+  fixedFromDouble (hsLogDouble (1.0 + fixedToDouble value))
+
+{-# COMPILE AGDA2HS fixedSaturate #-}
+{-# COMPILE AGDA2HS fixedFromInteger #-}
+{-# COMPILE AGDA2HS fixedRatio #-}
+{-# COMPILE AGDA2HS fixedMul #-}
+{-# COMPILE AGDA2HS fixedDiv #-}
+{-# COMPILE AGDA2HS fixedIntegerSqrt #-}
+{-# COMPILE AGDA2HS fixedSqrt #-}
+{-# COMPILE AGDA2HS fixedToDouble #-}
+{-# COMPILE AGDA2HS fixedFromDouble #-}
+{-# COMPILE AGDA2HS fixedExp #-}
+{-# COMPILE AGDA2HS fixedLog1pFallback #-}
+
 
 
 record AffPair (a b : Set) : Set where
