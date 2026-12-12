@@ -136,7 +136,7 @@ jobs:
             assertEqual
               "optimizer update leaves unused lazy noise tail unforced"
               (map Learner.pWeight
-                (Learner.stoSignUpdateStream beta2 noDecay learningRate
+                (Learner.stoSignUpdateStream beta2 noDecay (Learner.fixedL2StepNumerator learningRate)
                   [Learner.MkParam one zero zero] [one]
                   (Learner.NoiseCons noise
                     (\_ -> error "unused optimizer noise tail was forced"))))
@@ -145,7 +145,7 @@ jobs:
             assertEqual
               "lazy optimizer stream preserves ascending Philox block order"
               (map Learner.pWeight
-                (Learner.stoSignUpdateStream beta2 noDecay learningRate
+                (Learner.stoSignUpdateStream beta2 noDecay (Learner.fixedL2StepNumerator learningRate)
                   [ Learner.MkParam one zero one
                   , Learner.MkParam one zero one
                   , Learner.MkParam one zero one
@@ -157,7 +157,7 @@ jobs:
             assertEqual
               "optimizer stream consumes four Philox lanes before advancing counter"
               (map Learner.pWeight
-                (Learner.stoSignUpdateStream beta2 noDecay learningRate
+                (Learner.stoSignUpdateStream beta2 noDecay (Learner.fixedL2StepNumerator learningRate)
                   [ Learner.MkParam one zero one
                   , Learner.MkParam one zero one
                   , Learner.MkParam one zero one
