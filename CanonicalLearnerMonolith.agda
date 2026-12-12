@@ -1470,7 +1470,7 @@ modelNoiseVector key0 key1 episode stepIndex site actionCount anti =
      candidateW ∷ candidateB ∷ gateW ∷ gateB ∷
      highwayW ∷ highwayB ∷ actions
 
-data NoiseStream (i : Size) : Set where
+data NoiseStream (@0 i : Size) : Set where
   NoiseNil : NoiseStream i
   NoiseCons : Double -> Thunk NoiseStream i -> NoiseStream i
 
