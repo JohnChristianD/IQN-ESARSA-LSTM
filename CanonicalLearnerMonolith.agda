@@ -63,31 +63,31 @@ ensureNonEmpty tokens = tokens
 
 {-# COMPILE AGDA2HS natLeBool #-}
 
-{-# FOREIGN AGDA2HS
-dupInt :: Int -> (Int, Int)
-dupInt x = (x, x)
-dupInteger :: Integer -> (Integer, Integer)
-dupInteger x = (x, x)
-dupNat :: Natural -> (Natural, Natural)
-dupNat x = (x, x)
-dupBool :: Bool -> (Bool, Bool)
-dupBool x = (x, x)
-#-}
+-- Explicit duplicators for the scalar types admitted by the affine
+-- runtime. Their semantics are defined here, once, and extracted directly.
+dupInt : Int -> (Int × Int)
+dupInt x = x , x
 
--- ============================================================================
--- SHARED AGDA2HS HOST PRELUDE (narrow primitive boundary; not a domain section)
--- ============================================================================
+dupInteger : Integer -> (Integer × Integer)
+dupInteger x = x , x
 
-postulate
-  dupInt : Int -> (Int × Int)
-  dupInteger : Integer -> (Integer × Integer)
-  dupNat : Nat -> (Nat × Nat)
-  dupBool : Bool -> (Bool × Bool)
+dupNat : Nat -> (Nat × Nat)
+dupNat x = x , x
 
-  @0 dupIntSpec : ∀ x -> dupInt x ≡ (x , x)
-  @0 dupIntegerSpec : ∀ x -> dupInteger x ≡ (x , x)
-  @0 dupNatSpec : ∀ x -> dupNat x ≡ (x , x)
-  @0 dupBoolSpec : ∀ x -> dupBool x ≡ (x , x)
+dupBool : Bool -> (Bool × Bool)
+dupBool x = x , x
+
+@0 dupIntSpec : ∀ x -> dupInt x ≡ (x , x)
+dupIntSpec x = refl
+
+@0 dupIntegerSpec : ∀ x -> dupInteger x ≡ (x , x)
+dupIntegerSpec x = refl
+
+@0 dupNatSpec : ∀ x -> dupNat x ≡ (x , x)
+dupNatSpec x = refl
+
+@0 dupBoolSpec : ∀ x -> dupBool x ≡ (x , x)
+dupBoolSpec x = refl
 
 {-# COMPILE AGDA2HS dupInt #-}
 {-# COMPILE AGDA2HS dupInteger #-}
