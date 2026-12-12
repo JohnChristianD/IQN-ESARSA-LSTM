@@ -37,7 +37,22 @@ open import Agda.Builtin.Reflection public
     ; strErr
     ; TC; bindTC; returnTC; unify; typeError; quoteTC; getDefinition; getType; withReconstructed
     )
-import Agda.Builtin.Reflection as Refl
+module Refl = Agda.Builtin.Reflection
+
+-- Every directly used library is re-exported in full under a public module
+-- name. The unqualified imports below retain only collision-free conveniences;
+-- no library API is hidden: colliding names remain available qualified here.
+module PublicAgdaPrimitive = Agda.Primitive
+module PublicEqualityRewrite = Agda.Builtin.Equality.Rewrite
+module PublicBuiltinSigma = Agda.Builtin.Sigma
+module PublicBuiltinString = Agda.Builtin.String
+module PublicErasedFunext = Agda.Builtin.Erased.Funext
+module PublicErasedQuotient = Agda.Builtin.Erased.Quotient
+module PublicErasedPropext = Agda.Builtin.Erased.Propext
+module PublicHaskellPrelude = Haskell.Prelude
+module PublicBuiltinWord = Agda.Builtin.Word
+module PublicReflection = Refl
+
 
 -- ============================================================================
 -- SECTION I. METATHEORY + METAPROGRAMMING (FOUNDATIONS)
@@ -1031,14 +1046,14 @@ module ReflectedRewrite where
 
   respTerm : Nat -> TC Term
   respTerm index =
-    inferType (var index []) >>=R λ witnessType ->
+    Refl.inferType (var index []) >>=R λ witnessType ->
       respTermFromType index witnessType
 
   solveWith : Term -> Term -> TC ⊤
   solveWith candidate hole =
     withReconstructed True
-      (inferType hole >>=R λ target ->
-       checkType candidate target >>=R λ checked ->
+      (Refl.inferType hole >>=R λ target ->
+       Refl.checkType candidate target >>=R λ checked ->
        unify hole checked)
 
 
@@ -1086,7 +1101,7 @@ module ReflectedRewrite where
     reflectedRewrite hole =
       workOnTypes
         (withReconstructed True
-          (getContext >>=R λ context ->
+          (Refl.getContext >>=R λ context ->
             searchContext zero (reverseTelescope context) hole))
 
 open ReflectedRewrite public
