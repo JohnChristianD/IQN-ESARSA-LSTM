@@ -1981,38 +1981,38 @@ optimizerNoiseStream key0 key1 episode stepIndex site anti count =
 -- performs only the retention multiply and displacement subtraction.
 mutual
   stoSignUpdateStream :
-    Int -> Integer -> Int ->
+    Int -> Integer -> Integer ->
     List ParamState -> List Int -> NoiseStream ∞ -> List ParamState
   stoSignUpdateStream _ _ _ [] _ _ = []
-  stoSignUpdateStream beta2 l2Retention learningRate
+  stoSignUpdateStream beta2 l2Retention l2StepNumerator
     (p ∷ ps) gradients noiseStream =
     stoSignUpdateAfterParam
-      beta2 l2Retention learningRate p ps gradients noiseStream
+      beta2 l2Retention l2StepNumerator p ps gradients noiseStream
 
   stoSignUpdateAfterParam :
-    Int -> Integer -> Int ->
+    Int -> Integer -> Integer ->
     ParamState -> List ParamState -> List Int ->
     NoiseStream ∞ -> List ParamState
   stoSignUpdateAfterParam _ _ _ _ _ [] _ = []
-  stoSignUpdateAfterParam beta2 l2Retention learningRate p ps
+  stoSignUpdateAfterParam beta2 l2Retention l2StepNumerator p ps
     (gradient ∷ gradients) noiseStream =
     stoSignUpdateAfterGradient
-      beta2 l2Retention learningRate p ps gradient gradients noiseStream
+      beta2 l2Retention l2StepNumerator p ps gradient gradients noiseStream
 
   stoSignUpdateAfterGradient :
-    Int -> Integer -> Int ->
+    Int -> Integer -> Integer ->
     ParamState -> List ParamState -> Int -> List Int ->
     NoiseStream ∞ -> List ParamState
   stoSignUpdateAfterGradient _ _ _ _ _ _ _ NoiseNil = []
-  stoSignUpdateAfterGradient beta2 l2Retention learningRate p ps
+  stoSignUpdateAfterGradient beta2 l2Retention l2StepNumerator p ps
     gradient gradients (NoiseCons noise tail) =
     withParam p (λ weight trace oldEnvelope →
       let envelope = maxFixed (fixedMul beta2 oldEnvelope) (absAff gradient)
           direction = fixedAdd gradient (fixedMul envelope noise)
           nextWeight =
-            fixedL2WeightUpdate l2Retention learningRate direction weight
+            fixedL2WeightUpdateWithStep l2Retention l2StepNumerator direction weight
       in MkParam nextWeight trace envelope ∷
-         stoSignUpdateStream beta2 l2Retention learningRate
+         stoSignUpdateStream beta2 l2Retention l2StepNumerator
            ps gradients (force (tail tt)))
 
 uniformForPolicy :
@@ -2963,7 +2963,8 @@ updateTrueOnlineTransition h key0 key1 episode stepIndex site anti
           (site + 17) anti (listLengthNat params)
     in stoSignUpdateStream beta2
          (fixedL2RetentionNumerator learningRate l2Decay)
-         learningRate traceNext lossGradient optimizerNoise)
+         (fixedL2StepNumerator learningRate)
+         traceNext lossGradient optimizerNoise)
 
 {-# COMPILE AGDA2HS sumTraceDot #-}
 {-# COMPILE AGDA2HS dutchTraceParams #-}
