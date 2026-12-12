@@ -3232,43 +3232,53 @@ sparseMaskKeepResult SparseMaskUnavailable = SparseMaskUnavailable
 
 sparseMaskKeepNext : Int -> Nat -> Nat -> Nat -> Nat -> Bool
 sparseMaskKeepNext seed layer index slots selected =
-  let randomUnit =
-        philoxFirstUnit seed (seed + 2654435769) layer zero zero index
-      threshold =
-        fixedDiv (natToFixed selected) (natToFixed slots)
-  in randomUnit < threshold
+  split2 dupInt seed (λ randomSeed keySeed ->
+    let randomUnit =
+          philoxFirstUnit randomSeed (keySeed + 2654435769)
+            layer zero zero index
+        threshold =
+          fixedDiv (natToFixed selected) (natToFixed slots)
+    in randomUnit < threshold)
 
 {-# COMPILE AGDA2HS sparseMaskKeepNext #-}
 
 sparseMaskBuild :
   ∀ {a : Set} ->
-  Int -> Nat -> Nat -> (slots : List a) -> (selected : List Nat) ->
-  SparseMaskResult
-sparseMaskBuild seed layer index [] [] =
+  Int -> Nat -> Nat -> Nat -> Nat ->
+  (slots : List a) -> (selected : List Nat) -> SparseMaskResult
+sparseMaskBuild _ _ _ zero zero [] [] =
   SparseMaskReady SparseMaskNil
-sparseMaskBuild _ _ _ [] (_ ∷ _) =
+sparseMaskBuild _ _ _ zero (suc _) [] (_ ∷ _) =
   SparseMaskUnavailable
-sparseMaskBuild seed layer index (_ ∷ slots) [] =
+sparseMaskBuild seed layer index (suc slotsRemaining) zero
+  (_ ∷ slots) [] =
   sparseMaskDropResult
-    (sparseMaskBuild seed layer (index + 1) slots [])
-sparseMaskBuild seed layer index (_ ∷ slots) (_ ∷ selected) =
-  if sparseMaskKeepNext seed layer index
-       (suc (listLengthNat slots)) (suc (listLengthNat selected))
-  then
-    sparseMaskKeepResult
-      (sparseMaskBuild seed layer (index + 1) slots selected)
-  else
-    sparseMaskDropResult
-      (sparseMaskBuild seed layer (index + 1) slots (zero ∷ selected))
+    (sparseMaskBuild seed layer (suc index) slotsRemaining zero slots [])
+sparseMaskBuild seed layer index (suc slotsRemaining)
+  (suc selectedRemaining) (_ ∷ slots) (_ ∷ selected) =
+  split2 dupInt seed (λ choiceSeed nextSeed ->
+    split2 dupNat layer (λ choiceLayer nextLayer ->
+      split2 dupNat index (λ choiceIndex nextIndex ->
+        split2 dupNat slotsRemaining (λ choiceSlots nextSlots ->
+          split2 dupNat selectedRemaining (λ choiceSelected nextSelected ->
+            if sparseMaskKeepNext choiceSeed choiceLayer choiceIndex
+                 (suc choiceSlots) (suc choiceSelected)
+            then sparseMaskKeepResult
+              (sparseMaskBuild nextSeed nextLayer (suc nextIndex)
+                nextSlots nextSelected slots selected)
+            else sparseMaskDropResult
+              (sparseMaskBuild nextSeed nextLayer (suc nextIndex)
+                nextSlots (suc nextSelected) slots (zero ∷ selected))))))
 
 {-# COMPILE AGDA2HS sparseMaskBuild #-}
 
 networkMaskBudgetsFrom : List Nat -> List (Nat × Nat)
 networkMaskBudgetsFrom [] = []
 networkMaskBudgetsFrom (slots ∷ rest) =
-  let floorRetained = fst (divMod20 slots)
-      retained = networkMaxNat 1 floorRetained
-  in (slots , retained) ∷ networkMaskBudgetsFrom rest
+  split2 dupNat slots (λ budgetSlots divideSlots ->
+    let floorRetained = fst (divMod20 divideSlots)
+        retained = networkMaxNat 1 floorRetained
+    in (budgetSlots , retained) ∷ networkMaskBudgetsFrom rest)
 
 networkMaskBudgets : NetworkShape -> List (Nat × Nat)
 networkMaskBudgets shape = networkMaskBudgetsFrom (networkMaskSlots shape)
@@ -3301,10 +3311,14 @@ sparseNetworkMaskBuildFrom :
 sparseNetworkMaskBuildFrom _ _ [] =
   SparseNetworkMaskReady (MkSparseNetworkMask [])
 sparseNetworkMaskBuildFrom seed layer ((slots , retained) ∷ groups) =
-  sparseNetworkMaskContinue
-    (sparseMaskBuild seed layer zero
-      (networkRange slots) (networkRange retained))
-    (sparseNetworkMaskBuildFrom seed (suc layer) groups)
+  split2 dupInt seed (λ maskSeed restSeed ->
+    split2 dupNat layer (λ maskLayer restLayer ->
+      split2 dupNat slots (λ slotsCount slotsRange ->
+        split2 dupNat retained (λ retainedCount retainedRange ->
+          sparseNetworkMaskContinue
+            (sparseMaskBuild maskSeed maskLayer zero slotsCount retainedCount
+              (networkRange slotsRange) (networkRange retainedRange))
+            (sparseNetworkMaskBuildFrom restSeed (suc restLayer) groups))))
 
 sparseNetworkMaskBuild : Int -> NetworkShape -> SparseNetworkMaskResult
 sparseNetworkMaskBuild seed shape =
@@ -3427,12 +3441,16 @@ applySparseMask _ _ = []
 -- LeCun-uniform initialization is evaluated in native Int arithmetic.
 uniformInitValue : Int -> Nat -> Nat -> Int
 uniformInitValue seed index fanIn =
-  let centered =
-        philoxFirstCentered seed (seed + 2654435769) zero zero 701 index
-      safeFanIn = if natLeBool 1 fanIn then fanIn else 1
-      scale =
-        fixedSqrt (fixedDiv (fixedRatio 3 1) (natToFixed safeFanIn))
-  in fixedMul centered scale
+  split2 dupInt seed (λ randomSeed keySeed ->
+    split2 dupNat fanIn (λ checkedFanIn valueFanIn ->
+      let centered =
+            philoxFirstCentered randomSeed (keySeed + 2654435769)
+              zero zero 701 index
+          safeFanIn =
+            if natLeBool 1 checkedFanIn then valueFanIn else 1
+          scale =
+            fixedSqrt (fixedDiv (fixedRatio 3 1) (natToFixed safeFanIn))
+      in fixedMul centered scale))
 
 matrixMeanValuesFrom :
   Int -> Nat -> Nat -> Nat -> List Int
@@ -3444,8 +3462,12 @@ networkMeanValuesFrom :
   Int -> Nat -> List Nat -> List Nat -> List Int
 networkMeanValuesFrom _ _ [] [] = []
 networkMeanValuesFrom seed index (slots ∷ slotGroups) (fanIn ∷ fanIns) =
-  appendList (matrixMeanValuesFrom seed index fanIn slots)
-    (networkMeanValuesFrom seed (index + slots) slotGroups fanIns)
+  split2 dupInt seed (λ matrixSeed restSeed ->
+    split2 dupNat index (λ matrixIndex restIndex ->
+      split2 dupNat slots (λ matrixSlots restSlots ->
+        appendList (matrixMeanValuesFrom matrixSeed matrixIndex fanIn matrixSlots)
+          (networkMeanValuesFrom restSeed (restIndex + restSlots)
+            slotGroups fanIns)))
 networkMeanValuesFrom _ _ _ _ = []
 
 networkMeanValues : Int -> NetworkShape -> List Int
@@ -3468,8 +3490,9 @@ networkSigmaValuesFrom :
   Int -> List Nat -> List Nat -> List Int
 networkSigmaValuesFrom _ [] [] = []
 networkSigmaValuesFrom noiseScale (slots ∷ slotGroups) (fanIn ∷ fanIns) =
-  appendList (matrixSigmaValues noiseScale fanIn slots)
-    (networkSigmaValuesFrom noiseScale slotGroups fanIns)
+  split2 dupInt noiseScale (λ matrixScale restScale ->
+    appendList (matrixSigmaValues matrixScale fanIn slots)
+      (networkSigmaValuesFrom restScale slotGroups fanIns))
 networkSigmaValuesFrom _ _ _ = []
 
 networkSigmaValues : Int -> NetworkShape -> List Int
