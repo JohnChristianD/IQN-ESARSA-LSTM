@@ -56,6 +56,12 @@ module PublicErasedPropext = Agda.Builtin.Erased.Propext
 module PublicHaskellPrelude = Haskell.Prelude
 module PublicThunk = Haskell.Prim.Thunk
 
+{-# FOREIGN AGDA2HS
+import Numeric (log1p)
+
+hsLog1pDouble :: Double -> Double
+hsLog1pDouble = log1p
+#-}
 
 -- ============================================================================
 -- SECTION I. METATHEORY + METAPROGRAMMING (FOUNDATIONS)
@@ -109,8 +115,13 @@ hsExpDouble = exp
 hsLogDouble : Double -> Double
 hsLogDouble = log
 
+-- Agda fallback is log(1+x); extracted Haskell uses Numeric.log1p.
+hsLog1pDouble : Double -> Double
+hsLog1pDouble x = hsLogDouble (1.0 + x)
+
 {-# COMPILE AGDA2HS hsExpDouble #-}
 {-# COMPILE AGDA2HS hsLogDouble #-}
+{-# COMPILE AGDA2HS hsLog1pDouble existing #-}
 
 -- Q32.32 arithmetic uses signed Int storage and arbitrary-precision Integer
 -- intermediates. Conversion back to Int is saturating; multiplication and
@@ -218,7 +229,7 @@ fixedExp value =
 
 fixedLog1pFallback : Int -> Int
 fixedLog1pFallback value =
-  fixedFromDouble (hsLogDouble (1.0 + fixedToDouble value))
+  fixedFromDouble (hsLog1pDouble (fixedToDouble value))
 
 fixedLog : Int -> Int
 fixedLog value = fixedFromDouble (hsLogDouble (fixedToDouble value))
@@ -3173,6 +3184,7 @@ learnerBendManifest = record
       ∷ quote philoxFirstCentered
       ∷ quote hsExpDouble
       ∷ quote hsLogDouble
+      ∷ quote hsLog1pDouble
       ∷ quote absAff
       ∷ quote signAff
       ∷ quote kellyGrossWealth
@@ -3481,6 +3493,7 @@ learnerBendManifest = record
       ∷ quote suc
       ∷ quote hsExpDouble
       ∷ quote hsLogDouble
+      ∷ quote hsLog1pDouble
       ∷ quote sigmoidSlopeAff
       ∷ quote absAff
       ∷ quote Haskell.Prelude.iNumNat
