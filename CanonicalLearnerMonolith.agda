@@ -1495,13 +1495,10 @@ listSumFixed [] = fixedZero
 listSumFixed (x ∷ xs) = fixedAdd x (listSumFixed xs)
 
 listAtFixed : Nat -> Int -> List Int -> Int
-listAtFixed index fallback values =
-  snd (foldl' advance (values , fallback) (enumFromTo 0 index))
-  where
-    advance : List Int × Int -> Nat -> List Int × Int
-    advance ([] , result) _ = ([] , result)
-    advance ((value ∷ rest) , result) position =
-      if position == index then (rest , value) else (rest , result)
+listAtFixed _ fallback [] = fallback
+listAtFixed zero _ (value ∷ _) = value
+listAtFixed (suc index) fallback (_ ∷ rest) =
+  listAtFixed index fallback rest
 
 {-# COMPILE AGDA2HS absAff #-}
 {-# COMPILE AGDA2HS minFixed #-}
@@ -3664,6 +3661,8 @@ learnerBendManifest = record
       ∷ quote CotMul
       ∷ quote TapeMul
       ∷ quote listLengthNat
+      ∷ quote listAtFixed
+      ∷ quote foldl'
       ∷ quote philox4x32Ten
       ∷ quote philoxWordsToInt
       ∷ quote philoxWord32ToInt
@@ -3924,6 +3923,40 @@ learnerBendManifest = record
       ∷ quote cotangentAccumulateQ32Approx
       ∷ quote cotangentWorklistQ32Approx
       ∷ quote iterativeCotangentsQ32Approx
+      ∷ quote listAtFixed
+      ∷ quote listLengthNat
+      ∷ quote CotIndexZero
+      ∷ quote CotIndexSuc
+      ∷ quote fixedAdd
+      ∷ quote fixedSub
+      ∷ quote fixedMul
+      ∷ quote fixedZero
+      ∷ quote fixedOne
+      ∷ quote fixedSaturate
+      ∷ quote fixedScale
+      ∷ quote fixedMaxInteger
+      ∷ quote fixedMinInteger
+      ∷ quote fixedRatio
+      ∷ quote fixedDiv
+      ∷ quote fixedExp
+      ∷ quote fixedToDouble
+      ∷ quote fixedFromDouble
+      ∷ quote fixedLog
+      ∷ quote fixedLog1pFallback
+      ∷ quote fromInteger
+      ∷ quote toInteger
+      ∷ quote quot
+      ∷ quote Haskell.Prelude.fromInteger
+      ∷ quote Haskell.Prelude.toInteger
+      ∷ quote Haskell.Prelude.quot
+      ∷ quote Haskell.Prelude.Integer.pos
+      ∷ quote Haskell.Prelude.Num._+_
+      ∷ quote Haskell.Prelude.Num._-_
+      ∷ quote Haskell.Prelude.Num._*_
+      ∷ quote Haskell.Prelude.Ord._<_
+      ∷ quote Haskell.Prelude.Ord._>_
+      ∷ quote Haskell.Prelude.Ord._<=_
+      ∷ quote Haskell.Prelude.Eq._==_
       ∷ quote CotIndex
       ∷ quote CotExpr
       ∷ quote CotTape
