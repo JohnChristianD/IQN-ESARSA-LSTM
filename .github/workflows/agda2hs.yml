@@ -66,70 +66,141 @@ jobs:
           
           main :: IO ()
           main = do
+            assertEqual "Q32.32 one" Learner.fixedOne 4294967296
+            assertEqual "Q32.32 half" (Learner.fixedRatio 1 2) 2147483648
+            assertEqual "Q32.32 wide multiply"
+              (Learner.fixedMul (Learner.fixedRatio 3 2) (Learner.fixedRatio 2 1))
+              12884901888
+            assertEqual "Q32.32 fixed square root"
+              (Learner.fixedSqrt (Learner.fixedRatio 4 1)) 8589934592
+            assertEqual "Q32.32 zero square root"
+              (Learner.fixedSqrt 0) 0
+            assertEqual "Q32.32 negative square root"
+              (Learner.fixedSqrt (-1)) 0
+            assertEqual "Q32.32 wide multiply saturates"
+              (Learner.fixedMul 9223372036854775807 9223372036854775807)
+              9223372036854775807
+
+            let lr = Learner.fixedRatio 1 4
+                wd = Learner.fixedRatio 1 2
+                retention = Learner.fixedL2RetentionNumerator lr wd
+            assertEqual "fused fixed-point L2 positive direction"
+              (Learner.fixedL2WeightUpdate retention lr Learner.fixedOne Learner.fixedOne)
+              2684354560
+            assertEqual "fused fixed-point L2 negative direction"
+              (Learner.fixedL2WeightUpdate retention lr (-1) Learner.fixedOne)
+              4831838208
+            assertEqual "fused fixed-point L2 zero direction"
+              (Learner.fixedL2WeightUpdate retention lr 0 Learner.fixedOne)
+              3758096384
+            assertEqual "fused fixed-point L2 structural traversal"
+              (Learner.fixedL2Weights retention lr
+                [Learner.fixedOne, Learner.fixedOne] [1, -1])
+              [2684354560, 4831838208]
+            assertEqual "Kelly fraction is centralized in Hyper"
+              (Learner.kellyFraction Learner.champHyper) Learner.fixedOne
+            assertEqual "Kelly uses native log1p"
+              (Learner.kellyLogGrowth Learner.fixedOne Learner.fixedOne)
+              2977044471
+
             assertEqual
               "Philox4x32-10 zero counter/key"
               (Learner.philox4x32Core 0 0 0 0 0 0)
               (0x6627e8d5, (0xe169c58d, (0xbc57ac4c, 0x9b00dbd8)))
-          
+
             assertEqual
               "Philox4x32-10 all-ones counter/key"
               (Learner.philox4x32Core 0xffffffff 0xffffffff 0xffffffff 0xffffffff 0xffffffff 0xffffffff)
               (0x408f276d, (0x41c83b0e, (0xa20bc7c6, 0x6d5451fd)))
-          
+
             assertEqual
               "Philox4x32-10 pi-digit counter/key"
               (Learner.philox4x32Core
                 0xa4093822 0x299f31d0
                 0x243f6a88 0x85a308d3 0x13198a2e 0x03707344)
               (0xd16cfe09, (0x94fdcceb, (0x5001e420, 0x24126ea1)))
-          
+
             assertEqual
               "Philox4x32-10 counter variation"
               (Learner.philox4x32Core 0 0 1 0 0 0)
               (0xf8e4cca4, (0x5cb200db, (0xb1a574eb, 0x097eff67)))
-          
+
             assertEqual
               "Philox4x32-10 key variation"
               (Learner.philox4x32Core 1 0 0 0 0 0)
               (0xe3e80670, (0xe50a0ebc, (0x95f222c0, 0xb615aa27)))
-          
+
+            assertEqual
+              "factorized-noise pair reuse preserves adjacent sample sequence"
+              (Learner.factorizedNoiseFactors 0 0 0 0 0 0 2)
+              [ Learner.signedSqrtNormal
+                  (Learner.normalMarsagliaPolar 0 0 0 0 0 0)
+              , Learner.signedSqrtNormal
+                  (Learner.normalMarsagliaPolar 0 0 0 0 0 1)
+              ]
+
+            let learningRate = Learner.fixedRatio 1 10
+                beta2 = Learner.fixedOne
+                noDecay = Learner.fixedL2RetentionNumerator learningRate Learner.fixedZero
+                one = Learner.fixedOne
+                zero = Learner.fixedZero
+                noise = Learner.fixedRatio 1 4
             assertEqual
               "optimizer update leaves unused lazy noise tail unforced"
               (map Learner.pWeight
-                (Learner.stoSignUpdateStream
-                  0.5 0.0 0.1
-                  [Learner.MkParam 1.0 0.0 0.0]
-                  [1.0]
-                  (Learner.NoiseCons 0.25
+                (Learner.stoSignUpdateStream beta2 noDecay (Learner.fixedL2StepNumerator learningRate)
+                  [Learner.MkParam one zero zero] [one]
+                  (Learner.NoiseCons noise
                     (\_ -> error "unused optimizer noise tail was forced"))))
-              [0.9]
-          
+              [3865470567]
+
             assertEqual
               "lazy optimizer stream preserves ascending Philox block order"
               (map Learner.pWeight
-                (Learner.stoSignUpdateStream
-                  1.0 0.0 0.1
-                  [ Learner.MkParam 1.0 0.0 1.0
-                  , Learner.MkParam 1.0 0.0 1.0
-                  , Learner.MkParam 1.0 0.0 1.0
+                (Learner.stoSignUpdateStream beta2 noDecay (Learner.fixedL2StepNumerator learningRate)
+                  [ Learner.MkParam one zero one
+                  , Learner.MkParam one zero one
+                  , Learner.MkParam one zero one
                   ]
-                  [0.0, 0.0, 0.0]
+                  [zero, zero, zero]
                   (Learner.optimizerNoiseStream 0 0 0 0 0 False 3)))
-              [1.1, 1.1, 0.9]
-          
+              [4724464025, 3865470567, 3865470567]
+
+            assertEqual
+              "optimizer stream consumes four Philox lanes before advancing counter"
+              (map Learner.pWeight
+                (Learner.stoSignUpdateStream beta2 noDecay (Learner.fixedL2StepNumerator learningRate)
+                  [ Learner.MkParam one zero one
+                  , Learner.MkParam one zero one
+                  , Learner.MkParam one zero one
+                  , Learner.MkParam one zero one
+                  , Learner.MkParam one zero one
+                  ]
+                  [zero, zero, zero, zero, zero]
+                  (Learner.optimizerNoiseStream 0 0 0 0 0 False 5)))
+              [4724464025, 3865470567, 3865470567, 3865470567, 4724464025]
+
             let shape = Learner.MkNetworkShape 3 2 2 4
+                quarter = Learner.fixedRatio 1 4
+                negativeHalf = Learner.fixedRatio (-1) 2
+                threeQuarters = Learner.fixedRatio 3 4
+                minusThreeQuarters = Learner.fixedRatio (-3) 4
+                half = Learner.fixedRatio 1 2
+                eighth = Learner.fixedRatio 1 8
+                tenth = Learner.fixedRatio 1 10
+                fifth = Learner.fixedRatio 1 5
             assertEqual "D=3,H=2,L=2,A=4 matrix weight count"
               (Learner.networkWeightCount shape) 38
-          
+
             case Learner.initModel shape Learner.champHyper 123 of
               Learner.SparseInitReady model -> do
                 case Learner.stepModelRaw Learner.champHyper model
-                  7 11 0 0 0 [0.25, -0.5, 0.75] 0.1 False False of
+                  7 11 0 0 0 [quarter, negativeHalf, threeQuarters] tenth False False of
                   Learner.ModelStepReady afterFirst -> do
                     assertEqual "first action is in configured range"
                       (Learner.modelAction afterFirst < 4) True
                     case Learner.stepModelRaw Learner.champHyper afterFirst
-                      7 11 0 1 0 [-0.75, 0.5, 0.125] 0.2 False False of
+                      7 11 0 1 0 [minusThreeQuarters, half, eighth] fifth False False of
                       Learner.ModelStepReady afterSecond ->
                         assertEqual "second action is in configured range"
                           (Learner.modelAction afterSecond < 4) True
@@ -137,20 +208,20 @@ jobs:
                         error ("second frame size mismatch: " ++ show expected ++ "/" ++ show actual)
                   Learner.ModelStepObservationSizeMismatch expected actual ->
                     error ("first frame size mismatch: " ++ show expected ++ "/" ++ show actual)
-          
+
                 case Learner.stepModelRaw Learner.champHyper model
-                  7 11 0 0 0 [0.0] 0.1 False False of
+                  7 11 0 0 0 [zero] tenth False False of
                   Learner.ModelStepObservationSizeMismatch expected actual -> do
                     assertEqual "reported expected observation width" expected 3
                     assertEqual "reported actual observation width" actual 1
                   Learner.ModelStepReady _ ->
                     error "wrong-width observation was accepted"
-          
+
               Learner.SparseInitInvalidShape ->
                 error "positive network shape was rejected"
               Learner.SparseInitMaskUnavailable total retained ->
                 error ("SparseInit mask unavailable: " ++ show total ++ "/" ++ show retained)
-          
+
             putStrLn "Philox, lazy-noise, and dimension-generic MinGRU checks passed."
           
           HS

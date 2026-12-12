@@ -56,6 +56,12 @@ module PublicErasedPropext = Agda.Builtin.Erased.Propext
 module PublicHaskellPrelude = Haskell.Prelude
 module PublicThunk = Haskell.Prim.Thunk
 
+{-# FOREIGN AGDA2HS
+import Numeric (log1p)
+
+hsLog1pDouble :: Double -> Double
+hsLog1pDouble = log1p
+#-}
 
 -- ============================================================================
 -- SECTION I. METATHEORY + METAPROGRAMMING (FOUNDATIONS)
@@ -102,23 +108,181 @@ dupBoolSpec x = refl
 {-# COMPILE AGDA2HS dupNat #-}
 {-# COMPILE AGDA2HS dupBool #-}
 
--- Reuse Haskell.Prelude's Fractional and Floating instances for Double.
-hsDivDouble : Double -> Double -> Double
-hsDivDouble x y = Haskell.Prelude._/_ x y
-
+-- Native Double is isolated behind the two transcendental fallbacks.
 hsExpDouble : Double -> Double
 hsExpDouble = exp
 
 hsLogDouble : Double -> Double
 hsLogDouble = log
 
-hsSqrtDouble : Double -> Double
-hsSqrtDouble = sqrt
+-- Agda fallback is log(1+x); extracted Haskell uses Numeric.log1p.
+hsLog1pDouble : Double -> Double
+hsLog1pDouble x = hsLogDouble (1.0 + x)
 
-{-# COMPILE AGDA2HS hsDivDouble #-}
 {-# COMPILE AGDA2HS hsExpDouble #-}
 {-# COMPILE AGDA2HS hsLogDouble #-}
-{-# COMPILE AGDA2HS hsSqrtDouble #-}
+{-# COMPILE AGDA2HS hsLog1pDouble existing #-}
+
+-- Q32.32 arithmetic uses signed Int storage and arbitrary-precision Integer
+-- intermediates. Conversion back to Int is saturating; multiplication and
+-- division truncate toward zero. fixedDiv and fixedRatio require nonzero
+-- denominators. fixedSqrt maps negative inputs to zero.
+fixedScale : Integer
+fixedScale = 4294967296
+
+fixedScaleSquared : Integer
+fixedScaleSquared = fixedScale * fixedScale
+
+fixedMaxInteger : Integer
+fixedMaxInteger = 9223372036854775807
+
+fixedMinInteger : Integer
+fixedMinInteger = -9223372036854775808
+
+fixedSaturate : Integer -> Int
+fixedSaturate value =
+  if fixedMaxInteger < value then Haskell.Prelude.fromInteger fixedMaxInteger
+  else if value < fixedMinInteger then Haskell.Prelude.fromInteger fixedMinInteger
+  else Haskell.Prelude.fromInteger value
+
+fixedZero : Int
+fixedZero = 0
+
+fixedOne : Int
+fixedOne = 4294967296
+
+fixedRatio : Int -> Int -> Int
+fixedRatio numerator denominator =
+  fixedSaturate
+    (quot (toInteger numerator * fixedScale)
+          (toInteger denominator))
+
+fixedMul : Int -> Int -> Int
+fixedMul left right =
+  fixedSaturate
+    (quot (toInteger left * toInteger right) fixedScale)
+
+fixedDiv : Int -> Int -> Int
+fixedDiv numerator denominator =
+  fixedSaturate
+    (quot (toInteger numerator * fixedScale)
+          (toInteger denominator))
+
+fixedAdd : Int -> Int -> Int
+fixedAdd left right =
+  fixedSaturate (toInteger left + toInteger right)
+
+fixedSub : Int -> Int -> Int
+fixedSub left right =
+  fixedSaturate (toInteger left - toInteger right)
+
+fixedIntegerSqrt : List Nat -> Integer -> Integer -> Integer
+fixedIntegerSqrt [] _ estimate = estimate
+fixedIntegerSqrt (_ ∷ fuel) value estimate =
+  let next = quot (estimate + quot value estimate) 2
+  in if estimate <= next then estimate
+     else fixedIntegerSqrt fuel value next
+
+fixedSqrt : Int -> Int
+fixedSqrt value =
+  if value < 0 then fixedZero
+  else
+    let radicand = toInteger value * fixedScale
+    in if radicand == 0 then fixedZero
+       else fixedSaturate
+         (fixedIntegerSqrt (natTokens 128) radicand radicand)
+
+-- sqrt((numerator/S)/(denominator/S)) with one wide radicand.
+-- Q32.32 output raw = isqrt(numeratorRaw * S² / denominatorRaw).
+fixedSqrtRatio : Int -> Int -> Int
+fixedSqrtRatio numerator denominator =
+  if numerator <= 0 || denominator <= 0 then fixedZero
+  else
+    let radicand =
+          quot (toInteger numerator * fixedScaleSquared)
+               (toInteger denominator)
+    in if radicand == 0 then fixedZero
+       else fixedSaturate
+         (fixedIntegerSqrt (natTokens 128) radicand radicand)
+
+fixedToDouble : Int -> Double
+fixedToDouble value =
+  Haskell.Prelude.fromInteger (toInteger value) / 4294967296.0
+
+fixedFromDouble : Double -> Int
+fixedFromDouble value =
+  if value >= 2147483648.0 then Haskell.Prelude.fromInteger fixedMaxInteger
+  else if value <= -2147483648.0 then Haskell.Prelude.fromInteger fixedMinInteger
+  else fixedSaturate
+    (Haskell.Prelude.truncate (value * 4294967296.0))
+
+fixedExp : Int -> Int
+fixedExp value =
+  fixedFromDouble (hsExpDouble (fixedToDouble value))
+
+fixedLog1pFallback : Int -> Int
+fixedLog1pFallback value =
+  fixedFromDouble (hsLog1pDouble (fixedToDouble value))
+
+fixedLog : Int -> Int
+fixedLog value = fixedFromDouble (hsLogDouble (fixedToDouble value))
+
+-- The exact Q32.32 L2 retention numerator is S² - η_raw·λ_raw.
+-- Keeping this as Integer avoids overflowing the 64-bit Int product.
+fixedL2RetentionNumerator : Int -> Int -> Integer
+fixedL2RetentionNumerator learningRate l2Decay =
+  fixedScaleSquared - toInteger learningRate * toInteger l2Decay
+
+-- Both optimizer coefficients are computed once per transition:
+-- rho = 1 - eta*lambda, and eta*S² for the signed displacement.
+fixedL2StepNumerator : Int -> Integer
+fixedL2StepNumerator learningRate =
+  toInteger learningRate * fixedScaleSquared
+
+fixedL2WeightUpdateWithStep :
+  Integer -> Integer -> Int -> Int -> Int
+fixedL2WeightUpdateWithStep retentionNumerator stepNumerator direction weight =
+  let signedStep =
+        if direction < 0 then 0 - stepNumerator
+        else if direction > 0 then stepNumerator
+        else 0
+      numerator =
+        retentionNumerator * toInteger weight - signedStep
+  in fixedSaturate (quot numerator fixedScaleSquared)
+
+-- Convenience specification of the per-coordinate update; the runtime
+-- stream passes the precomputed step numerator to avoid recomputing it.
+fixedL2WeightUpdate :
+  Integer -> Int -> Int -> Int -> Int
+fixedL2WeightUpdate retentionNumerator learningRate direction weight =
+  fixedL2WeightUpdateWithStep retentionNumerator
+    (fixedL2StepNumerator learningRate) direction weight
+
+{-# COMPILE AGDA2HS fixedL2RetentionNumerator #-}
+{-# COMPILE AGDA2HS fixedL2StepNumerator #-}
+{-# COMPILE AGDA2HS fixedL2WeightUpdateWithStep #-}
+{-# COMPILE AGDA2HS fixedL2WeightUpdate #-}
+
+{-# COMPILE AGDA2HS fixedScale #-}
+{-# COMPILE AGDA2HS fixedScaleSquared #-}
+{-# COMPILE AGDA2HS fixedMaxInteger #-}
+{-# COMPILE AGDA2HS fixedMinInteger #-}
+{-# COMPILE AGDA2HS fixedZero #-}
+{-# COMPILE AGDA2HS fixedOne #-}
+{-# COMPILE AGDA2HS fixedSaturate #-}
+{-# COMPILE AGDA2HS fixedRatio #-}
+{-# COMPILE AGDA2HS fixedMul #-}
+{-# COMPILE AGDA2HS fixedDiv #-}
+{-# COMPILE AGDA2HS fixedAdd #-}
+{-# COMPILE AGDA2HS fixedSub #-}
+{-# COMPILE AGDA2HS fixedIntegerSqrt #-}
+{-# COMPILE AGDA2HS fixedSqrt #-}
+{-# COMPILE AGDA2HS fixedSqrtRatio #-}
+{-# COMPILE AGDA2HS fixedToDouble #-}
+{-# COMPILE AGDA2HS fixedFromDouble #-}
+{-# COMPILE AGDA2HS fixedExp #-}
+{-# COMPILE AGDA2HS fixedLog1pFallback #-}
+{-# COMPILE AGDA2HS fixedLog #-}
 
 
 
@@ -997,8 +1161,6 @@ intToWord32 value = fromIntegral (value `mod` 4294967296)
 philoxWord32ToInt :: Word -> Int
 philoxWord32ToInt = fromIntegral
 
-natToDouble :: Natural -> Double
-natToDouble = fromIntegral
 #-}
 
 word32 : Nat -> Word
@@ -1114,8 +1276,7 @@ intToWord32 value = word32 (unsafeIntToNat value)
 
 philoxWord32ToInt : Word -> Int
 philoxWord32ToInt value =
-  Haskell.Prelude.integerToInt
-    (Haskell.Prelude.Integer.pos (word32Nat value))
+  Haskell.Prelude.fromInteger (toInteger (word32Nat value))
 
 philoxWordsToInt :
   Word × (Word × (Word × Word)) ->
@@ -1142,22 +1303,27 @@ philox4x32Ten key0 key1 c0 c1 c2 c3 =
 -- ============================================================================
 
 -- Machine Int is used for signed keys/seeds. Nat carries nonnegative counters,
--- lengths and action indices. Continuous model quantities use Prelude Double.
--- No fixed-point scale or representation selector exists in this runtime.
+-- lengths and action indices. Continuous model quantities use Q32.32 Prelude Int.
+-- Q32.32 uses Integer intermediates and saturating Int results.
 
 -- The first Philox lane is uniform on [0,1); its centered form is uniform
--- on [-1,1). Conversion to Double is exact for all 32-bit lane values.
-natToDouble : Nat -> Double
-natToDouble value = primNatToFloat value
-{-# COMPILE AGDA2HS natToDouble existing #-}
+-- on [-1,1). Conversion to Int is exact for all 32-bit lane values.
+-- Q32.32 maps a Philox lane directly to raw fixed-point:
+-- w / 2^32 has raw representation w; 2w / 2^32 - 1 has raw 2w - 2^32.
+natToFixed : Nat -> Int
+natToFixed value =
+  fixedSaturate
+    (toInteger value * fixedScale)
+{-# COMPILE AGDA2HS natToFixed #-}
 
-philoxWord32UnitDouble : Word -> Double
-philoxWord32UnitDouble value =
-  natToDouble (word32Nat value) * 2.3283064365386962890625e-10
+philoxWord32UnitFixed : Word -> Int
+philoxWord32UnitFixed value =
+  Haskell.Prelude.fromInteger (toInteger (word32Nat value))
 
-philoxWord32CenteredDouble : Word -> Double
-philoxWord32CenteredDouble value =
-  natToDouble (word32Nat value) * 4.656612873077392578125e-10 - 1.0
+philoxWord32CenteredFixed : Word -> Int
+philoxWord32CenteredFixed value =
+  fixedSaturate
+    (2 * toInteger (word32Nat value) - fixedScale)
 
 philoxFirstWord : Word × (Word × (Word × Word)) -> Word
 philoxFirstWord (first , _) = first
@@ -1165,10 +1331,19 @@ philoxFirstWord (first , _) = first
 philoxSecondWord : Word × (Word × (Word × Word)) -> Word
 philoxSecondWord (_ , (second , _)) = second
 
+philoxThirdWord : Word × (Word × (Word × Word)) -> Word
+philoxThirdWord (_ , (_ , (third , _))) = third
+
+philoxFourthWord : Word × (Word × (Word × Word)) -> Word
+philoxFourthWord (_ , (_ , (_ , fourth))) = fourth
+
+{-# COMPILE AGDA2HS philoxThirdWord #-}
+{-# COMPILE AGDA2HS philoxFourthWord #-}
+
 philoxFirstUnit :
-  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Double
+  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Int
 philoxFirstUnit key0 key1 episode stepIndex site block =
-  philoxWord32UnitDouble
+  philoxWord32UnitFixed
     (philoxFirstWord
       (philox4x32Core
         (intToWord32 key0) (intToWord32 key1)
@@ -1176,96 +1351,84 @@ philoxFirstUnit key0 key1 episode stepIndex site block =
         (word32 site) (word32 block)))
 
 philoxFirstCentered :
-  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Double
+  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Int
 philoxFirstCentered key0 key1 episode stepIndex site block =
-  philoxWord32CenteredDouble
+  philoxWord32CenteredFixed
     (philoxFirstWord
       (philox4x32Core
         (intToWord32 key0) (intToWord32 key1)
         (word32 episode) (word32 stepIndex)
         (word32 site) (word32 block)))
 
-philoxFirstTwoCentered :
-  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Double × Double
-philoxFirstTwoCentered key0 key1 episode stepIndex site block =
-  let words = philox4x32Core
-        (intToWord32 key0) (intToWord32 key1)
-        (word32 episode) (word32 stepIndex)
-        (word32 site) (word32 block)
-  in (philoxWord32CenteredDouble (philoxFirstWord words) ,
-      philoxWord32CenteredDouble (philoxSecondWord words))
 
-{-# COMPILE AGDA2HS philoxWord32UnitDouble #-}
-{-# COMPILE AGDA2HS philoxWord32CenteredDouble #-}
+{-# COMPILE AGDA2HS philoxWord32UnitFixed #-}
+{-# COMPILE AGDA2HS philoxWord32CenteredFixed #-}
 {-# COMPILE AGDA2HS philoxFirstWord #-}
 {-# COMPILE AGDA2HS philoxSecondWord #-}
 {-# COMPILE AGDA2HS philoxFirstUnit #-}
 {-# COMPILE AGDA2HS philoxFirstCentered #-}
-{-# COMPILE AGDA2HS philoxFirstTwoCentered #-}
 
 
 
-absAff : Double -> Double
-absAff x = if x < 0.0 then 0.0 - x else x
 
-signAff : Double -> Double
-signAff x =
-  if x < 0.0 then 0.0 - 1.0
-  else if x > 0.0 then 1.0 else 0.0
+absAff : Int -> Int
+absAff value =
+  if value < 0 then fixedSaturate (0 - toInteger value) else value
 
-minDouble : Double -> Double -> Double
-minDouble a b = if a < b then a else b
+minFixed : Int -> Int -> Int
+minFixed left right = if left < right then left else right
 
-maxDouble : Double -> Double -> Double
-maxDouble a b = if a < b then b else a
+maxFixed : Int -> Int -> Int
+maxFixed left right = if left < right then right else left
 
 appendList : List a -> List a -> List a
 appendList [] ys = ys
 appendList (x ∷ xs) ys = x ∷ appendList xs ys
 
-listZerosDouble : Nat -> List Double
-listZerosDouble n = map (λ _ -> 0.0) (enumFromTo 1 n)
+listZerosFixed : Nat -> List Int
+listZerosFixed n = map (λ _ -> fixedZero) (enumFromTo 1 n)
 
-listSumDouble : List Double -> Double
-listSumDouble [] = 0.0
-listSumDouble (x ∷ xs) = x + listSumDouble xs
+listSumFixed : List Int -> Int
+listSumFixed [] = fixedZero
+listSumFixed (x ∷ xs) = fixedAdd x (listSumFixed xs)
 
-listAtDouble : Nat -> Double -> List Double -> Double
-listAtDouble index fallback values =
+listAtFixed : Nat -> Int -> List Int -> Int
+listAtFixed index fallback values =
   snd (foldl' advance (values , fallback) (enumFromTo 0 index))
   where
-    advance : List Double × Double -> Nat -> List Double × Double
+    advance : List Int × Int -> Nat -> List Int × Int
     advance ([] , result) _ = ([] , result)
     advance ((value ∷ rest) , result) position =
       if position == index then (rest , value) else (rest , result)
 
 {-# COMPILE AGDA2HS absAff #-}
-{-# COMPILE AGDA2HS signAff #-}
-{-# COMPILE AGDA2HS minDouble #-}
-{-# COMPILE AGDA2HS maxDouble #-}
+{-# COMPILE AGDA2HS minFixed #-}
+{-# COMPILE AGDA2HS maxFixed #-}
 {-# COMPILE AGDA2HS appendList #-}
-{-# COMPILE AGDA2HS listZerosDouble #-}
-{-# COMPILE AGDA2HS listSumDouble #-}
-{-# COMPILE AGDA2HS listAtDouble #-}
+{-# COMPILE AGDA2HS listZerosFixed #-}
+{-# COMPILE AGDA2HS listSumFixed #-}
+{-# COMPILE AGDA2HS listAtFixed #-}
 
 record Hyper : Set where
   no-eta-equality; pattern
   constructor MkHyper
   field
-    gamma lambda tau munchausenAlpha learningRate beta2 l2Decay noiseScale : Double
+    gamma lambda tau munchausenAlpha learningRate beta2 l2Decay noiseScale kellyFraction : Int
 open Hyper public
 
 withHyper :
   ∀ {a : Set} -> Hyper ->
-  (Double -> Double -> Double -> Double -> Double -> Double -> Double -> Double -> a) -> a
-withHyper (MkHyper gm la t alpha lr b2 wd sigma) k =
-  k gm la t alpha lr b2 wd sigma
+  (Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
+withHyper (MkHyper gm la t alpha lr b2 wd sigma kelly) k =
+  k gm la t alpha lr b2 wd sigma kelly
 
 {-# COMPILE AGDA2HS Hyper #-}
 {-# COMPILE AGDA2HS withHyper #-}
 
 champHyper : Hyper
-champHyper = MkHyper 1.0 0.95 1.0 1.0 0.001 0.99995 0.0001 0.5
+champHyper = MkHyper fixedOne (fixedRatio 19 20) fixedOne fixedOne
+  (fixedRatio 1 1000) (fixedRatio 19999 20000)
+  (fixedRatio 1 10000) (fixedRatio 1 2) fixedOne
 
 {-# COMPILE AGDA2HS champHyper #-}
 
@@ -1273,10 +1436,10 @@ record ParamState : Set where
   no-eta-equality; pattern
   constructor MkParam
   field
-    pWeight pTrace pEnvelope : Double
+    pWeight pTrace pEnvelope : Int
 open ParamState public
 
-withParam : ∀ {a : Set} -> ParamState -> (Double -> Double -> Double -> a) -> a
+withParam : ∀ {a : Set} -> ParamState -> (Int -> Int -> Int -> a) -> a
 withParam (MkParam w e g) k = k w e g
 
 {-# COMPILE AGDA2HS ParamState #-}
@@ -1324,6 +1487,46 @@ listLengthNat : List a -> Nat
 listLengthNat [] = 0
 listLengthNat (_ ∷ xs) = 1 + listLengthNat xs
 {-# COMPILE AGDA2HS listLengthNat #-}
+
+fixedL2AlignedLength : List Int -> List Int -> Nat
+fixedL2AlignedLength [] _ = 0
+fixedL2AlignedLength (_ ∷ _) [] = 0
+fixedL2AlignedLength (_ ∷ weights) (_ ∷ steps) =
+  suc (fixedL2AlignedLength weights steps)
+
+fixedL2WeightsWithStep :
+  Integer -> Integer -> List Int -> List Int -> List Int
+fixedL2WeightsWithStep _ _ [] _ = []
+fixedL2WeightsWithStep _ _ (_ ∷ _) [] = []
+fixedL2WeightsWithStep retention stepNumerator
+  (weight ∷ weights) (step ∷ steps) =
+  fixedL2WeightUpdateWithStep retention stepNumerator step weight ∷
+  fixedL2WeightsWithStep retention stepNumerator weights steps
+
+fixedL2Weights :
+  Integer -> Int -> List Int -> List Int -> List Int
+fixedL2Weights retention learningRate weights steps =
+  fixedL2WeightsWithStep retention (fixedL2StepNumerator learningRate)
+    weights steps
+
+@0 fixedL2SucCong : ∀ {left right : Nat} ->
+  left ≡ right -> suc left ≡ suc right
+fixedL2SucCong refl = refl
+
+@0 fixedL2WeightsBishop :
+  (retention stepNumerator : Integer) ->
+  (weights steps : List Int) ->
+  listLengthNat (fixedL2WeightsWithStep retention stepNumerator weights steps) ≡
+  fixedL2AlignedLength weights steps
+fixedL2WeightsBishop _ _ [] _ = refl
+fixedL2WeightsBishop _ _ (_ ∷ _) [] = refl
+fixedL2WeightsBishop retention stepNumerator (_ ∷ weights) (_ ∷ steps) =
+  fixedL2SucCong
+    (fixedL2WeightsBishop retention stepNumerator weights steps)
+
+{-# COMPILE AGDA2HS fixedL2AlignedLength #-}
+{-# COMPILE AGDA2HS fixedL2WeightsWithStep #-}
+{-# COMPILE AGDA2HS fixedL2Weights #-}
 
 takeNatCompat : Nat -> List a -> List a
 takeNatCompat _ [] = []
@@ -1419,13 +1622,13 @@ networkRecurrentOffset shape layer =
 {-# COMPILE AGDA2HS networkRecurrentOffset #-}
 
 data MinGruFrame : Set where
-  MkMinGruFrame : List Double -> List Double -> MinGruFrame
+  MkMinGruFrame : List Int -> List Int -> MinGruFrame
 
 {-# COMPILE AGDA2HS MinGruFrame #-}
 
 withMinGruFrame :
   ∀ {a : Set} -> MinGruFrame ->
-  (List Double -> List Double -> a) -> a
+  (List Int -> List Int -> a) -> a
 withMinGruFrame (MkMinGruFrame observation noise) k =
   k observation noise
 
@@ -1434,14 +1637,14 @@ withMinGruFrame (MkMinGruFrame observation noise) k =
 data Model : Set where
   MkModel :
     NetworkShape -> List ParamState -> List MinGruFrame ->
-    Double -> Double -> Bool -> Nat -> Model
+    Int -> Int -> Bool -> Nat -> Model
 
 {-# COMPILE AGDA2HS Model #-}
 
 withModel :
   ∀ {a : Set} -> Model ->
   (NetworkShape -> List ParamState -> List MinGruFrame ->
-   Double -> Double -> Bool -> Nat -> a) -> a
+   Int -> Int -> Bool -> Nat -> a) -> a
 withModel (MkModel shape params frames actionGap qOld hasPending action) k =
   k shape params frames actionGap qOld hasPending action
 
@@ -1458,32 +1661,32 @@ data ModelStepResult : Set where
 
 {-# COMPILE AGDA2HS ModelStepResult #-}
 
-sigmoidAff : Double -> Double
+sigmoidAff : Int -> Int
 sigmoidAff x =
-  let z = hsExpDouble (0.0 - absAff x)
-      denominator = 1.0 + z
-  in if x < 0.0 then hsDivDouble z denominator
-     else hsDivDouble 1.0 denominator
+  let z = fixedExp (fixedSub fixedZero (absAff x))
+      denominator = fixedAdd fixedOne z
+  in if x < fixedZero then fixedDiv z denominator
+     else fixedDiv fixedOne denominator
 
-sigmoidSlopeAff : Double -> Double
+sigmoidSlopeAff : Int -> Int
 sigmoidSlopeAff x =
   let probability = sigmoidAff x
-  in probability * (1.0 - probability)
+  in fixedMul probability (fixedSub fixedOne probability)
 
-pufferCandidateAff : Double -> Double
+pufferCandidateAff : Int -> Int
 pufferCandidateAff x =
-  if x < 0.0 then sigmoidAff x else x + 0.5
+  if x < fixedZero then sigmoidAff x else fixedAdd x (fixedRatio 1 2)
 
-sigmoidJet : Double -> Double × Double
+sigmoidJet : Int -> Int × Int
 sigmoidJet x = (sigmoidAff x , sigmoidSlopeAff x)
 
-pufferCandidateJet : Double -> Double × Double
+pufferCandidateJet : Int -> Int × Int
 pufferCandidateJet x =
   (pufferCandidateAff x ,
-    (if x < 0.0 then sigmoidSlopeAff x else 1.0))
+    (if x < fixedZero then sigmoidSlopeAff x else fixedOne))
 
-mulCotangentPair : Double -> Double -> Double -> Double × Double
-mulCotangentPair dy left right = (dy * right , dy * left)
+mulCotangentPair : Int -> Int -> Int -> Int × Int
+mulCotangentPair dy left right = (fixedMul dy right , fixedMul dy left)
 
 {-# COMPILE AGDA2HS sigmoidJet #-}
 {-# COMPILE AGDA2HS pufferCandidateJet #-}
@@ -1491,23 +1694,20 @@ mulCotangentPair dy left right = (dy * right , dy * left)
 
 -- Kelly's canonical full-Kelly log-wealth utility. The admissible domain is
 -- 1 + fR > 0. No clipping or finite bankruptcy sentinel is applied.
-kellyFraction : Double
-kellyFraction = 1.0
+kellyGrossWealth : Int -> Int -> Int
+kellyGrossWealth fraction simpleReturn = fixedAdd fixedOne (fixedMul fraction simpleReturn)
 
-{-# COMPILE AGDA2HS kellyFraction #-}
+kellyReturnAdmissible : Int -> Int -> Bool
+kellyReturnAdmissible fraction simpleReturn =
+  kellyGrossWealth fraction simpleReturn > fixedZero
 
-kellyGrossWealth : Double -> Double
-kellyGrossWealth simpleReturn = 1.0 + kellyFraction * simpleReturn
+kellyLogGrowth : Int -> Int -> Int
+kellyLogGrowth fraction simpleReturn =
+  fixedLog1pFallback (fixedMul fraction simpleReturn)
 
-kellyReturnAdmissible : Double -> Bool
-kellyReturnAdmissible simpleReturn = kellyGrossWealth simpleReturn > 0.0
-
-kellyLogGrowth : Double -> Double
-kellyLogGrowth simpleReturn =
-  hsLogDouble (kellyGrossWealth simpleReturn)
-
-kellyLogGrowthLoss : Double -> Double
-kellyLogGrowthLoss simpleReturn = 0.0 - kellyLogGrowth simpleReturn
+kellyLogGrowthLoss : Int -> Int -> Int
+kellyLogGrowthLoss fraction simpleReturn =
+  fixedSub fixedZero (kellyLogGrowth fraction simpleReturn)
 
 {-# COMPILE AGDA2HS sigmoidAff #-}
 {-# COMPILE AGDA2HS sigmoidSlopeAff #-}
@@ -1517,32 +1717,52 @@ kellyLogGrowthLoss simpleReturn = 0.0 - kellyLogGrowth simpleReturn
 {-# COMPILE AGDA2HS kellyLogGrowth #-}
 {-# COMPILE AGDA2HS kellyLogGrowthLoss #-}
 
--- Marsaglia's polar method. Every counter and block index is Nat.
+-- Marsaglia's polar method. Each Philox4x32 block supplies two
+-- candidate pairs. A 32-block bound preserves the previous 64-candidate cap.
+normalPolarTry : Int -> Int -> Bool × (Int × Int)
+normalPolarTry u v =
+  let radius = fixedAdd (fixedMul u u) (fixedMul v v)
+  in if radius <= fixedZero || radius >= fixedOne then
+       (False , (fixedZero , fixedZero))
+     else
+       let radialScale =
+             fixedMul (fixedRatio 2 1)
+               (fixedSub fixedZero (fixedLog radius))
+           factor = fixedSqrtRatio radialScale radius
+       in (True , (fixedMul u factor , fixedMul v factor))
+
 normalPolarAttempt :
-  List Nat -> Int -> Int -> Nat -> Nat -> Nat -> Nat -> Nat -> Double × Double
-normalPolarAttempt [] _ _ _ _ _ _ _ = (0.0 , 0.0)
-normalPolarAttempt (_ ∷ fuel) key0 key1 episode stepIndex site baseBlock attempt =
-  withPair
-    (philoxFirstTwoCentered key0 key1 episode stepIndex site (baseBlock + attempt))
-    (λ u v ->
-      let radius = u * u + v * v
-      in if radius <= 0.0 || radius >= 1.0
-           then normalPolarAttempt fuel key0 key1 episode stepIndex site
-                  baseBlock (suc attempt)
-           else
-             let factor =
-                   hsSqrtDouble
-                     (hsDivDouble (0.0 - 2.0 * hsLogDouble radius) radius)
-             in (u * factor , v * factor))
+  List Nat -> Int -> Int -> Nat -> Nat -> Nat -> Nat -> Nat -> Int × Int
+normalPolarAttempt [] _ _ _ _ _ _ _ = (fixedZero , fixedZero)
+normalPolarAttempt (_ ∷ fuel) key0 key1 episode stepIndex site baseBlock block =
+  let words = philox4x32Core
+        (intToWord32 key0) (intToWord32 key1)
+        (word32 episode) (word32 stepIndex)
+        (word32 site) (word32 (baseBlock + block))
+      firstTry =
+        normalPolarTry
+          (philoxWord32CenteredFixed (philoxFirstWord words))
+          (philoxWord32CenteredFixed (philoxSecondWord words))
+      secondTry =
+        normalPolarTry
+          (philoxWord32CenteredFixed (philoxThirdWord words))
+          (philoxWord32CenteredFixed (philoxFourthWord words))
+  in if fst firstTry then snd firstTry
+     else if fst secondTry then snd secondTry
+     else normalPolarAttempt fuel key0 key1 episode stepIndex site
+            baseBlock (suc block)
+
+{-# COMPILE AGDA2HS normalPolarTry #-}
+{-# COMPILE AGDA2HS normalPolarAttempt #-}
 
 normalMarsagliaPolarPair :
-  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Double × Double
+  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Int × Int
 normalMarsagliaPolarPair key0 key1 episode stepIndex site pairIndex =
-  normalPolarAttempt (natTokens 64) key0 key1 episode stepIndex site
-    (pairIndex * 64) 0
+  normalPolarAttempt (natTokens 32) key0 key1 episode stepIndex site
+    (pairIndex * 32) 0
 
 normalMarsagliaPolar :
-  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Double
+  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Int
 normalMarsagliaPolar key0 key1 episode stepIndex site sampleIndex =
   let pairIndex = word32Half sampleIndex
       useSecond = word32Odd sampleIndex
@@ -1550,33 +1770,65 @@ normalMarsagliaPolar key0 key1 episode stepIndex site sampleIndex =
        (normalMarsagliaPolarPair key0 key1 episode stepIndex site pairIndex)
        (λ first second -> if useSecond then second else first)
 
-signedSqrtNormal : Double -> Double
-signedSqrtNormal x = signAff x * hsSqrtDouble (absAff x)
+signedSqrtNormal : Int -> Int
+signedSqrtNormal x =
+  if x < fixedZero
+  then fixedSub fixedZero (fixedSqrt (absAff x))
+  else fixedSqrt (absAff x)
+
+factorizedNoiseFactorsFrom :
+  Int -> Int -> Nat -> Nat -> Nat -> List Nat -> List Int
+factorizedNoiseFactorsFrom _ _ _ _ _ [] = []
+factorizedNoiseFactorsFrom key0 key1 episode stepIndex site
+  (sampleIndex ∷ []) =
+  withPair
+    (normalMarsagliaPolarPair key0 key1 episode stepIndex site
+      (word32Half sampleIndex))
+    (λ first second ->
+      (if word32Odd sampleIndex
+       then signedSqrtNormal second
+       else signedSqrtNormal first) ∷ [])
+factorizedNoiseFactorsFrom key0 key1 episode stepIndex site
+  (sampleIndex ∷ nextIndex ∷ samples) =
+  withPair
+    (normalMarsagliaPolarPair key0 key1 episode stepIndex site
+      (word32Half sampleIndex))
+    (λ first second ->
+      if word32Odd sampleIndex
+      then
+        signedSqrtNormal second ∷
+          factorizedNoiseFactorsFrom key0 key1 episode stepIndex site
+            (nextIndex ∷ samples)
+      else if nextIndex == suc sampleIndex
+      then
+        signedSqrtNormal first ∷ signedSqrtNormal second ∷
+          factorizedNoiseFactorsFrom key0 key1 episode stepIndex site samples
+      else
+        signedSqrtNormal first ∷
+          factorizedNoiseFactorsFrom key0 key1 episode stepIndex site
+            (nextIndex ∷ samples))
 
 factorizedNoiseFactors :
-  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Nat -> List Double
+  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Nat -> List Int
 factorizedNoiseFactors key0 key1 episode stepIndex site index count =
-  map
-    (λ sampleIndex ->
-      signedSqrtNormal
-        (normalMarsagliaPolar key0 key1 episode stepIndex site sampleIndex))
+  factorizedNoiseFactorsFrom key0 key1 episode stepIndex site
     (networkRangeFrom index count)
 
-factorizedNoiseRow : Bool -> Double -> List Double -> List Double
+factorizedNoiseRow : Bool -> Int -> List Int -> List Int
 factorizedNoiseRow _ _ [] = []
 factorizedNoiseRow anti outputFactor (inputFactor ∷ inputs) =
-  let raw = inputFactor * outputFactor
-      value = if anti then 0.0 - raw else raw
+  let raw = fixedMul inputFactor outputFactor
+      value = if anti then fixedSub fixedZero raw else raw
   in value ∷ factorizedNoiseRow anti outputFactor inputs
 
-factorizedNoiseRows : Bool -> List Double -> List Double -> List Double
+factorizedNoiseRows : Bool -> List Int -> List Int -> List Int
 factorizedNoiseRows _ [] _ = []
 factorizedNoiseRows anti (outputFactor ∷ outputs) inputs =
   appendList (factorizedNoiseRow anti outputFactor inputs)
     (factorizedNoiseRows anti outputs inputs)
 
 factorizedMatrixNoise :
-  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Nat -> Bool -> List Double
+  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Nat -> Bool -> List Int
 factorizedMatrixNoise key0 key1 episode stepIndex site inputDim outputDim anti =
   let inputFactors =
         factorizedNoiseFactors key0 key1 episode stepIndex site zero inputDim
@@ -1587,7 +1839,7 @@ factorizedMatrixNoise key0 key1 episode stepIndex site inputDim outputDim anti =
 
 modelNoiseLayers :
   Int -> Int -> Nat -> Nat -> Nat -> NetworkShape -> Bool ->
-  List Nat -> List Double
+  List Nat -> List Int
 modelNoiseLayers _ _ _ _ _ _ _ [] = []
 modelNoiseLayers key0 key1 episode stepIndex site shape anti
   (layer ∷ layers) =
@@ -1598,7 +1850,7 @@ modelNoiseLayers key0 key1 episode stepIndex site shape anti
     (modelNoiseLayers key0 key1 episode stepIndex site shape anti layers)
 
 modelNoiseVector :
-  Int -> Int -> Nat -> Nat -> Nat -> NetworkShape -> Bool -> List Double
+  Int -> Int -> Nat -> Nat -> Nat -> NetworkShape -> Bool -> List Int
 modelNoiseVector key0 key1 episode stepIndex site shape anti =
   appendList
     (factorizedMatrixNoise key0 key1 episode stepIndex site
@@ -1609,6 +1861,7 @@ modelNoiseVector key0 key1 episode stepIndex site shape anti =
       (modelNoiseLayers key0 key1 episode stepIndex site shape anti
         (networkRange (networkRecurrentLayers shape))))
 
+{-# COMPILE AGDA2HS factorizedNoiseFactorsFrom #-}
 {-# COMPILE AGDA2HS factorizedNoiseFactors #-}
 {-# COMPILE AGDA2HS factorizedNoiseRow #-}
 {-# COMPILE AGDA2HS factorizedNoiseRows #-}
@@ -1617,34 +1870,119 @@ modelNoiseVector key0 key1 episode stepIndex site shape anti =
 
 data NoiseStream (@0 i : Size) : Set where
   NoiseNil : NoiseStream i
-  NoiseCons : Double -> (⊤ → Thunk NoiseStream i) -> NoiseStream i
+  NoiseCons : Int -> (⊤ → Thunk NoiseStream i) -> NoiseStream i
 
 {-# COMPILE AGDA2HS NoiseStream #-}
 
-optimizerNoiseStreamFrom :
-  ∀ {@0 i : Size} ->
-  Int -> Int -> Nat -> Nat -> Nat -> Bool -> Nat -> Nat -> NoiseStream i
-optimizerNoiseStreamFrom key0 key1 episode stepIndex site anti index count =
-  split2 dupNat count (λ countHead countTail →
-    if countTail < 1 then NoiseNil else λ {{countPositive}} →
-      split2 dupInt key0 (λ key0Head key0Tail →
-      split2 dupInt key1 (λ key1Head key1Tail →
-      split2 dupNat episode (λ episodeHead episodeTail →
-      split2 dupNat stepIndex (λ stepHead stepTail →
-      split2 dupNat site (λ siteHead siteTail →
-      split2 dupBool anti (λ antiHead antiTail →
-      split2 dupNat index (λ indexHead indexTail →
-        let uniform = philoxFirstCentered
-              key0Head key1Head episodeHead stepHead siteHead indexHead
-            noise = if antiHead then 0.0 - uniform else uniform
-        in NoiseCons noise
-             (λ _ → λ where
-               .Thunk.force →
-                 optimizerNoiseStreamFrom
-                   key0Tail key1Tail episodeTail stepTail siteTail antiTail
-                   (suc indexTail)
-                   ((countTail - 1) {{falseEvidence countPositive}})
-      )))))))))
+mutual
+  optimizerNoiseFromFourth :
+    ∀ {@0 i : Size} ->
+    Int -> Int -> Nat -> Nat -> Nat -> Bool -> Nat -> Nat ->
+    Word -> NoiseStream i
+  optimizerNoiseFromFourth key0 key1 episode stepIndex site anti
+    block count word =
+    split2 dupNat count (λ _ countTail ->
+      if countTail < 1 then NoiseNil else λ {{countPositive}} →
+        split2 dupBool anti (λ antiHead antiTail →
+          let uniform = philoxWord32CenteredFixed word
+              noise = if antiHead then fixedSub fixedZero uniform else uniform
+          in NoiseCons noise
+               (λ _ → λ where
+                 .Thunk.force →
+                   optimizerNoiseStreamFrom
+                     key0 key1 episode stepIndex site antiTail
+                     (suc block)
+                     ((countTail - 1) {{falseEvidence countPositive}})
+        )))
+  
+  optimizerNoiseFromThird :
+    ∀ {@0 i : Size} ->
+    Int -> Int -> Nat -> Nat -> Nat -> Bool -> Nat -> Nat ->
+    Word -> Word -> NoiseStream i
+  optimizerNoiseFromThird key0 key1 episode stepIndex site anti
+    block count word2 word3 =
+    split2 dupNat count (λ _ countTail ->
+      if countTail < 1 then NoiseNil else λ {{countPositive}} →
+        split2 dupBool anti (λ antiHead antiTail →
+          let uniform = philoxWord32CenteredFixed word2
+              noise = if antiHead then fixedSub fixedZero uniform else uniform
+          in NoiseCons noise
+               (λ _ → λ where
+                 .Thunk.force →
+                   optimizerNoiseFromFourth
+                     key0 key1 episode stepIndex site antiTail block
+                     ((countTail - 1) {{falseEvidence countPositive}})
+                     word3
+        )))
+  
+  optimizerNoiseFromSecond :
+    ∀ {@0 i : Size} ->
+    Int -> Int -> Nat -> Nat -> Nat -> Bool -> Nat -> Nat ->
+    Word -> Word -> Word -> NoiseStream i
+  optimizerNoiseFromSecond key0 key1 episode stepIndex site anti
+    block count word1 word2 word3 =
+    split2 dupNat count (λ _ countTail ->
+      if countTail < 1 then NoiseNil else λ {{countPositive}} →
+        split2 dupBool anti (λ antiHead antiTail →
+          let uniform = philoxWord32CenteredFixed word1
+              noise = if antiHead then fixedSub fixedZero uniform else uniform
+          in NoiseCons noise
+               (λ _ → λ where
+                 .Thunk.force →
+                   optimizerNoiseFromThird
+                     key0 key1 episode stepIndex site antiTail block
+                     ((countTail - 1) {{falseEvidence countPositive}})
+                     word2 word3
+        )))
+  
+  optimizerNoiseFromFirst :
+    ∀ {@0 i : Size} ->
+    Int -> Int -> Nat -> Nat -> Nat -> Bool -> Nat -> Nat ->
+    Word -> Word -> Word -> Word -> NoiseStream i
+  optimizerNoiseFromFirst key0 key1 episode stepIndex site anti
+    block count word0 word1 word2 word3 =
+    split2 dupNat count (λ _ countTail ->
+      if countTail < 1 then NoiseNil else λ {{countPositive}} →
+        split2 dupBool anti (λ antiHead antiTail →
+          let uniform = philoxWord32CenteredFixed word0
+              noise = if antiHead then fixedSub fixedZero uniform else uniform
+          in NoiseCons noise
+               (λ _ → λ where
+                 .Thunk.force →
+                   optimizerNoiseFromSecond
+                     key0 key1 episode stepIndex site antiTail block
+                     ((countTail - 1) {{falseEvidence countPositive}})
+                     word1 word2 word3
+        )))
+  
+  optimizerNoiseStreamFrom :
+    ∀ {@0 i : Size} ->
+    Int -> Int -> Nat -> Nat -> Nat -> Bool -> Nat -> Nat -> NoiseStream i
+  optimizerNoiseStreamFrom key0 key1 episode stepIndex site anti block count =
+    split2 dupNat count (λ countGuard countStream →
+      if countGuard < 1 then NoiseNil else λ {{countPositive}} →
+        split2 dupInt key0 (λ key0Core key0Tail →
+        split2 dupInt key1 (λ key1Core key1Tail →
+        split2 dupNat episode (λ episodeCore episodeTail →
+        split2 dupNat stepIndex (λ stepCore stepTail →
+        split2 dupNat site (λ siteCore siteTail →
+        split2 dupNat block (λ blockCore blockTail →
+          let words = philox4x32Core
+                (intToWord32 key0Core) (intToWord32 key1Core)
+                (word32 episodeCore) (word32 stepCore)
+                (word32 siteCore) (word32 blockCore)
+          in optimizerNoiseFromFirst
+               key0Tail key1Tail episodeTail stepTail siteTail anti
+               blockTail countStream
+               (philoxFirstWord words)
+               (philoxSecondWord words)
+               (philoxThirdWord words)
+               (philoxFourthWord words)
+        )))))))
+{-# COMPILE AGDA2HS optimizerNoiseFromFourth #-}
+{-# COMPILE AGDA2HS optimizerNoiseFromThird #-}
+{-# COMPILE AGDA2HS optimizerNoiseFromSecond #-}
+{-# COMPILE AGDA2HS optimizerNoiseFromFirst #-}
 {-# COMPILE AGDA2HS optimizerNoiseStreamFrom #-}
 
 optimizerNoiseStream :
@@ -1654,49 +1992,52 @@ optimizerNoiseStream key0 key1 episode stepIndex site anti count =
   optimizerNoiseStreamFrom key0 key1 episode stepIndex site anti zero count
 {-# COMPILE AGDA2HS optimizerNoiseStream #-}
 
+-- Algebraic decoupled-L2 fusion:
+--   θ - η·sign - η·λ·θ = (1 - η·λ)·θ - η·sign.
+-- Compute the shared retention coefficient once; each coordinate then
+-- performs only the retention multiply and displacement subtraction.
 mutual
   stoSignUpdateStream :
-    Double -> Double -> Double ->
-    List ParamState -> List Double -> NoiseStream ∞ -> List ParamState
+    Int -> Integer -> Integer ->
+    List ParamState -> List Int -> NoiseStream ∞ -> List ParamState
   stoSignUpdateStream _ _ _ [] _ _ = []
-  stoSignUpdateStream beta2 l2Decay learningRate (p ∷ ps) gradients noiseStream =
+  stoSignUpdateStream beta2 l2Retention l2StepNumerator
+    (p ∷ ps) gradients noiseStream =
     stoSignUpdateAfterParam
-      beta2 l2Decay learningRate p ps gradients noiseStream
-  
+      beta2 l2Retention l2StepNumerator p ps gradients noiseStream
+
   stoSignUpdateAfterParam :
-    Double -> Double -> Double ->
-    ParamState -> List ParamState -> List Double ->
+    Int -> Integer -> Integer ->
+    ParamState -> List ParamState -> List Int ->
     NoiseStream ∞ -> List ParamState
   stoSignUpdateAfterParam _ _ _ _ _ [] _ = []
-  stoSignUpdateAfterParam beta2 l2Decay learningRate p ps
+  stoSignUpdateAfterParam beta2 l2Retention l2StepNumerator p ps
     (gradient ∷ gradients) noiseStream =
-      stoSignUpdateAfterGradient
-        beta2 l2Decay learningRate p ps gradient gradients noiseStream
-  
+    stoSignUpdateAfterGradient
+      beta2 l2Retention l2StepNumerator p ps gradient gradients noiseStream
+
   stoSignUpdateAfterGradient :
-    Double -> Double -> Double ->
-    ParamState -> List ParamState -> Double -> List Double ->
+    Int -> Integer -> Integer ->
+    ParamState -> List ParamState -> Int -> List Int ->
     NoiseStream ∞ -> List ParamState
   stoSignUpdateAfterGradient _ _ _ _ _ _ _ NoiseNil = []
-  stoSignUpdateAfterGradient beta2 l2Decay learningRate p ps
+  stoSignUpdateAfterGradient beta2 l2Retention l2StepNumerator p ps
     gradient gradients (NoiseCons noise tail) =
-      withParam p (λ weight trace oldEnvelope →
-        let envelope = maxDouble (beta2 * oldEnvelope) (absAff gradient)
-            direction = gradient + envelope * noise
-            step = learningRate * signAff direction
-            decay = learningRate * (l2Decay * weight)
-            nextWeight = weight - step - decay
-        in MkParam nextWeight trace envelope ∷
-           stoSignUpdateStream beta2 l2Decay learningRate
-             ps gradients (force (tail tt)))
-  
+    withParam p (λ weight trace oldEnvelope →
+      let envelope = maxFixed (fixedMul beta2 oldEnvelope) (absAff gradient)
+          direction = fixedAdd gradient (fixedMul envelope noise)
+          nextWeight =
+            fixedL2WeightUpdateWithStep l2Retention l2StepNumerator direction weight
+      in MkParam nextWeight trace envelope ∷
+         stoSignUpdateStream beta2 l2Retention l2StepNumerator
+           ps gradients (force (tail tt)))
+
 uniformForPolicy :
-  Int -> Int -> Nat -> Nat -> Nat -> Bool -> Double
+  Int -> Int -> Nat -> Nat -> Nat -> Bool -> Int
 uniformForPolicy key0 key1 episode stepIndex site anti =
   let raw = philoxFirstUnit key0 key1 episode stepIndex (site + 99) 0
-  in if anti then 1.0 - raw else raw
+  in if anti then fixedSub fixedOne raw else raw
 
-{-# COMPILE AGDA2HS normalPolarAttempt #-}
 {-# COMPILE AGDA2HS normalMarsagliaPolarPair #-}
 {-# COMPILE AGDA2HS normalMarsagliaPolar #-}
 {-# COMPILE AGDA2HS signedSqrtNormal #-}
@@ -1722,8 +2063,8 @@ cotIndexOfNat n =
 {-# COMPILE AGDA2HS cotIndexOfNat #-}
 
 data CotExpr : Set where
-  CotConst : Double -> CotExpr
-  CotVar : CotIndex -> Double -> CotExpr
+  CotConst : Int -> CotExpr
+  CotVar : CotIndex -> Int -> CotExpr
   CotAdd : CotExpr -> CotExpr -> CotExpr
   CotNeg : CotExpr -> CotExpr
   CotMul : CotExpr -> CotExpr -> CotExpr
@@ -1737,9 +2078,9 @@ data CotTape : Set where
   TapeVar : CotIndex -> CotTape
   TapeAdd : CotTape -> CotTape -> CotTape
   TapeNeg : CotTape -> CotTape
-  TapeMul : CotTape -> CotTape -> Double -> Double -> CotTape
-  TapeSigmoid : CotTape -> Double -> CotTape
-  TapePufferCandidate : CotTape -> Double -> CotTape
+  TapeMul : CotTape -> CotTape -> Int -> Int -> CotTape
+  TapeSigmoid : CotTape -> Int -> CotTape
+  TapePufferCandidate : CotTape -> Int -> CotTape
 
 {-# COMPILE AGDA2HS CotTape #-}
 
@@ -1756,12 +2097,12 @@ cotFuelAdd (CotFuelSuc a) b = CotFuelSuc (cotFuelAdd a b)
 {-# COMPILE AGDA2HS cotFuelAdd #-}
 
 data CotTapeResult : Set where
-  MkCotTapeResult : CotTape -> CotFuel -> Double -> CotTapeResult
+  MkCotTapeResult : CotTape -> CotFuel -> Int -> CotTapeResult
 
 {-# COMPILE AGDA2HS CotTapeResult #-}
 
 withCotTapeResult :
-  ∀ {a : Set} -> CotTapeResult -> (CotTape -> CotFuel -> Double -> a) -> a
+  ∀ {a : Set} -> CotTapeResult -> (CotTape -> CotFuel -> Int -> a) -> a
 withCotTapeResult (MkCotTapeResult tape fuel value) k = k tape fuel value
 
 {-# COMPILE AGDA2HS withCotTapeResult #-}
@@ -1774,15 +2115,15 @@ cotTape (CotVar index value) =
 cotTape (CotAdd left right) =
   withCotTapeResult (cotTape left) (λ l lf lv ->
     withCotTapeResult (cotTape right) (λ r rf rv ->
-      MkCotTapeResult (TapeAdd l r) (CotFuelSuc (cotFuelAdd lf rf)) (lv + rv)))
+      MkCotTapeResult (TapeAdd l r) (CotFuelSuc (cotFuelAdd lf rf)) (fixedAdd lv rv)))
 cotTape (CotNeg expr) =
   withCotTapeResult (cotTape expr) (λ tape fuel value ->
-    MkCotTapeResult (TapeNeg tape) (CotFuelSuc fuel) (0.0 - value))
+    MkCotTapeResult (TapeNeg tape) (CotFuelSuc fuel) (fixedSub fixedZero value))
 cotTape (CotMul left right) =
   withCotTapeResult (cotTape left) (λ l lf lv ->
     withCotTapeResult (cotTape right) (λ r rf rv ->
       MkCotTapeResult (TapeMul l r lv rv)
-        (CotFuelSuc (cotFuelAdd lf rf)) (lv * rv)))
+        (CotFuelSuc (cotFuelAdd lf rf)) (fixedMul lv rv)))
 cotTape (CotSigmoid expr) =
   withCotTapeResult (cotTape expr) (λ tape fuel value ->
     withPair (sigmoidJet value) (λ probability slope ->
@@ -1796,26 +2137,26 @@ cotTape (CotPufferCandidate expr) =
 
 {-# COMPILE AGDA2HS cotTape #-}
 
-cotZeros : List Double -> List Double
+cotZeros : List Int -> List Int
 cotZeros [] = []
-cotZeros (_ ∷ xs) = 0.0 ∷ cotZeros xs
+cotZeros (_ ∷ xs) = fixedZero ∷ cotZeros xs
 
 {-# COMPILE AGDA2HS cotZeros #-}
 
-cotangentAccumulate : CotIndex -> Double -> List Double -> List Double
+cotangentAccumulate : CotIndex -> Int -> List Int -> List Int
 cotangentAccumulate _ _ [] = []
-cotangentAccumulate CotIndexZero dy (x ∷ xs) = (x + dy) ∷ xs
+cotangentAccumulate CotIndexZero dy (x ∷ xs) = fixedAdd x dy ∷ xs
 cotangentAccumulate (CotIndexSuc index) dy (x ∷ xs) =
   x ∷ cotangentAccumulate index dy xs
 
 {-# COMPILE AGDA2HS cotangentAccumulate #-}
 
--- Cotangent scalar arena: each Double is inserted once and addressed by Nat.
+-- Cotangent scalar arena: each Int is inserted once and addressed by Nat.
 -- Add fan-out shares the arena index; multiplication inserts two distinct
 -- cotangents, then sends only their Nat handles to downstream work items.
 cotangentWorklist :
-  CotFuel -> List Double -> List Double ->
-  List (CotTape × Nat) -> List Double
+  CotFuel -> List Int -> List Int ->
+  List (CotTape × Nat) -> List Int
 cotangentWorklist CotFuelZero acc _ _ = acc
 cotangentWorklist (CotFuelSuc _) acc _ [] = acc
 cotangentWorklist (CotFuelSuc fuel) acc arena
@@ -1824,7 +2165,7 @@ cotangentWorklist (CotFuelSuc fuel) acc arena
 cotangentWorklist (CotFuelSuc fuel) acc arena
   ((TapeVar index , ref) ∷ work) =
     cotangentWorklist fuel
-      (cotangentAccumulate index (listAtDouble ref 0.0 arena) acc)
+      (cotangentAccumulate index (listAtFixed ref fixedZero arena) acc)
       arena work
 cotangentWorklist (CotFuelSuc fuel) acc arena
   ((TapeAdd left right , ref) ∷ work) =
@@ -1833,14 +2174,14 @@ cotangentWorklist (CotFuelSuc fuel) acc arena
         ((left , leftRef) ∷ (right , rightRef) ∷ work))
 cotangentWorklist (CotFuelSuc fuel) acc arena
   ((TapeNeg child , ref) ∷ work) =
-    let value = 0.0 - listAtDouble ref 0.0 arena
+    let value = fixedSub fixedZero (listAtFixed ref fixedZero arena)
         nextRef = listLengthNat arena
     in cotangentWorklist fuel acc (appendList arena (value ∷ []))
          ((child , nextRef) ∷ work)
 cotangentWorklist (CotFuelSuc fuel) acc arena
   ((TapeMul left right lv rv , ref) ∷ work) =
     withPair
-      (mulCotangentPair (listAtDouble ref 0.0 arena) lv rv)
+      (mulCotangentPair (listAtFixed ref fixedZero arena) lv rv)
       (λ leftCot rightCot ->
         let leftRef = listLengthNat arena
             rightRef = suc leftRef
@@ -1849,20 +2190,20 @@ cotangentWorklist (CotFuelSuc fuel) acc arena
              ((left , leftRef) ∷ (right , rightRef) ∷ work))
 cotangentWorklist (CotFuelSuc fuel) acc arena
   ((TapeSigmoid child slope , ref) ∷ work) =
-    let value = listAtDouble ref 0.0 arena * slope
+    let value = fixedMul (listAtFixed ref fixedZero arena) slope
         nextRef = listLengthNat arena
     in cotangentWorklist fuel acc (appendList arena (value ∷ []))
          ((child , nextRef) ∷ work)
 cotangentWorklist (CotFuelSuc fuel) acc arena
   ((TapePufferCandidate child slope , ref) ∷ work) =
-    let value = listAtDouble ref 0.0 arena * slope
+    let value = fixedMul (listAtFixed ref fixedZero arena) slope
         nextRef = listLengthNat arena
     in cotangentWorklist fuel acc (appendList arena (value ∷ []))
          ((child , nextRef) ∷ work)
 
 {-# COMPILE AGDA2HS cotangentWorklist #-}
 
-iterativeCotangents : CotExpr -> List Double -> Double -> List Double
+iterativeCotangents : CotExpr -> List Int -> Int -> List Int
 iterativeCotangents expression zeroShape seed =
   withCotTapeResult (cotTape expression) (λ tape fuel _ ->
     cotangentWorklist fuel (cotZeros zeroShape) (seed ∷ [])
@@ -1872,7 +2213,7 @@ iterativeCotangents expression zeroShape seed =
 
 
 
-paramWeights : List ParamState -> List Double
+paramWeights : List ParamState -> List Int
 paramWeights [] = []
 paramWeights (mu ∷ sigma ∷ rest) =
   withParam mu (λ wMu _ _ ->
@@ -1886,13 +2227,13 @@ cotIndexAtParam n = cotIndexOfNat n
 
 {-# COMPILE AGDA2HS cotIndexAtParam #-}
 
-cotParamValue : Nat -> List ParamState -> Double
+cotParamValue : Nat -> List ParamState -> Int
 cotParamValue index params =
-  listAtDouble index 0.0 (paramWeights params)
+  listAtFixed index fixedZero (paramWeights params)
 
 {-# COMPILE AGDA2HS cotParamValue #-}
 
-cotNoisyWeight : Nat -> Double -> List ParamState -> CotExpr
+cotNoisyWeight : Nat -> Int -> List ParamState -> CotExpr
 cotNoisyWeight index noise params =
   let muIndex = index * 2
       sigmaIndex = muIndex + 1
@@ -1905,18 +2246,18 @@ cotNoisyWeight index noise params =
 
 {-# COMPILE AGDA2HS cotNoisyWeight #-}
 
-cotFrameNoise : Nat -> List Double -> Double
-cotFrameNoise index noise = listAtDouble index 0.0 noise
+cotFrameNoise : Nat -> List Int -> Int
+cotFrameNoise index noise = listAtFixed index fixedZero noise
 
 {-# COMPILE AGDA2HS cotFrameNoise #-}
 
-mapCotConst : List Double -> List CotExpr
+mapCotConst : List Int -> List CotExpr
 mapCotConst [] = []
 mapCotConst (value ∷ values) =
   CotConst value ∷ mapCotConst values
 
 cotLinearRowFrom :
-  List ParamState -> List Double -> Nat -> Nat -> Nat -> Nat ->
+  List ParamState -> List Int -> Nat -> Nat -> Nat -> Nat ->
   List CotExpr -> CotExpr -> CotExpr
 cotLinearRowFrom _ _ _ _ _ _ [] total = total
 cotLinearRowFrom params noise offset inputWidth outputRow inputIndex
@@ -1929,14 +2270,14 @@ cotLinearRowFrom params noise offset inputWidth outputRow inputIndex
        (suc inputIndex) values nextTotal
 
 cotLinearRow :
-  List ParamState -> List Double -> Nat -> Nat -> Nat ->
+  List ParamState -> List Int -> Nat -> Nat -> Nat ->
   List CotExpr -> CotExpr
 cotLinearRow params noise offset inputWidth outputRow input =
   cotLinearRowFrom params noise offset inputWidth outputRow zero input
-    (CotConst 0.0)
+    (CotConst fixedZero)
 
 cotLinearVectorFrom :
-  List ParamState -> List Double -> Nat -> Nat ->
+  List ParamState -> List Int -> Nat -> Nat ->
   List Nat -> List CotExpr -> List CotExpr
 cotLinearVectorFrom _ _ _ _ [] _ = []
 cotLinearVectorFrom params noise offset inputWidth (row ∷ rows) input =
@@ -1944,7 +2285,7 @@ cotLinearVectorFrom params noise offset inputWidth (row ∷ rows) input =
   cotLinearVectorFrom params noise offset inputWidth rows input
 
 cotLinearVector :
-  List ParamState -> List Double -> Nat -> Nat -> Nat ->
+  List ParamState -> List Int -> Nat -> Nat -> Nat ->
   List CotExpr -> List CotExpr
 cotLinearVector params noise offset inputWidth outputWidth input =
   cotLinearVectorFrom params noise offset inputWidth
@@ -1958,7 +2299,7 @@ cotEncoderExpr params shape frame =
       (networkHiddenDim shape) (mapCotConst observation))
 
 cotMinGruLayerUnits :
-  List ParamState -> List Double -> Nat -> Nat ->
+  List ParamState -> List Int -> Nat -> Nat ->
   List Nat -> List CotExpr -> List CotExpr -> List CotExpr ->
   List CotExpr × List CotExpr
 cotMinGruLayerUnits _ _ _ _ [] _ _ _ = ([] , [])
@@ -1984,7 +2325,7 @@ cotMinGruLayerUnits params noise offset hiddenWidth
         CotAdd
           (CotMul highway nextState)
           (CotMul
-            (CotAdd (CotConst 1.0) (CotNeg highway))
+            (CotAdd (CotConst fixedOne) (CotNeg highway))
             inputUnit)
   in withPair
        (cotMinGruLayerUnits params noise offset hiddenWidth units
@@ -1994,7 +2335,7 @@ cotMinGruLayerUnits params noise offset hiddenWidth
 cotMinGruLayerUnits _ _ _ _ _ _ _ _ = ([] , [])
 
 cotMinGruLayerStep :
-  List ParamState -> NetworkShape -> List Double -> Nat ->
+  List ParamState -> NetworkShape -> List Int -> Nat ->
   List CotExpr -> List CotExpr -> List CotExpr × List CotExpr
 cotMinGruLayerStep params shape noise layer previousState input =
   cotMinGruLayerUnits params noise
@@ -2004,7 +2345,7 @@ cotMinGruLayerStep params shape noise layer previousState input =
     previousState input input
 
 cotMinGruLayers :
-  List ParamState -> NetworkShape -> List Double -> Nat ->
+  List ParamState -> NetworkShape -> List Int -> Nat ->
   List (List CotExpr) -> List CotExpr ->
   List (List CotExpr) × List CotExpr
 cotMinGruLayers _ _ _ _ [] input = ([] , input)
@@ -2029,7 +2370,7 @@ cotMinGruSequenceStep params shape previousStates frame =
       (cotEncoderExpr params shape frame))
 
 cotZerosExpr : Nat -> List CotExpr
-cotZerosExpr count = networkReplicate count (CotConst 0.0)
+cotZerosExpr count = networkReplicate count (CotConst fixedZero)
 
 minGruInitialStates : NetworkShape -> List (List CotExpr)
 minGruInitialStates shape =
@@ -2079,7 +2420,7 @@ minGruSequenceQExpr params shape frames action =
         (networkHiddenDim shape) action
         (minGruSequenceOutputExpr params shape frames)))
 
-evalCotExpr : CotExpr -> Double
+evalCotExpr : CotExpr -> Int
 evalCotExpr expression =
   withCotTapeResult (cotTape expression) (λ _ _ value -> value)
 
@@ -2103,121 +2444,121 @@ evalCotExpr expression =
 {-# COMPILE AGDA2HS evalCotExpr #-}
 
 minGruSequenceQValue :
-  List ParamState -> NetworkShape -> List MinGruFrame -> Nat -> Double
+  List ParamState -> NetworkShape -> List MinGruFrame -> Nat -> Int
 minGruSequenceQValue params shape frames action =
   evalCotExpr (minGruSequenceQExpr params shape frames action)
 
 minGruSequenceQValues :
   List ParamState -> NetworkShape -> List MinGruFrame -> List Nat ->
-  List Double
+  List Int
 minGruSequenceQValues _ _ _ [] = []
 minGruSequenceQValues params shape frames (action ∷ actions) =
   minGruSequenceQValue params shape frames action ∷
   minGruSequenceQValues params shape frames actions
 
 minGruSequenceCotangents :
-  List ParamState -> NetworkShape -> List MinGruFrame -> Nat -> List Double
+  List ParamState -> NetworkShape -> List MinGruFrame -> Nat -> List Int
 minGruSequenceCotangents params shape frames action =
   iterativeCotangents
     (minGruSequenceQExpr params shape frames action)
-    (listZerosDouble (listLengthNat params))
-    1.0
+    (listZerosFixed (listLengthNat params))
+    fixedOne
 
 {-# COMPILE AGDA2HS minGruSequenceQValue #-}
 {-# COMPILE AGDA2HS minGruSequenceQValues #-}
 {-# COMPILE AGDA2HS minGruSequenceCotangents #-}
 
 data SparseAction : Set where
-  MkSparseAction : Nat -> Double -> Double -> SparseAction
+  MkSparseAction : Nat -> Int -> Int -> SparseAction
 
 {-# COMPILE AGDA2HS SparseAction #-}
 
 withSparseAction :
-  ∀ {a : Set} -> SparseAction -> (Nat -> Double -> Double -> a) -> a
+  ∀ {a : Set} -> SparseAction -> (Nat -> Int -> Int -> a) -> a
 withSparseAction (MkSparseAction action score probability) k =
   k action score probability
 
 {-# COMPILE AGDA2HS withSparseAction #-}
 
-sortInsertDesc : Double -> List Double -> List Double
+sortInsertDesc : Int -> List Int -> List Int
 sortInsertDesc value [] = value ∷ []
 sortInsertDesc value (x ∷ xs) =
   if x < value then value ∷ x ∷ xs else x ∷ sortInsertDesc value xs
 
-sortDescDouble : List Double -> List Double
-sortDescDouble [] = []
-sortDescDouble (x ∷ xs) = sortInsertDesc x (sortDescDouble xs)
+sortDescFixed : List Int -> List Int
+sortDescFixed [] = []
+sortDescFixed (x ∷ xs) = sortInsertDesc x (sortDescFixed xs)
 
-sparseThresholdDesc : Double -> Nat -> List Double -> Double
+sparseThresholdDesc : Int -> Nat -> List Int -> Int
 sparseThresholdDesc total support [] =
   if natLeBool 1 support then
-    hsDivDouble (total - 1.0) (natToDouble support)
-  else 0.0
+    fixedDiv (fixedSub total fixedOne) (natToFixed support)
+  else fixedZero
 sparseThresholdDesc total support (x ∷ xs) =
   let candidate =
-        hsDivDouble (total + x - 1.0) (natToDouble (suc support))
+        fixedDiv (fixedSub (fixedAdd total x) fixedOne) (natToFixed (suc support))
   in if x > candidate
-       then sparseThresholdDesc (total + x) (suc support) xs
+       then sparseThresholdDesc (fixedAdd total x) (suc support) xs
        else if natLeBool 1 support then
-              hsDivDouble (total - 1.0) (natToDouble support)
-            else 0.0
+              fixedDiv (fixedSub total fixedOne) (natToFixed support)
+            else fixedZero
 
 {-# COMPILE AGDA2HS sparseThresholdDesc #-}
 
-sparseRawProbs : Double -> List Double -> List Double
+sparseRawProbs : Int -> List Int -> List Int
 sparseRawProbs _ [] = []
 sparseRawProbs tau (q ∷ qs) =
-  maxDouble 0.0 (q - tau) ∷ sparseRawProbs tau qs
+  maxFixed fixedZero (fixedSub q tau) ∷ sparseRawProbs tau qs
 
 {-# COMPILE AGDA2HS sparseRawProbs #-}
 
-scaleSparseProbs : Double -> List Double -> List Double
+scaleSparseProbs : Int -> List Int -> List Int
 scaleSparseProbs _ [] = []
 scaleSparseProbs total (p ∷ ps) =
-  hsDivDouble p total ∷ scaleSparseProbs total ps
+  fixedDiv p total ∷ scaleSparseProbs total ps
 
 {-# COMPILE AGDA2HS scaleSparseProbs #-}
 
-addSparseResidual : Double -> List Double -> List Double
+addSparseResidual : Int -> List Int -> List Int
 addSparseResidual _ [] = []
 addSparseResidual residual (p ∷ ps) =
-  if p > 0.0 then (p + residual) ∷ ps
+  if p > fixedZero then fixedAdd p residual ∷ ps
   else p ∷ addSparseResidual residual ps
 
 {-# COMPILE AGDA2HS addSparseResidual #-}
 
-normalizeSparseProbs : List Double -> List Double
+normalizeSparseProbs : List Int -> List Int
 normalizeSparseProbs [] = []
 normalizeSparseProbs (first ∷ rest) =
   let raw = first ∷ rest
-      total = first + listSumDouble rest
-  in if total <= 0.0 then 1.0 ∷ listZerosDouble (listLengthNat rest)
+      total = fixedAdd first (listSumFixed rest)
+  in if total <= fixedZero then fixedOne ∷ listZerosFixed (listLengthNat rest)
      else
        let scaled = scaleSparseProbs total raw
-           residual = 1.0 - listSumDouble scaled
+           residual = fixedSub fixedOne (listSumFixed scaled)
        in addSparseResidual residual scaled
 
 {-# COMPILE AGDA2HS normalizeSparseProbs #-}
 
-sparsemaxProbsAff : List Double -> List Double
+sparsemaxProbsAff : List Int -> List Int
 sparsemaxProbsAff [] = []
 sparsemaxProbsAff scores =
-  let sorted = sortDescDouble scores
-      threshold = sparseThresholdDesc 0.0 0 sorted
+  let sorted = sortDescFixed scores
+      threshold = sparseThresholdDesc fixedZero 0 sorted
   in normalizeSparseProbs (sparseRawProbs threshold scores)
 
 {-# COMPILE AGDA2HS sortInsertDesc #-}
-{-# COMPILE AGDA2HS sortDescDouble #-}
+{-# COMPILE AGDA2HS sortDescFixed #-}
 {-# COMPILE AGDA2HS sparsemaxProbsAff #-}
 
 sampleSparseGo :
-  List Double -> List Double -> Nat -> Double -> Double ->
-  Double -> Double -> SparseAction
+  List Int -> List Int -> Nat -> Int -> Int ->
+  Int -> Int -> SparseAction
 sampleSparseGo [] [] action _ _ lastScore lastProb =
   MkSparseAction action lastScore lastProb
 sampleSparseGo (score ∷ scores) (prob ∷ probs)
   action uniform cumulative lastScore lastProb =
-  let nextCumulative = cumulative + prob
+  let nextCumulative = fixedAdd cumulative prob
   in if uniform < nextCumulative then MkSparseAction action score prob
      else sampleSparseGo scores probs (action + 1)
             uniform nextCumulative score prob
@@ -2227,31 +2568,31 @@ sampleSparseGo _ _ action _ _ lastScore lastProb =
 {-# COMPILE AGDA2HS sampleSparseGo #-}
 
 sampleSparsemaxAff :
-  Double -> List Double -> List Double -> SparseAction
+  Int -> List Int -> List Int -> SparseAction
 sampleSparsemaxAff uniform scores probabilities =
-  sampleSparseGo scores probabilities 0 uniform 0.0 0.0 0.0
+  sampleSparseGo scores probabilities 0 uniform fixedZero fixedZero fixedZero
 
 {-# COMPILE AGDA2HS sampleSparsemaxAff #-}
 
-scaleSparseScores : Double -> List Double -> List Double
+scaleSparseScores : Int -> List Int -> List Int
 scaleSparseScores _ [] = []
 scaleSparseScores tau (q ∷ qs) =
-  hsDivDouble q tau ∷ scaleSparseScores tau qs
+  fixedDiv q tau ∷ scaleSparseScores tau qs
 
 {-# COMPILE AGDA2HS scaleSparseScores #-}
 
-sparseExpectedActionValue : List Double -> List Double -> Double
-sparseExpectedActionValue [] _ = 0.0
-sparseExpectedActionValue _ [] = 0.0
+sparseExpectedActionValue : List Int -> List Int -> Int
+sparseExpectedActionValue [] _ = fixedZero
+sparseExpectedActionValue _ [] = fixedZero
 sparseExpectedActionValue (q ∷ qs) (probability ∷ probabilities) =
-  q * probability + sparseExpectedActionValue qs probabilities
+  fixedAdd (fixedMul q probability) (sparseExpectedActionValue qs probabilities)
 
 {-# COMPILE AGDA2HS sparseExpectedActionValue #-}
 
-initialParamStates : List Double -> List Double -> List ParamState
+initialParamStates : List Int -> List Int -> List ParamState
 initialParamStates [] [] = []
 initialParamStates (mean ∷ means) (sigma ∷ sigmas) =
-  MkParam mean 0.0 0.0 ∷ MkParam sigma 0.0 0.0 ∷
+  MkParam mean fixedZero fixedZero ∷ MkParam sigma fixedZero fixedZero ∷
   initialParamStates means sigmas
 initialParamStates _ _ = []
 
@@ -2346,7 +2687,7 @@ sparseMaskKeepNext seed layer index slots selected =
   let randomUnit =
         philoxFirstUnit seed (seed + 2654435769) layer zero zero index
       threshold =
-        hsDivDouble (natToDouble selected) (natToDouble slots)
+        fixedDiv (natToFixed selected) (natToFixed slots)
   in randomUnit < threshold
 
 {-# COMPILE AGDA2HS sparseMaskKeepNext #-}
@@ -2475,60 +2816,60 @@ sparseNetworkSigmaParameterBits = sparseNetworkMaskBits
 {-# COMPILE AGDA2HS sparseNetworkParameterBits #-}
 {-# COMPILE AGDA2HS sparseNetworkSigmaParameterBits #-}
 
-applySparseMask : List Bool -> List Double -> List Double
+applySparseMask : List Bool -> List Int -> List Int
 applySparseMask [] [] = []
 applySparseMask (True ∷ masks) (weight ∷ weights) =
   weight ∷ applySparseMask masks weights
 applySparseMask (False ∷ masks) (_ ∷ weights) =
-  0.0 ∷ applySparseMask masks weights
+  fixedZero ∷ applySparseMask masks weights
 applySparseMask _ _ = []
 
 {-# COMPILE AGDA2HS applySparseMask #-}
 
--- LeCun-uniform initialization is evaluated in native Double arithmetic.
-uniformInitValue : Int -> Nat -> Nat -> Double
+-- LeCun-uniform initialization is evaluated in native Int arithmetic.
+uniformInitValue : Int -> Nat -> Nat -> Int
 uniformInitValue seed index fanIn =
   let centered =
         philoxFirstCentered seed (seed + 2654435769) zero zero 701 index
       safeFanIn = if natLeBool 1 fanIn then fanIn else 1
       scale =
-        hsSqrtDouble (hsDivDouble 3.0 (natToDouble safeFanIn))
-  in centered * scale
+        fixedSqrt (fixedDiv (fixedRatio 3 1) (natToFixed safeFanIn))
+  in fixedMul centered scale
 
 matrixMeanValuesFrom :
-  Int -> Nat -> Nat -> Nat -> List Double
+  Int -> Nat -> Nat -> Nat -> List Int
 matrixMeanValuesFrom seed index fanIn slots =
   map (λ offset -> uniformInitValue seed (index + offset) fanIn)
     (networkRange slots)
 
 networkMeanValuesFrom :
-  Int -> Nat -> List Nat -> List Nat -> List Double
+  Int -> Nat -> List Nat -> List Nat -> List Int
 networkMeanValuesFrom _ _ [] [] = []
 networkMeanValuesFrom seed index (slots ∷ slotGroups) (fanIn ∷ fanIns) =
   appendList (matrixMeanValuesFrom seed index fanIn slots)
     (networkMeanValuesFrom seed (index + slots) slotGroups fanIns)
 networkMeanValuesFrom _ _ _ _ = []
 
-networkMeanValues : Int -> NetworkShape -> List Double
+networkMeanValues : Int -> NetworkShape -> List Int
 networkMeanValues seed shape =
   networkMeanValuesFrom seed zero
     (networkMatrixSlots shape) (networkMatrixFanIns shape)
 
-matrixSigmaValues : Double -> Nat -> Nat -> List Double
+matrixSigmaValues : Int -> Nat -> Nat -> List Int
 matrixSigmaValues noiseScale fanIn slots =
   networkReplicate slots
-    (hsDivDouble noiseScale
-      (hsSqrtDouble (natToDouble (networkMaxNat 1 fanIn))))
+    (fixedDiv noiseScale
+      (fixedSqrt (natToFixed (networkMaxNat 1 fanIn))))
 
 networkSigmaValuesFrom :
-  Double -> List Nat -> List Nat -> List Double
+  Int -> List Nat -> List Nat -> List Int
 networkSigmaValuesFrom _ [] [] = []
 networkSigmaValuesFrom noiseScale (slots ∷ slotGroups) (fanIn ∷ fanIns) =
   appendList (matrixSigmaValues noiseScale fanIn slots)
     (networkSigmaValuesFrom noiseScale slotGroups fanIns)
 networkSigmaValuesFrom _ _ _ = []
 
-networkSigmaValues : Double -> NetworkShape -> List Double
+networkSigmaValues : Int -> NetworkShape -> List Int
 networkSigmaValues noiseScale shape =
   networkSigmaValuesFrom noiseScale
     (networkMatrixSlots shape) (networkMatrixFanIns shape)
@@ -2549,13 +2890,13 @@ finishSparseInit shape h seed total retained
   (SparseNetworkMaskReady mask) =
   if sparseNetworkSlots mask == total
   then if sparseNetworkRetainedCount mask == retained
-       then withHyper h (λ _ _ _ _ _ _ _ noiseScale ->
+       then withHyper h (λ _ _ _ _ _ _ _ noiseScale _ ->
          let meanMask = sparseNetworkParameterBits mask
              sigmaMask = sparseNetworkSigmaParameterBits mask
              means = applySparseMask meanMask (networkMeanValues seed shape)
              sigmas = applySparseMask sigmaMask (networkSigmaValues noiseScale shape)
              params = initialParamStates means sigmas
-         in SparseInitReady (MkModel shape params [] 0.0 0.0 False 0))
+         in SparseInitReady (MkModel shape params [] fixedZero fixedZero False 0))
        else SparseInitMaskUnavailable total retained
   else SparseInitMaskUnavailable total retained
 
@@ -2580,31 +2921,31 @@ initModel shape h seed =
 
 {-# COMPILE AGDA2HS uniformInitValue #-}
 
-sumTraceDot : List ParamState -> List Double -> Double
-sumTraceDot [] _ = 0.0
-sumTraceDot (_ ∷ _) [] = 0.0
+sumTraceDot : List ParamState -> List Int -> Int
+sumTraceDot [] _ = fixedZero
+sumTraceDot (_ ∷ _) [] = fixedZero
 sumTraceDot (p ∷ ps) (g ∷ gs) =
-  withParam p (λ _ trace _ -> trace * g + sumTraceDot ps gs)
+  withParam p (λ _ trace _ -> fixedAdd (fixedMul trace g) (sumTraceDot ps gs))
 
 dutchTraceParams :
-  Double -> Double -> List ParamState -> List Double -> List ParamState
+  Int -> Int -> List ParamState -> List Int -> List ParamState
 dutchTraceParams _ _ [] _ = []
 dutchTraceParams _ _ (_ ∷ _) [] = []
 dutchTraceParams gammaLambda correction (p ∷ ps) (g ∷ gs) =
   withParam p (λ w trace envelope ->
     MkParam w
-      (gammaLambda * trace + correction * g)
+      (fixedAdd (fixedMul gammaLambda trace) (fixedMul correction g))
       envelope ∷ dutchTraceParams gammaLambda correction ps gs)
 
 -- StoSignSGD performs descent (weight - lr*sign(gradient)). Negate
 -- the True-Online SARSA ascent increment to supply an actual loss gradient.
 trueOnlineLossGradient :
-  Double -> Double -> List ParamState -> List Double -> List Double
+  Int -> Int -> List ParamState -> List Int -> List Int
 trueOnlineLossGradient _ _ [] _ = []
 trueOnlineLossGradient _ _ (_ ∷ _) [] = []
 trueOnlineLossGradient scale qDiff (p ∷ ps) (g ∷ gs) =
   withParam p (λ _ trace _ ->
-    (qDiff * g - scale * trace) ∷
+    (fixedSub (fixedMul qDiff g) (fixedMul scale trace)) ∷
       trueOnlineLossGradient scale qDiff ps gs)
 
 
@@ -2612,30 +2953,34 @@ clearDutchTraces : List ParamState -> List ParamState
 clearDutchTraces [] = []
 clearDutchTraces (p ∷ ps) =
   withParam p (λ weight _ envelope ->
-    MkParam weight 0.0 envelope ∷ clearDutchTraces ps)
+    MkParam weight fixedZero envelope ∷ clearDutchTraces ps)
 
 updateTrueOnlineTransition :
   Hyper -> Int -> Int -> Nat -> Nat -> Nat -> Bool ->
-  Double -> Double -> Double -> Double -> Double -> Double ->
-  List Double -> List ParamState -> List ParamState
+  Int -> Int -> Int -> Int -> Int -> Int ->
+  List Int -> List ParamState -> List ParamState
 updateTrueOnlineTransition h key0 key1 episode stepIndex site anti
   reward currentQ previousActionGap qOld nextQ nextActionGap currentGradient params =
-  withHyper h (λ gamma lambda tau alpha learningRate beta2 l2Decay _ ->
-    let previousMunch = alpha * previousActionGap
-        nextMunch = alpha * nextActionGap
-        kellyReward = kellyLogGrowth reward
-        delta = kellyReward + previousMunch
-                  + gamma * (nextQ - nextMunch) - currentQ
-        qDifference = currentQ - qOld
-        gammaLambda = gamma * lambda
+  withHyper h (λ gamma lambda tau alpha learningRate beta2 l2Decay _ kellyFraction ->
+    let previousMunch = fixedMul alpha previousActionGap
+        nextMunch = fixedMul alpha nextActionGap
+        kellyReward = kellyLogGrowth kellyFraction reward
+        delta = fixedSub
+                  (fixedAdd kellyReward
+                    (fixedAdd previousMunch (fixedMul gamma (fixedSub nextQ nextMunch))))
+                  currentQ
+        qDifference = fixedSub currentQ qOld
+        gammaLambda = fixedMul gamma lambda
         traceDot = sumTraceDot params currentGradient
-        correction = 1.0 - (learningRate * gammaLambda) * traceDot
+        correction = fixedSub fixedOne (fixedMul (fixedMul learningRate gammaLambda) traceDot)
         traceNext = dutchTraceParams gammaLambda correction params currentGradient
         lossGradient = trueOnlineLossGradient
-          (delta + qDifference) qDifference traceNext currentGradient
+          (fixedAdd delta qDifference) qDifference traceNext currentGradient
         optimizerNoise = optimizerNoiseStream key0 key1 episode stepIndex
           (site + 17) anti (listLengthNat params)
-    in stoSignUpdateStream beta2 l2Decay learningRate
+    in stoSignUpdateStream beta2
+         (fixedL2RetentionNumerator learningRate l2Decay)
+         (fixedL2StepNumerator learningRate)
          traceNext lossGradient optimizerNoise)
 
 {-# COMPILE AGDA2HS sumTraceDot #-}
@@ -2647,7 +2992,7 @@ updateTrueOnlineTransition h key0 key1 episode stepIndex site anti
 stepModelRaw :
   Hyper -> Model ->
   Int -> Int -> Nat -> Nat -> Nat ->
-  List Double -> Double ->
+  List Int -> Int ->
   Bool -> Bool -> ModelStepResult
 stepModelRaw h model key0 key1 episode stepIndex noiseSite
   observation reward terminal anti =
@@ -2657,22 +3002,22 @@ stepModelRaw h model key0 key1 episode stepIndex noiseSite
       (let currentQ =
              if hasPending
                then minGruSequenceQValue params shape history previousAction
-               else 0.0
+               else fixedZero
            currentGradient =
              if hasPending
                then minGruSequenceCotangents params shape history previousAction
-               else listZerosDouble (listLengthNat params)
+               else listZerosFixed (listLengthNat params)
            paramsUpdated =
              if hasPending
                then updateTrueOnlineTransition h key0 key1 episode stepIndex
                       noiseSite anti reward currentQ previousActionGap qOld
-                      0.0 0.0 currentGradient params
+                      fixedZero fixedZero currentGradient params
                else params
        in ModelStepReady
             (MkModel shape (clearDutchTraces paramsUpdated) []
-              0.0 0.0 False 0))
+              fixedZero fixedZero False 0))
     else if listLengthNat observation == networkObservationDim shape then
-      withHyper h (λ _ _ tau _ _ _ _ _ ->
+      withHyper h (λ _ _ tau _ _ _ _ _ _ ->
         let noiseVector =
               modelNoiseVector key0 key1 episode zero noiseSite shape anti
             frame = MkMinGruFrame observation noiseVector
@@ -2688,15 +3033,15 @@ stepModelRaw h model key0 key1 episode stepIndex noiseSite
         in withSparseAction sampled (λ action score probability ->
              let actionValueMean =
                    sparseExpectedActionValue scores probabilities
-                 actionGap = score - actionValueMean
+                 actionGap = fixedSub score actionValueMean
                  previousCurrentQ =
                    if hasPending
                      then minGruSequenceQValue params shape history previousAction
-                     else 0.0
+                     else fixedZero
                  previousGradient =
                    if hasPending
                      then minGruSequenceCotangents params shape history previousAction
-                     else listZerosDouble (listLengthNat params)
+                     else listZerosFixed (listLengthNat params)
                  paramsNext =
                    if hasPending
                      then updateTrueOnlineTransition h key0 key1 episode
@@ -2706,7 +3051,7 @@ stepModelRaw h model key0 key1 episode stepIndex noiseSite
                      else params
              in ModelStepReady
                   (MkModel shape paramsNext historyNow actionGap
-                    (if hasPending then score else 0.0)
+                    (if hasPending then score else fixedZero)
                     True action)))
     else
       ModelStepObservationSizeMismatch
@@ -2718,7 +3063,7 @@ stepModelConnected :
   (@0 semantics : CanonicalLearnerSemantics) ->
   Hyper ->
   Int -> Int -> Nat -> Nat -> Nat ->
-  List Double -> Double ->
+  List Int -> Int ->
   Bool -> Bool -> Model -> ModelStepResult
 stepModelConnected _ h key0 key1 episode stepIndex noiseSite
   observation reward terminal anti model =
@@ -2729,7 +3074,7 @@ stepModelConnectedCRN :
   (@0 semantics : CanonicalLearnerSemantics) ->
   Hyper ->
   Int -> Int -> Nat -> Nat -> Nat ->
-  List Double -> Double ->
+  List Int -> Int ->
   Bool -> Bool -> Model -> ModelStepResult
 stepModelConnectedCRN = stepModelConnected
 
@@ -2822,6 +3167,7 @@ learnerBendManifest = record
       ∷ quote networkDecoderOffset
       ∷ quote networkRecurrentOffset
       ∷ quote ModelStepResult
+      ∷ quote factorizedNoiseFactorsFrom
       ∷ quote factorizedNoiseFactors
       ∷ quote factorizedNoiseRow
       ∷ quote factorizedNoiseRows
@@ -2856,33 +3202,53 @@ learnerBendManifest = record
       ∷ quote dupInteger
       ∷ quote dupNat
       ∷ quote dupBool
-      ∷ quote philoxWord32UnitDouble
+      ∷ quote natToFixed
+      ∷ quote philoxWord32UnitFixed
+      ∷ quote philoxWord32CenteredFixed
+      ∷ quote fixedScale
+      ∷ quote fixedScaleSquared
+      ∷ quote fixedMaxInteger
+      ∷ quote fixedMinInteger
+      ∷ quote fixedZero
+      ∷ quote fixedOne
+      ∷ quote fixedSaturate
+      ∷ quote fixedRatio
+      ∷ quote fixedMul
+      ∷ quote fixedDiv
+      ∷ quote fixedAdd
+      ∷ quote fixedSub
+      ∷ quote fixedIntegerSqrt
+      ∷ quote fixedSqrt
+      ∷ quote fixedSqrtRatio
+      ∷ quote fixedToDouble
+      ∷ quote fixedFromDouble
+      ∷ quote fixedExp
+      ∷ quote fixedLog
+      ∷ quote fixedLog1pFallback
+      ∷ quote fixedL2RetentionNumerator
+      ∷ quote fixedL2StepNumerator
+      ∷ quote fixedL2WeightUpdateWithStep
+      ∷ quote fixedL2WeightUpdate
       ∷ quote Haskell.Prelude.wordToInteger
-      ∷ quote natToDouble
+      ∷ quote Haskell.Prelude.toInteger
+      ∷ quote Haskell.Prelude.integerToInt
+      ∷ quote Haskell.Prelude.quot
       ∷ quote primFloatTimes
       ∷ quote primFloatMinus
-      ∷ quote philoxWord32CenteredDouble
       ∷ quote philoxFirstWord
       ∷ quote philoxSecondWord
       ∷ quote philoxFirstUnit
       ∷ quote philoxFirstCentered
-      ∷ quote philoxFirstTwoCentered
-      ∷ quote hsDivDouble
       ∷ quote hsExpDouble
       ∷ quote hsLogDouble
-      ∷ quote hsSqrtDouble
+      ∷ quote hsLog1pDouble
+      ∷ quote hsLog1pDouble
       ∷ quote absAff
-      ∷ quote signAff
-      ∷ quote minDouble
-      ∷ quote maxDouble
-      ∷ quote listZerosDouble
-      ∷ quote listSumDouble
-      ∷ quote listAtDouble
-      ∷ quote kellyFraction
       ∷ quote kellyGrossWealth
       ∷ quote kellyReturnAdmissible
       ∷ quote kellyLogGrowth
       ∷ quote kellyLogGrowthLoss
+      ∷ quote normalPolarTry
       ∷ quote normalPolarAttempt
       ∷ quote normalMarsagliaPolarPair
       ∷ quote normalMarsagliaPolar
@@ -2890,10 +3256,15 @@ learnerBendManifest = record
       ∷ quote modelNoiseVector
       ∷ quote optimizerNoiseStream
       ∷ quote optimizerNoiseStreamFrom
+      ∷ quote optimizerNoiseFromFirst
+      ∷ quote optimizerNoiseFromSecond
+      ∷ quote optimizerNoiseFromThird
+      ∷ quote optimizerNoiseFromFourth
+      ∷ quote philoxThirdWord
+      ∷ quote philoxFourthWord
       ∷ quote stoSignUpdateStream
       ∷ quote stoSignUpdateAfterParam
       ∷ quote stoSignUpdateAfterGradient
-      ∷ quote sortDescDouble
       ∷ quote CotMul
       ∷ quote TapeMul
       ∷ quote listLengthNat
@@ -2901,7 +3272,11 @@ learnerBendManifest = record
       ∷ quote philoxWordsToInt
       ∷ quote philoxWord32ToInt
       ∷ quote Haskell.Prelude.integerToInt
+      ∷ quote Haskell.Prelude.toInteger
+      ∷ quote Haskell.Prelude.quot
       ∷ quote Haskell.Prelude.Integer.pos
+      ∷ quote Haskell.Prelude.Integer.negsuc
+      ∷ quote Haskell.Prelude.Integer.negsuc
       ∷ quote intToWord32
       ∷ quote unsafeIntToNat
       ∷ quote philox4x32Core
@@ -2918,6 +3293,24 @@ learnerBendManifest = record
       ∷ quote word32Half
       ∷ quote appendList
       ∷ quote sigmoidAff
+      ∷ quote fixedZero
+      ∷ quote fixedOne
+      ∷ quote fixedSaturate
+      ∷ quote fixedRatio
+      ∷ quote fixedMul
+      ∷ quote fixedDiv
+      ∷ quote fixedAdd
+      ∷ quote fixedSub
+      ∷ quote fixedExp
+      ∷ quote fixedSqrt
+      ∷ quote fixedLog
+      ∷ quote hsLog1pDouble
+      ∷ quote Haskell.Prelude.toInteger
+      ∷ quote Haskell.Prelude.integerToInt
+      ∷ quote Haskell.Prelude.quot
+      ∷ quote Haskell.Prelude.iNumInteger
+      ∷ quote Haskell.Prelude.iIntegralInteger
+      ∷ quote Haskell.Prelude.iRealInteger
       ∷ quote sigmoidSlopeAff
       ∷ quote pufferCandidateAff
       ∷ quote cotTape
@@ -2925,7 +3318,6 @@ learnerBendManifest = record
       ∷ quote pufferCandidateJet
       ∷ quote mulCotangentPair
       ∷ quote cotZeros
-      ∷ quote listZerosDouble
       ∷ quote cotangentAccumulate
       ∷ quote cotangentWorklist
       ∷ quote iterativeCotangents
@@ -3133,7 +3525,6 @@ learnerBendManifest = record
       ∷ quote cotFuelAdd
       ∷ quote withCotTapeResult
       ∷ quote cotZeros
-      ∷ quote listZerosDouble
       ∷ quote cotangentAccumulate
       ∷ quote cotangentWorklist
       ∷ quote iterativeCotangents
@@ -3164,7 +3555,6 @@ learnerBendManifest = record
       ∷ quote withPair
       ∷ quote withParam
       ∷ quote appendList
-      ∷ quote listAtDouble
       ∷ quote withMinGruFrame
       ∷ quote dupNat
       ∷ quote CotMul
@@ -3180,10 +3570,9 @@ learnerBendManifest = record
       ∷ quote _×_
       ∷ quote zero
       ∷ quote suc
-      ∷ quote hsDivDouble
       ∷ quote hsExpDouble
       ∷ quote hsLogDouble
-      ∷ quote hsSqrtDouble
+      ∷ quote hsLog1pDouble
       ∷ quote sigmoidSlopeAff
       ∷ quote absAff
       ∷ quote Haskell.Prelude.iNumNat
@@ -3196,6 +3585,11 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.iFloatingDouble
       ∷ quote Haskell.Prelude.iEqDouble
       ∷ quote Haskell.Prelude.iOrdDouble
+      ∷ quote Haskell.Prelude.iNumInteger
+      ∷ quote Haskell.Prelude.iEqInteger
+      ∷ quote Haskell.Prelude.iOrdInteger
+      ∷ quote Haskell.Prelude.iRealInteger
+      ∷ quote Haskell.Prelude.iIntegralInteger
       ∷ quote Haskell.Prelude.iNumInt
       ∷ quote dupInt
       ∷ []
@@ -3218,9 +3612,9 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude._/_
       ∷ quote exp
       ∷ quote log
+      ∷ quote hsLog1pDouble
       ∷ quote sqrt
       ∷ quote Haskell.Prelude.wordToInteger
-      ∷ quote natToDouble
       ∷ quote primFloatTimes
       ∷ quote primFloatMinus
       ∷ []
@@ -3230,6 +3624,8 @@ learnerBendManifest = record
       ∷ quote _×_
       ∷ quote Double
       ∷ quote Agda.Primitive.Level
+      ∷ quote Integer
+      ∷ quote Integer
       ∷ []
 
   ; runtimeDataTypes =
