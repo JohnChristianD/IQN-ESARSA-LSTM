@@ -2218,6 +2218,253 @@ cotTape (CotPufferCandidate expr) =
 
 {-# COMPILE AGDA2HS cotTape #-}
 
+{-
+  Literature-level reverse semantics. Cotangent accumulation is a
+  commutative monoid; each primitive pullback is a homomorphism. Unary
+  pullbacks are endomorphisms. Binary pullbacks are pairs of homomorphisms.
+  The runtime Q32.32 adapter is specified separately below.
+-}
+record CotangentCommutativeMonoid : Set₁ where
+  no-eta-equality
+  field
+    CotangentCarrier : Set
+    cotangentZero : CotangentCarrier
+    cotangentPlus : CotangentCarrier -> CotangentCarrier -> CotangentCarrier
+    @0 cotangentZeroLeft :
+      (x : CotangentCarrier) -> cotangentPlus cotangentZero x ≡ x
+    @0 cotangentZeroRight :
+      (x : CotangentCarrier) -> cotangentPlus x cotangentZero ≡ x
+    @0 cotangentPlusAssoc :
+      (x y z : CotangentCarrier) ->
+      cotangentPlus (cotangentPlus x y) z ≡
+      cotangentPlus x (cotangentPlus y z)
+    @0 cotangentPlusComm :
+      (x y : CotangentCarrier) -> cotangentPlus x y ≡ cotangentPlus y x
+
+record CotangentMonoidHom
+  (M N : CotangentCommutativeMonoid) : Set₁ where
+  no-eta-equality
+  field
+    cotangentHomMap :
+      CotangentCommutativeMonoid.CotangentCarrier M ->
+      CotangentCommutativeMonoid.CotangentCarrier N
+    @0 cotangentHomZero :
+      cotangentHomMap (CotangentCommutativeMonoid.cotangentZero M) ≡
+      CotangentCommutativeMonoid.cotangentZero N
+    @0 cotangentHomPlus :
+      (x y : CotangentCommutativeMonoid.CotangentCarrier M) ->
+      cotangentHomMap (CotangentCommutativeMonoid.cotangentPlus M x y) ≡
+      CotangentCommutativeMonoid.cotangentPlus N
+        (cotangentHomMap x) (cotangentHomMap y)
+
+CotangentEndomorphism : CotangentCommutativeMonoid -> Set₁
+CotangentEndomorphism M = CotangentMonoidHom M M
+
+cotangentIdentityEndomorphism :
+  (M : CotangentCommutativeMonoid) -> CotangentEndomorphism M
+cotangentIdentityEndomorphism M = record
+  { cotangentHomMap = λ x -> x
+  ; cotangentHomZero = refl
+  ; cotangentHomPlus = λ x y -> refl
+  }
+
+record CotangentPairHom
+  (M N : CotangentCommutativeMonoid) : Set₁ where
+  no-eta-equality
+  field
+    cotangentPairFirst : CotangentMonoidHom M N
+    cotangentPairSecond : CotangentMonoidHom M N
+
+cotangentRunPair :
+  {M N : CotangentCommutativeMonoid} ->
+  CotangentPairHom M N ->
+  CotangentCommutativeMonoid.CotangentCarrier M ->
+  CotangentCommutativeMonoid.CotangentCarrier N ×
+    CotangentCommutativeMonoid.CotangentCarrier N
+cotangentRunPair pairHom x =
+  CotangentMonoidHom.cotangentHomMap
+    (CotangentPairHom.cotangentPairFirst pairHom) x ,
+  CotangentMonoidHom.cotangentHomMap
+    (CotangentPairHom.cotangentPairSecond pairHom) x
+
+cotangentAdditionPullback :
+  (M : CotangentCommutativeMonoid) -> CotangentPairHom M M
+cotangentAdditionPullback M = record
+  { cotangentPairFirst = cotangentIdentityEndomorphism M
+  ; cotangentPairSecond = cotangentIdentityEndomorphism M
+  }
+
+record CotangentAction
+  (M : CotangentCommutativeMonoid) : Set₁ where
+  no-eta-equality
+  field
+    cotangentScaleBy : Int -> CotangentEndomorphism M
+    cotangentNegateBy : CotangentEndomorphism M
+
+cotangentMultiplicationPullback :
+  {M : CotangentCommutativeMonoid} ->
+  CotangentAction M -> Int -> Int -> CotangentPairHom M M
+cotangentMultiplicationPullback action left right = record
+  { cotangentPairFirst = CotangentAction.cotangentScaleBy action right
+  ; cotangentPairSecond = CotangentAction.cotangentScaleBy action left
+  }
+
+sigmoidCotangentPullback :
+  {M : CotangentCommutativeMonoid} ->
+  CotangentAction M -> Int -> CotangentEndomorphism M
+sigmoidCotangentPullback action primal =
+  CotangentAction.cotangentScaleBy action (sigmoidSlopeAff primal)
+
+data CotangentRegion : Set where
+  cotangentBelowZero : CotangentRegion
+  cotangentAtOrAboveZero : CotangentRegion
+
+record PiecewiseCotangentEndomorphism
+  (A : Set) (M : CotangentCommutativeMonoid) : Set₁ where
+  no-eta-equality
+  field
+    cotangentRegionAt : A -> CotangentRegion
+    cotangentMapBelow : A -> CotangentEndomorphism M
+    cotangentMapAtOrAbove : A -> CotangentEndomorphism M
+
+cotangentPiecewiseAt :
+  {A : Set} {M : CotangentCommutativeMonoid} ->
+  PiecewiseCotangentEndomorphism A M ->
+  (x : A) -> CotangentEndomorphism M
+cotangentPiecewiseAt piece x with PiecewiseCotangentEndomorphism.cotangentRegionAt piece x
+... | cotangentBelowZero =
+  PiecewiseCotangentEndomorphism.cotangentMapBelow piece x
+... | cotangentAtOrAboveZero =
+  PiecewiseCotangentEndomorphism.cotangentMapAtOrAbove piece x
+
+pufferCandidateCotangentPullback :
+  {M : CotangentCommutativeMonoid} ->
+  CotangentAction M -> PiecewiseCotangentEndomorphism Int M
+pufferCandidateCotangentPullback action = record
+  { cotangentRegionAt = λ primal ->
+      if primal < fixedZero then cotangentBelowZero else cotangentAtOrAboveZero
+  ; cotangentMapBelow = λ primal ->
+      CotangentAction.cotangentScaleBy action (sigmoidSlopeAff primal)
+  ; cotangentMapAtOrAbove = λ _ ->
+      CotangentAction.cotangentScaleBy action fixedOne
+  }
+
+@0 pufferCandidateBoundaryUsesRightDerivative :
+  (M : CotangentCommutativeMonoid) (action : CotangentAction M) ->
+  PiecewiseCotangentEndomorphism.cotangentRegionAt
+    (pufferCandidateCotangentPullback action) fixedZero ≡
+  cotangentAtOrAboveZero
+pufferCandidateBoundaryUsesRightDerivative M action = refl
+
+cotangentAtSpec : {A : Set} -> Nat -> A -> List A -> A
+cotangentAtSpec _ fallback [] = fallback
+cotangentAtSpec zero _ (x ∷ _) = x
+cotangentAtSpec (suc index) fallback (_ ∷ xs) =
+  cotangentAtSpec index fallback xs
+
+cotangentZerosSpec :
+  {M : CotangentCommutativeMonoid} ->
+  List Int -> List (CotangentCommutativeMonoid.CotangentCarrier M)
+cotangentZerosSpec {M} [] = []
+cotangentZerosSpec {M} (_ ∷ xs) =
+  CotangentCommutativeMonoid.cotangentZero M ∷ cotangentZerosSpec {M} xs
+
+cotangentAccumulateSpec :
+  {M : CotangentCommutativeMonoid} ->
+  CotIndex ->
+  CotangentCommutativeMonoid.CotangentCarrier M ->
+  List (CotangentCommutativeMonoid.CotangentCarrier M) ->
+  List (CotangentCommutativeMonoid.CotangentCarrier M)
+cotangentAccumulateSpec _ _ [] = []
+cotangentAccumulateSpec {M} CotIndexZero dy (x ∷ xs) =
+  CotangentCommutativeMonoid.cotangentPlus M x dy ∷ xs
+cotangentAccumulateSpec {M} (CotIndexSuc index) dy (x ∷ xs) =
+  x ∷ cotangentAccumulateSpec {M} index dy xs
+
+{-
+  This worklist interpreter consumes only law-carrying homomorphisms. A
+  primitive's numeric coefficient chooses an endomorphism; it does not
+  perform rounded Int arithmetic on the cotangent itself.
+-}
+cotangentWorklistHom :
+  {M : CotangentCommutativeMonoid} ->
+  CotangentAction M ->
+  CotFuel ->
+  List (CotangentCommutativeMonoid.CotangentCarrier M) ->
+  List (CotangentCommutativeMonoid.CotangentCarrier M) ->
+  List (CotTape × Nat) ->
+  List (CotangentCommutativeMonoid.CotangentCarrier M)
+cotangentWorklistHom _ CotFuelZero acc _ _ = acc
+cotangentWorklistHom _ (CotFuelSuc _) acc _ [] = acc
+cotangentWorklistHom {M} action (CotFuelSuc fuel) acc arena
+  ((TapeConst , _) ∷ work) =
+    cotangentWorklistHom action fuel acc arena work
+cotangentWorklistHom {M} action (CotFuelSuc fuel) acc arena
+  ((TapeVar index , ref) ∷ work) =
+    cotangentWorklistHom action fuel
+      (cotangentAccumulateSpec {M} index
+        (cotangentAtSpec ref (CotangentCommutativeMonoid.cotangentZero M) arena)
+        acc)
+      arena work
+cotangentWorklistHom action (CotFuelSuc fuel) acc arena
+  ((TapeAdd left right , ref) ∷ work) =
+    split2 dupNat ref (λ leftRef rightRef ->
+      cotangentWorklistHom action fuel acc arena
+        ((left , leftRef) ∷ (right , rightRef) ∷ work))
+cotangentWorklistHom {M} action (CotFuelSuc fuel) acc arena
+  ((TapeNeg child , ref) ∷ work) =
+    let incoming =
+          cotangentAtSpec ref (CotangentCommutativeMonoid.cotangentZero M) arena
+        value =
+          CotangentMonoidHom.cotangentHomMap
+            (CotangentAction.cotangentNegateBy action) incoming
+        nextRef = listLengthNat arena
+    in cotangentWorklistHom action fuel acc
+         (appendList arena (value ∷ [])) ((child , nextRef) ∷ work)
+cotangentWorklistHom {M} action (CotFuelSuc fuel) acc arena
+  ((TapeMul left right lv rv , ref) ∷ work) =
+    let incoming =
+          cotangentAtSpec ref (CotangentCommutativeMonoid.cotangentZero M) arena
+        (leftCot , rightCot) =
+          cotangentRunPair (cotangentMultiplicationPullback action lv rv) incoming
+        leftRef = listLengthNat arena
+        rightRef = suc leftRef
+        nextArena = appendList arena (leftCot ∷ rightCot ∷ [])
+    in cotangentWorklistHom action fuel acc nextArena
+         ((left , leftRef) ∷ (right , rightRef) ∷ work)
+cotangentWorklistHom {M} action (CotFuelSuc fuel) acc arena
+  ((TapeSigmoid child slope , ref) ∷ work) =
+    let incoming =
+          cotangentAtSpec ref (CotangentCommutativeMonoid.cotangentZero M) arena
+        value = CotangentMonoidHom.cotangentHomMap
+          (CotangentAction.cotangentScaleBy action slope) incoming
+        nextRef = listLengthNat arena
+    in cotangentWorklistHom action fuel acc
+         (appendList arena (value ∷ [])) ((child , nextRef) ∷ work)
+cotangentWorklistHom {M} action (CotFuelSuc fuel) acc arena
+  ((TapePufferCandidate child primal , ref) ∷ work) =
+    let incoming =
+          cotangentAtSpec ref (CotangentCommutativeMonoid.cotangentZero M) arena
+        endomorphism =
+          cotangentPiecewiseAt
+            (pufferCandidateCotangentPullback action) primal
+        value = CotangentMonoidHom.cotangentHomMap endomorphism incoming
+        nextRef = listLengthNat arena
+    in cotangentWorklistHom action fuel acc
+         (appendList arena (value ∷ [])) ((child , nextRef) ∷ work)
+
+iterativeCotangentsHom :
+  {M : CotangentCommutativeMonoid} ->
+  CotangentAction M ->
+  CotExpr ->
+  List Int ->
+  CotangentCommutativeMonoid.CotangentCarrier M ->
+  List (CotangentCommutativeMonoid.CotangentCarrier M)
+iterativeCotangentsHom {M} action expression zeroShape seed =
+  withCotTapeResult (cotTape expression) (λ tape fuel _ ->
+    cotangentWorklistHom action fuel (cotangentZerosSpec {M} zeroShape) (seed ∷ [])
+      ((tape , zero) ∷ []))
+
 cotZeros : List Int -> List Int
 cotZeros [] = []
 cotZeros (_ ∷ xs) = fixedZero ∷ cotZeros xs
