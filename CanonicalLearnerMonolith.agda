@@ -1658,7 +1658,7 @@ withThreeNetworkShapes observation hiddenWidth layers actions k =
                   k
                     (MkNetworkShape observationOne hiddenOne layersOne actionsOne)
                     (MkNetworkShape observationTwo hiddenTwo layersTwo actionsTwo)
-                    (MkNetworkShape observationThree hiddenThree layersThree actionsThree))))))))
+                    (MkNetworkShape observationThree hiddenThree layersThree actionsThree)))))))))
 
 networkMatrixSlotsFrom : Nat -> Nat -> Nat -> Nat -> List Nat
 networkMatrixSlotsFrom observation hiddenWidth layers actions =
