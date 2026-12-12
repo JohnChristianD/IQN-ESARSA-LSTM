@@ -4707,6 +4707,14 @@ module ReflectionAudit where
     isContractionType (quote AffPair) ≡ False
   approvedPrimitiveCopiesRemainClosed = refl , (refl , (refl , refl))
 
+  @0 structuredRuntimeDataRemainAffine :
+    isContractionType (quote List) ≡ False ×
+    isContractionType (quote AffPair) ≡ False ×
+    isContractionType (quote ParamState) ≡ False ×
+    isContractionType (quote CotExpr) ≡ False
+  structuredRuntimeDataRemainAffine =
+    refl , (refl , (refl , refl))
+
   @0 unapprovedCopyAdapterRejected :
     auditCopyArgument (quote dupNat ∷ []) [] (def (quote dupInt) []) ≡ ([] , False)
   unapprovedCopyAdapterRejected = refl
