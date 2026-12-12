@@ -20,7 +20,8 @@ open import Agda.Builtin.String using () renaming (String to ReflString)
 open import Agda.Builtin.Erased.Funext public
 open import Agda.Builtin.Erased.Quotient public
 open import Agda.Builtin.Erased.Propext public using (propext)
-open import Haskell.Prelude public
+open import Haskell.Prelude hiding (_/_)
+open import Agda.Builtin.Word using (primWord64ToNat; primWord64FromNat)
 -- Keep the runtime-relevant reflection surface explicit and collision-free.
 -- The local audit opens the complete API only inside its compile-time module.
 open import Agda.Builtin.Reflection public
@@ -1162,19 +1163,17 @@ split2Spec duplicate duplicateSpec x k =
 
 
 -- ============================================================================
+-- ============================================================================
 -- SECTION II. PHILOX4X32-10
 --
--- Pure Agda specification of Random123 Philox4x32-10. Arithmetic is performed
--- in Nat, with every word explicitly truncated to 32 bits. This gives Agda a
--- reducible specification and keeps the Haskell extraction on the same code.
+-- Pure Agda specification of Random123 Philox4x32-10. Each 32-bit lane is
+-- carried by Agda2HS-supported Word64; the lane invariant is maintained by
+-- word32. Missing bitwise operations remain ordinary Agda functions.
 -- The 128-bit counter is addressed directly; RandomGen.split is not involved.
 -- ============================================================================
 
--- Haskell Natural (Agda Nat) is abstract in extracted Haskell, so its
--- constructors are intentionally not pattern-matched here. Use its Integral
--- operations and fixed bounded folds instead.
-word32 : Nat -> Nat
-word32 value = mod value 4294967296
+word32 : Nat -> Word
+word32 value = primWord64FromNat (mod value 4294967296)
 
 word32Half : Nat -> Nat
 word32Half value = div value 2
@@ -1200,44 +1199,48 @@ xorWord32Step32 (acc , (left , (right , place))) _ =
   in (acc + contribution ,
       (leftQuotient , (rightQuotient , place + place)))
 
-xorWord32 : Nat -> Nat -> Nat
+xorWord32 : Word -> Word -> Word
 xorWord32 left right =
   let (result , _) =
         foldl' xorWord32Step32
-          (0 , (word32 left , (word32 right , 1)))
+          (0 , (primWord64ToNat (word32 (primWord64ToNat left)) ,
+                (primWord64ToNat (word32 (primWord64ToNat right)) , 1)))
           (enumFromTo 0 31)
-  in result
+  in word32 result
 
-philoxMulHiLo32 : Nat -> Nat -> Nat × Nat
+philoxMulHiLo32 : Word -> Word -> Word × Word
 philoxMulHiLo32 left right =
-  divMod (word32 left * word32 right) 4294967296
+  let product = mulWord (word32 (primWord64ToNat left))
+                       (word32 (primWord64ToNat right))
+      (high , low) = divMod (primWord64ToNat product) 4294967296
+  in (word32 high , word32 low)
 
 philoxRound32 :
-  Nat -> Nat -> Nat ->
-  Nat × (Nat × (Nat × Nat)) ->
-  Nat × (Nat × (Nat × Nat))
+  Word -> Word -> Nat ->
+  Word × (Word × (Word × Word)) ->
+  Word × (Word × (Word × Word))
 philoxRound32 key0 key1 round (c0 , (c1 , (c2 , c3))) =
   split2 dupNat round (\ round0 round1 ->
-    let roundKey0 = word32 (key0 + 2654435769 * round0)
-        roundKey1 = word32 (key1 + 3144134277 * round1)
-    in withPair (philoxMulHiLo32 c0 3528531795) (\ hi0 lo0 ->
-       withPair (philoxMulHiLo32 c2 3449720151) (\ hi1 lo1 ->
+    let roundKey0 = word32 (primWord64ToNat key0 + 2654435769 * round0)
+        roundKey1 = word32 (primWord64ToNat key1 + 3144134277 * round1)
+    in withPair (philoxMulHiLo32 c0 (word32 3528531795)) (\ hi0 lo0 ->
+       withPair (philoxMulHiLo32 c2 (word32 3449720151)) (\ hi1 lo1 ->
          (xorWord32 (xorWord32 hi1 c1) roundKey0 ,
            (lo1 ,
              (xorWord32 (xorWord32 hi0 c3) roundKey1 , lo0))))))
 
 philoxRoundStep32 :
-  Nat -> Nat ->
-  Nat × (Nat × (Nat × (Nat × Nat))) ->
+  Word -> Word ->
+  Nat × (Word × (Word × (Word × Word))) ->
   Nat ->
-  Nat × (Nat × (Nat × (Nat × Nat)))
+  Nat × (Word × (Word × (Word × Word)))
 philoxRoundStep32 key0 key1 (round , counter) _ =
   (round + 1 , philoxRound32 key0 key1 round counter)
 
 philoxRounds32 :
-  Nat -> Nat -> Nat -> Nat ->
-  Nat × (Nat × (Nat × Nat)) ->
-  Nat × (Nat × (Nat × Nat))
+  Nat -> Word -> Word -> Nat ->
+  Word × (Word × (Word × Word)) ->
+  Word × (Word × (Word × Word))
 philoxRounds32 rounds key0 key1 round counter =
   if rounds == 0 then counter
   else
@@ -1245,13 +1248,16 @@ philoxRounds32 rounds key0 key1 round counter =
       (round , counter) (enumFromTo 1 rounds))
 
 philox4x32Core :
-  Nat -> Nat -> Nat -> Nat -> Nat -> Nat ->
-  Nat × (Nat × (Nat × Nat))
+  Word -> Word -> Word -> Word -> Word -> Word ->
+  Word × (Word × (Word × Word))
 philox4x32Core key0 key1 c0 c1 c2 c3 =
-  philoxRounds32 10 (word32 key0) (word32 key1) 0
-    (word32 c0 , (word32 c1 , (word32 c2 , word32 c3)))
+  philoxRounds32 10
+    (word32 (primWord64ToNat key0))
+    (word32 (primWord64ToNat key1)) 0
+    (word32 (primWord64ToNat c0) ,
+      (word32 (primWord64ToNat c1) ,
+        (word32 (primWord64ToNat c2) , word32 (primWord64ToNat c3))))
 
--- All extracted entry points share this single pure Agda implementation.
 {-# COMPILE AGDA2HS word32 #-}
 {-# COMPILE AGDA2HS word32Half #-}
 {-# COMPILE AGDA2HS word32Odd #-}
@@ -1264,16 +1270,18 @@ philox4x32Core key0 key1 c0 c1 c2 c3 =
 {-# COMPILE AGDA2HS philoxRounds32 #-}
 {-# COMPILE AGDA2HS philox4x32Core #-}
 
-intToWord32 : Int -> Nat
+intToWord32 : Int -> Word
 intToWord32 value = word32 (unsafeIntToNat value)
 
 {-# COMPILE AGDA2HS intToWord32 #-}
 
-philoxWord32ToInt : Nat -> Int
-philoxWord32ToInt value = Haskell.Prelude.integerToInt (Haskell.Prelude.Integer.pos (word32 value))
+philoxWord32ToInt : Word -> Int
+philoxWord32ToInt value =
+  Haskell.Prelude.integerToInt
+    (Haskell.Prelude.Integer.pos (primWord64ToNat value))
 
 philoxWordsToInt :
-  Nat × (Nat × (Nat × Nat)) ->
+  Word × (Word × (Word × Word)) ->
   Int × (Int × (Int × Int))
 philoxWordsToInt (w0 , (w1 , (w2 , w3))) =
   (philoxWord32ToInt w0 ,
@@ -1293,7 +1301,66 @@ philox4x32Ten key0 key1 c0 c1 c2 c3 =
 {-# COMPILE AGDA2HS philoxWordsToInt #-}
 {-# COMPILE AGDA2HS philox4x32Ten #-}
 
--- ============================================================================ 
+-- The 32-bit lane is converted to Double only at the sampling boundary.
+philoxWord32UnitDouble : Word -> Double
+philoxWord32UnitDouble value =
+  primFloatTimes (primNatToFloat (primWord64ToNat value))
+    2.3283064365386962890625e-10
+
+philoxWord32CenteredDouble : Word -> Double
+philoxWord32CenteredDouble value =
+  primFloatMinus
+    (primFloatTimes (primNatToFloat (primWord64ToNat value))
+      4.656612873077392578125e-10)
+    1.0
+
+philoxFirstWord :
+  Word × (Word × (Word × Word)) -> Word
+philoxFirstWord (first , _) = first
+
+philoxSecondWord :
+  Word × (Word × (Word × Word)) -> Word
+philoxSecondWord (_ , (second , _)) = second
+
+philoxFirstUnit :
+  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Double
+philoxFirstUnit key0 key1 episode stepIndex site block =
+  philoxWord32UnitDouble
+    (philoxFirstWord
+      (philox4x32Core
+        (intToWord32 key0) (intToWord32 key1)
+        (word32 episode) (word32 stepIndex)
+        (word32 site) (word32 block)))
+
+philoxFirstCentered :
+  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Double
+philoxFirstCentered key0 key1 episode stepIndex site block =
+  philoxWord32CenteredDouble
+    (philoxFirstWord
+      (philox4x32Core
+        (intToWord32 key0) (intToWord32 key1)
+        (word32 episode) (word32 stepIndex)
+        (word32 site) (word32 block)))
+
+philoxFirstTwoCentered :
+  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Double × Double
+philoxFirstTwoCentered key0 key1 episode stepIndex site block =
+  let words = philox4x32Core
+        (intToWord32 key0) (intToWord32 key1)
+        (word32 episode) (word32 stepIndex)
+        (word32 site) (word32 block)
+  in (philoxWord32CenteredDouble (philoxFirstWord words) ,
+      philoxWord32CenteredDouble (philoxSecondWord words))
+
+{-# COMPILE AGDA2HS philoxWord32UnitDouble #-}
+{-# COMPILE AGDA2HS philoxWord32CenteredDouble #-}
+{-# COMPILE AGDA2HS philoxFirstWord #-}
+{-# COMPILE AGDA2HS philoxSecondWord #-}
+{-# COMPILE AGDA2HS philoxFirstUnit #-}
+{-# COMPILE AGDA2HS philoxFirstCentered #-}
+{-# COMPILE AGDA2HS philoxFirstTwoCentered #-}
+
+
 -- SECTION III. RNN LEARNER + ITERATIVE CHAD RUNTIME
 -- ============================================================================
 
@@ -2796,8 +2863,8 @@ learnerBendManifest = record
       ∷ quote primFloatTimes
       ∷ quote primFloatMinus
       ∷ quote philoxWord32CenteredDouble
-      ∷ quote philoxFirstNat
-      ∷ quote philoxSecondNat
+      ∷ quote philoxFirstWord
+      ∷ quote philoxSecondWord
       ∷ quote philoxFirstUnit
       ∷ quote philoxFirstCentered
       ∷ quote philoxFirstTwoCentered
