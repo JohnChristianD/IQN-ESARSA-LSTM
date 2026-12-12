@@ -1477,15 +1477,31 @@ data NoiseStream (@0 i : Size) : Set where
 optimizerNoiseStream :
   ∀ {@0 i : Size} ->
   Int -> Int -> Nat -> Nat -> Nat -> Bool -> Nat -> NoiseStream i
-optimizerNoiseStream key0 key1 episode stepIndex site anti zero =
-  NoiseNil
-optimizerNoiseStream key0 key1 episode stepIndex site anti (suc count) =
-  let uniform = philoxFirstCentered key0 key1 episode stepIndex site count
-      noise = if anti then 0.0 - uniform else uniform
-  in NoiseCons noise
-       (delay (λ {j} ->
-         optimizerNoiseStream {i = j}
-           key0 key1 episode stepIndex site anti count))
+optimizerNoiseStream key0 key1 episode stepIndex site anti count =
+  optimizerNoiseStreamFrom key0 key1 episode stepIndex site anti zero count
+
+optimizerNoiseStreamFrom :
+  ∀ {@0 i : Size} ->
+  Int -> Int -> Nat -> Nat -> Nat -> Bool -> Nat -> Nat -> NoiseStream i
+optimizerNoiseStreamFrom _ _ _ _ _ _ _ zero = NoiseNil
+optimizerNoiseStreamFrom key0 key1 episode stepIndex site anti index (suc remaining) =
+  split2 dupInt key0 (λ key0Head key0Tail →
+  split2 dupInt key1 (λ key1Head key1Tail →
+  split2 dupNat episode (λ episodeHead episodeTail →
+  split2 dupNat stepIndex (λ stepHead stepTail →
+  split2 dupNat site (λ siteHead siteTail →
+  split2 dupBool anti (λ antiHead antiTail →
+  split2 dupNat index (λ indexHead indexTail →
+    let uniform = philoxFirstCentered
+          key0Head key1Head episodeHead stepHead siteHead indexHead
+        noise = if antiHead then 0.0 - uniform else uniform
+    in NoiseCons noise
+         (λ where .force →
+           optimizerNoiseStreamFrom
+             key0Tail key1Tail episodeTail stepTail siteTail antiTail
+             (suc indexTail) remaining)
+  )))))))
+{-# COMPILE AGDA2HS optimizerNoiseStreamFrom #-}
 
 stoSignUpdateStream :
   ∀ {@0 i : Size} ->
@@ -2672,6 +2688,7 @@ learnerBendManifest = record
       ∷ quote actionNoiseList
       ∷ quote modelNoiseVector
       ∷ quote optimizerNoiseStream
+      ∷ quote optimizerNoiseStreamFrom
       ∷ quote stoSignUpdateStream
       ∷ quote sortDescDouble
       ∷ quote CotMul
