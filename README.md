@@ -114,11 +114,21 @@ References:
 - J. L. Kelly Jr., “A New Interpretation of Information Rate,” *Bell System Technical Journal* 35(4), 917–926 (1956), DOI: https://doi.org/10.1002/j.1538-7305.1956.tb03809.x.
 - H. Markowitz, “Portfolio Selection,” *The Journal of Finance* 7(1), 77–91 (1952), DOI: https://doi.org/10.1111/j.1540-6261.1952.tb01525.x.
 
-## Non-sigma iterative CHAD
+## CHAD cotangent monoids and pullbacks
 
-The runtime cotangent path is non-\(\Sigma\): a cotangent expression tree is converted into a tape tree, then traversed by an explicit iterative worklist carrying Nat handles into a scalar arena. Addition shares its incoming handle through the audited split2 dupNat boundary; multiplication creates two distinct cotangent scalars. The current representation is not yet a canonical flattened/normal-form tape: tape construction is recursive, and the scalar arena and worklist are list-backed with linear lookup/append costs.
+The Agda specification defines a commutative cotangent monoid with explicit identity, associativity and commutativity fields. A `CotangentMonoidHom M N` carries proofs that its map preserves zero and addition; `CotangentEndomorphism M` is the special case where source and target monoids are the same. Binary pullbacks are pairs of homomorphisms, while unary pullbacks are endomorphisms. This is the appropriate distinction: a pullback need not be an endomorphism when its codomain changes.
 
-This is an implementation prototype, not a completed CHAD correctness result. The missing theorem is a correspondence between worklist accumulation and the derivative semantics of the evaluated cotangent expression, including a proof that the generated fuel is sufficient for every pending node. Do not treat the current implementation as a canonical normalizing or cache-optimal CHAD engine.
+`PiecewiseCotangentEndomorphism` selects a branch-indexed endomorphism using the primal value. PufferCandidate stores that primal in the tape and selects the sigmoid slope below zero or the identity slope at and above zero. At the nondifferentiable boundary (x=0), this implementation chooses the right-hand slope. That is an explicit subgradient convention, not a claim that the classical derivative exists there.
+
+The generic `cotangentWorklistHom` consumes only homomorphisms supplied with their laws. Its coefficient action is abstract: no claim is made that the rounded Q32.32 arithmetic supplies a lawful instance.
+
+## Non-sigma iterative CHAD runtime
+
+The extracted runtime path is non-`\Sigma`: a cotangent expression tree is converted into a tape tree, then traversed by an explicit iterative worklist carrying Nat handles into a scalar arena. Addition shares its incoming handle through the audited `split2 dupNat` boundary; multiplication creates two distinct cotangent scalars. The generated fuel is defined structurally from tape nodes, and `cotTapeFuelExact` proves that conversion returns exactly that fuel.
+
+The concrete functions are named `cotangentAccumulateQ32Approx`, `cotangentWorklistQ32Approx`, and `iterativeCotangentsQ32Approx` to keep their numerical status explicit. They use saturating signed-Int addition and truncating Q32.32 multiplication. Those operations do not form a commutative monoid and additive homomorphisms over the full `Int` carrier: saturation breaks associativity, and truncation breaks distributivity of scaling over addition. Therefore the extracted fixed-point path is an approximate numerical adapter, not an instance of the abstract CHAD monoid specification.
+
+The worklist-to-derivative correspondence theorem is still outstanding. The tape builder remains recursive, and the scalar arena and worklist are list-backed with linear lookup/append costs. This is a verified direction for the specification, not yet a canonical flattened/normal-form or cache-optimal CHAD engine.
 
 Sigma remains in the separate object-language/reflection metatheory where existential and dependent-pair syntax is modeled; it is not part of the runtime cotangent representation.
 
