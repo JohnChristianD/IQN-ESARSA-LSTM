@@ -1213,11 +1213,11 @@ philoxRound32 :
   Nat × (Nat × (Nat × Nat)) ->
   Nat × (Nat × (Nat × Nat))
 philoxRound32 key0 key1 round (c0 , (c1 , (c2 , c3))) =
-  split2 dupNat round (\\ round0 round1 ->
+  split2 dupNat round (\ round0 round1 ->
     let roundKey0 = word32 (key0 + 2654435769 * round0)
         roundKey1 = word32 (key1 + 3144134277 * round1)
-    in withPair (philoxMulHiLo32 c0 3528531795) (\\ hi0 lo0 ->
-       withPair (philoxMulHiLo32 c2 3449720151) (\\ hi1 lo1 ->
+    in withPair (philoxMulHiLo32 c0 3528531795) (\ hi0 lo0 ->
+       withPair (philoxMulHiLo32 c2 3449720151) (\ hi1 lo1 ->
          (xorWord32 (xorWord32 hi1 c1) roundKey0 ,
            (lo1 ,
              (xorWord32 (xorWord32 hi0 c3) roundKey1 , lo0))))))
