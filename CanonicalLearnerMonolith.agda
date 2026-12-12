@@ -187,6 +187,18 @@ fixedSqrt value =
        else fixedSaturate
          (fixedIntegerSqrt (natTokens 128) radicand radicand)
 
+-- sqrt((numerator/S)/(denominator/S)) with one wide radicand.
+-- Q32.32 output raw = isqrt(numeratorRaw * S² / denominatorRaw).
+fixedSqrtRatio : Int -> Int -> Int
+fixedSqrtRatio numerator denominator =
+  if numerator <= 0 || denominator <= 0 then fixedZero
+  else
+    let radicand =
+          quot (intToInteger numerator * fixedScaleSquared)
+               (intToInteger denominator)
+    in fixedSaturate
+         (fixedIntegerSqrt (natTokens 128) radicand radicand)
+
 fixedToDouble : Int -> Double
 fixedToDouble value =
   Haskell.Prelude.fromInteger (intToInteger value) / 4294967296.0
@@ -259,6 +271,7 @@ fixedL2WeightUpdate retentionNumerator learningRate direction weight =
 {-# COMPILE AGDA2HS fixedSub #-}
 {-# COMPILE AGDA2HS fixedIntegerSqrt #-}
 {-# COMPILE AGDA2HS fixedSqrt #-}
+{-# COMPILE AGDA2HS fixedSqrtRatio #-}
 {-# COMPILE AGDA2HS fixedToDouble #-}
 {-# COMPILE AGDA2HS fixedFromDouble #-}
 {-# COMPILE AGDA2HS fixedExp #-}
@@ -1708,9 +1721,10 @@ normalPolarTry u v =
   in if radius <= fixedZero || radius >= fixedOne then
        (False , (fixedZero , fixedZero))
      else
-       let factor =
-             fixedSqrt
-               (fixedDiv (fixedZero - fixedMul (fixedRatio 2 1) (fixedLog radius)) radius)
+       let radialScale =
+             fixedMul (fixedRatio 2 1)
+               (fixedSub fixedZero (fixedLog radius))
+           factor = fixedSqrtRatio radialScale radius
        in (True , (fixedMul u factor , fixedMul v factor))
 
 normalPolarAttempt :
