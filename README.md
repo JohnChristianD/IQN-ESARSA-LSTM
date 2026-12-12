@@ -122,13 +122,19 @@ The Agda specification defines a commutative cotangent monoid with explicit iden
 
 The generic `cotangentWorklistHom` consumes only homomorphisms supplied with their laws. Its coefficient action is abstract: no claim is made that the rounded Q32.32 arithmetic supplies a lawful instance.
 
-## Non-sigma iterative CHAD runtime
+## Iterative CHAD: state-indexed finite traces
 
-The extracted runtime path is non-`\Sigma`: a cotangent expression tree is converted into a tape tree, then traversed by an explicit iterative worklist carrying Nat handles into a scalar arena. Addition shares its incoming handle through the audited `split2 dupNat` boundary; multiplication creates two distinct cotangent scalars. The generated fuel is defined structurally from tape nodes, and `cotTapeFuelExact` proves that conversion returns exactly that fuel.
+The source step is represented as `A → B + A`: `ICStep` distinguishes returning a result in `B` from continuing with another state in `A`. `ICTrace` is the inductive family of finite terminating traces; divergence has no finite trace. `ICStepPullbacks` assigns a monoid homomorphism to each finish/continue branch between the cotangent monoids of the relevant state and result fibres. `icIteratedPullback` folds a trace by composing those homomorphisms in reverse execution order. Unary endomorphisms are only the same-fibre special case; a change of state generally needs a homomorphism between different fibres.
+
+This is a concrete terminating-trace algebra for iterative pullbacks. It does not by itself prove the full categorical result in [Unraveling the iterative CHAD](https://arxiv.org/abs/2505.15002): the indexed category, iteration-extensivity, parameterized initial-algebra property, and universal structure-preserving theorem remain separate proof obligations.
+
+## Iterative cotangent worklist runtime
+
+The extracted runtime path is non-\`\Sigma\`: a cotangent expression tree is converted into a tape tree, then traversed by an explicit iterative worklist carrying Nat handles into a scalar arena. This worklist is an operational tape evaluator; it is distinct from the source-language `A → B + A` iteration semantics above. Addition shares its incoming handle through the audited `split2 dupNat` boundary; multiplication creates two distinct cotangent scalars. The generated fuel is defined structurally from tape nodes, and `cotTapeFuelExact` proves that conversion returns exactly that fuel.
 
 The concrete functions are named `cotangentAccumulateQ32Approx`, `cotangentWorklistQ32Approx`, and `iterativeCotangentsQ32Approx` to keep their numerical status explicit. They use saturating signed-Int addition and truncating Q32.32 multiplication. Those operations do not form a commutative monoid and additive homomorphisms over the full `Int` carrier: saturation breaks associativity, and truncation breaks distributivity of scaling over addition. Therefore the extracted fixed-point path is an approximate numerical adapter, not an instance of the abstract CHAD monoid specification.
 
-The worklist-to-derivative correspondence theorem is still outstanding. The tape builder remains recursive, and the scalar arena and worklist are list-backed with linear lookup/append costs. This is a verified direction for the specification, not yet a canonical flattened/normal-form or cache-optimal CHAD engine.
+The worklist-to-derivative correspondence theorem is still outstanding. The tape builder remains recursive, and the scalar arena and worklist are list-backed with linear lookup/append costs. The runtime is a working iterative traversal prototype, not yet a canonical flattened/normal-form or cache-optimal CHAD engine.
 
 Sigma remains in the separate object-language/reflection metatheory where existential and dependent-pair syntax is modeled; it is not part of the runtime cotangent representation.
 
