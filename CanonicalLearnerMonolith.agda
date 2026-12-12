@@ -1302,9 +1302,7 @@ networkShapeValid shape =
 
 networkRangeFrom : Nat -> Nat -> List Nat
 networkRangeFrom start count =
-  if natLeBool 1 count
-  then enumFromTo start (start + (count - 1))
-  else []
+  takeNat count (enumFromTo start (start + count))
 
 networkRange : Nat -> List Nat
 networkRange count = networkRangeFrom zero count
@@ -2730,6 +2728,7 @@ learnerBendManifest = record
       ∷ quote networkRange
       ∷ quote networkReplicate
       ∷ quote enumFromTo
+      ∷ quote takeNat
       ∷ quote map
       ∷ quote networkSumNat
       ∷ quote networkMaxNat
