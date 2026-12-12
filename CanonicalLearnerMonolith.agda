@@ -1477,25 +1477,27 @@ data NoiseStream (@0 i : Size) : Set where
 optimizerNoiseStreamFrom :
   ∀ {@0 i : Size} ->
   Int -> Int -> Nat -> Nat -> Nat -> Bool -> Nat -> Nat -> NoiseStream i
-optimizerNoiseStreamFrom _ _ _ _ _ _ _ zero = NoiseNil
-optimizerNoiseStreamFrom key0 key1 episode stepIndex site anti index (suc remaining) =
-  split2 dupInt key0 (λ key0Head key0Tail →
-  split2 dupInt key1 (λ key1Head key1Tail →
-  split2 dupNat episode (λ episodeHead episodeTail →
-  split2 dupNat stepIndex (λ stepHead stepTail →
-  split2 dupNat site (λ siteHead siteTail →
-  split2 dupBool anti (λ antiHead antiTail →
-  split2 dupNat index (λ indexHead indexTail →
-    let uniform = philoxFirstCentered
-          key0Head key1Head episodeHead stepHead siteHead indexHead
-        noise = if antiHead then 0.0 - uniform else uniform
-    in NoiseCons noise
-         (λ where
-           .Thunk.force →
-             optimizerNoiseStreamFrom
-               key0Tail key1Tail episodeTail stepTail siteTail antiTail
-               (suc indexTail) remaining)
-  )))))))
+optimizerNoiseStreamFrom key0 key1 episode stepIndex site anti index count =
+  split2 dupNat count (λ countHead countTail →
+    if countHead == 0 then NoiseNil
+    else
+      split2 dupInt key0 (λ key0Head key0Tail →
+      split2 dupInt key1 (λ key1Head key1Tail →
+      split2 dupNat episode (λ episodeHead episodeTail →
+      split2 dupNat stepIndex (λ stepHead stepTail →
+      split2 dupNat site (λ siteHead siteTail →
+      split2 dupBool anti (λ antiHead antiTail →
+      split2 dupNat index (λ indexHead indexTail →
+        let uniform = philoxFirstCentered
+              key0Head key1Head episodeHead stepHead siteHead indexHead
+            noise = if antiHead then 0.0 - uniform else uniform
+        in NoiseCons noise
+             (λ where
+               .Thunk.force →
+                 optimizerNoiseStreamFrom
+                   key0Tail key1Tail episodeTail stepTail siteTail antiTail
+                   (suc indexTail) (countTail - 1)
+      ))))))))
 {-# COMPILE AGDA2HS optimizerNoiseStreamFrom #-}
 
 optimizerNoiseStream :
