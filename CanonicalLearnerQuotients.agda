@@ -15,6 +15,18 @@ open import Agda.Builtin.String using () renaming (String to ReflString)
 open import Haskell.Prelude hiding (_/_)
 open import Agda.Builtin.Erased.Quotient public
 open import Agda.Builtin.Reflection public
+  using
+    ( Name; primQNameEquality; primShowQName
+    ; visible; hidden; instance′
+    ; relevant
+    ; ArgInfo; arg-info; Arg; arg
+    ; modality; Quantity; quantity-0; quantity-ω
+    ; Term; var; con; def; lam; pat-lam; lit; meta; unknown; agda-sort
+    ; Clause; clause; absurd-clause
+    ; Definition; function; data-type; record-type; data-cons; axiom; prim-fun
+    ; strErr
+    ; TC; bindTC; returnTC; unify; typeError; quoteTC; getDefinition; getType; withReconstructed
+    )
 import Agda.Builtin.Reflection as Refl
 
 module PublicAgdaPrimitive = Agda.Primitive
