@@ -66,7 +66,6 @@
             ghc
             pkgs.coreutils
             pkgs.findutils
-            pkgs.gnugrep
           ];
           text = ''
             base_lib_file="$(find "${baseLib}" -name '*.agda-lib' -print -quit)"
