@@ -2443,24 +2443,22 @@ data SparseInitResult : Set where
 
 finishSparseInit :
   Hyper -> Int -> (actions : List Double) -> (total retained : Nat) ->
-  (@0 actionRetained : List Nat) ->
-  SparseNetworkMaskResult (lengthNat actions)
-    (suc (suc (suc (suc (lengthNat actionRetained))))) ->
+  SparseNetworkMaskResult (lengthNat actions) retained ->
   SparseInitResult
-finishSparseInit _ _ actions total retained _ sparseNetworkMaskUnavailable =
+finishSparseInit _ _ actions total retained sparseNetworkMaskUnavailable =
   sparseInitMaskUnavailable total retained
-finishSparseInit h seed actions total retained actionRetained
+finishSparseInit h seed actions total retained
   (sparseNetworkMaskReady mask) =
   withHyper h (λ _ _ _ _ _ _ _ noiseScale ->
     let meanMask =
           sparseNetworkParameterBits
             {actions = lengthNat actions}
-            {total = suc (suc (suc (suc (lengthNat actionRetained))))}
+            {total = retained}
             mask
         sigmaMask =
           sparseNetworkSigmaParameterBits
             {actions = lengthNat actions}
-            {total = suc (suc (suc (suc (lengthNat actionRetained))))}
+            {total = retained}
             mask
         means = applySparseMask meanMask (networkMeanValues seed actions)
         sigmas =
@@ -2479,7 +2477,7 @@ initModel h seed actionWeights =
       exactBudget = fst (divMod20 totalWeights)
       actionRetained = ensureNonEmpty (dropFour (natTokens exactBudget))
       retained = suc (suc (suc (suc (lengthNat actionRetained))))
-  in finishSparseInit h seed actions totalWeights retained actionRetained
+  in finishSparseInit h seed actions totalWeights retained
        (sparseNetworkMaskBuild seed actions actionRetained)
 
 
