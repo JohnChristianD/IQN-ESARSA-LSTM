@@ -128,22 +128,22 @@ hsLog1pDouble x = hsLogDouble (1.0 + x)
 -- division truncate toward zero. fixedDiv and fixedRatio require nonzero
 -- denominators. fixedSqrt maps negative inputs to zero.
 fixedScale : Integer
-fixedScale = Haskell.Prelude.Integer.pos 4294967296
+fixedScale = 4294967296
 
 fixedScaleSquared : Integer
 fixedScaleSquared = fixedScale * fixedScale
 
 fixedMaxInteger : Integer
-fixedMaxInteger = Haskell.Prelude.Integer.pos 9223372036854775807
+fixedMaxInteger = 9223372036854775807
 
 fixedMinInteger : Integer
-fixedMinInteger = Haskell.Prelude.Integer.negsuc 9223372036854775807
+fixedMinInteger = -9223372036854775808
 
 fixedSaturate : Integer -> Int
 fixedSaturate value =
-  if fixedMaxInteger < value then integerToInt fixedMaxInteger
-  else if value < fixedMinInteger then integerToInt fixedMinInteger
-  else integerToInt value
+  if fixedMaxInteger < value then Haskell.Prelude.fromInteger fixedMaxInteger
+  else if value < fixedMinInteger then Haskell.Prelude.fromInteger fixedMinInteger
+  else Haskell.Prelude.fromInteger value
 
 fixedZero : Int
 fixedZero = 0
@@ -155,32 +155,32 @@ fixedFromInteger : Integer -> Int
 fixedFromInteger value = fixedSaturate (value * fixedScale)
 
 fixedToInteger : Int -> Integer
-fixedToInteger value = intToInteger value
+fixedToInteger value = toInteger value
 
 fixedRatio : Int -> Int -> Int
 fixedRatio numerator denominator =
   fixedSaturate
-    (quot (intToInteger numerator * fixedScale)
-          (intToInteger denominator))
+    (quot (toInteger numerator * fixedScale)
+          (toInteger denominator))
 
 fixedMul : Int -> Int -> Int
 fixedMul left right =
   fixedSaturate
-    (quot (intToInteger left * intToInteger right) fixedScale)
+    (quot (toInteger left * toInteger right) fixedScale)
 
 fixedDiv : Int -> Int -> Int
 fixedDiv numerator denominator =
   fixedSaturate
-    (quot (intToInteger numerator * fixedScale)
-          (intToInteger denominator))
+    (quot (toInteger numerator * fixedScale)
+          (toInteger denominator))
 
 fixedAdd : Int -> Int -> Int
 fixedAdd left right =
-  fixedSaturate (intToInteger left + intToInteger right)
+  fixedSaturate (toInteger left + toInteger right)
 
 fixedSub : Int -> Int -> Int
 fixedSub left right =
-  fixedSaturate (intToInteger left - intToInteger right)
+  fixedSaturate (toInteger left - toInteger right)
 
 fixedIntegerSqrt : List Nat -> Integer -> Integer -> Integer
 fixedIntegerSqrt [] _ estimate = estimate
@@ -193,7 +193,7 @@ fixedSqrt : Int -> Int
 fixedSqrt value =
   if value < 0 then fixedZero
   else
-    let radicand = intToInteger value * fixedScale
+    let radicand = toInteger value * fixedScale
     in if radicand == 0 then fixedZero
        else fixedSaturate
          (fixedIntegerSqrt (natTokens 128) radicand radicand)
@@ -205,25 +205,25 @@ fixedSqrtRatio numerator denominator =
   if numerator <= 0 || denominator <= 0 then fixedZero
   else
     let radicand =
-          quot (intToInteger numerator * fixedScaleSquared)
-               (intToInteger denominator)
+          quot (toInteger numerator * fixedScaleSquared)
+               (toInteger denominator)
     in fixedSaturate
          (fixedIntegerSqrt (natTokens 128) radicand radicand)
 
 fixedToDouble : Int -> Double
 fixedToDouble value =
-  Haskell.Prelude.fromInteger (intToInteger value) / 4294967296.0
+  Haskell.Prelude.fromInteger (toInteger value) / 4294967296.0
 
 fixedFromDouble : Double -> Int
 fixedFromDouble value =
-  if value >= 2147483647.0 then integerToInt fixedMaxInteger
-  else if value <= -2147483648.0 then integerToInt fixedMinInteger
+  if value >= 2147483647.0 then Haskell.Prelude.fromInteger fixedMaxInteger
+  else if value <= -2147483648.0 then Haskell.Prelude.fromInteger fixedMinInteger
   else fixedSaturate
     (Haskell.Prelude.truncate (value * 4294967296.0))
 
 fixedExp : Int -> Int
 fixedExp value =
-  if value >= fixedRatio 2148 100 then integerToInt fixedMaxInteger
+  if value >= fixedRatio 2148 100 then Haskell.Prelude.fromInteger fixedMaxInteger
   else if value < fixedRatio (-24) 1 then fixedZero
   else fixedFromDouble (hsExpDouble (fixedToDouble value))
 
@@ -238,7 +238,7 @@ fixedLog value = fixedFromDouble (hsLogDouble (fixedToDouble value))
 -- Keeping this as Integer avoids overflowing the 64-bit Int product.
 fixedL2RetentionNumerator : Int -> Int -> Integer
 fixedL2RetentionNumerator learningRate l2Decay =
-  fixedScaleSquared - intToInteger learningRate * intToInteger l2Decay
+  fixedScaleSquared - toInteger learningRate * toInteger l2Decay
 
 fixedL2SignUnit : Int -> Int
 fixedL2SignUnit direction =
@@ -248,7 +248,7 @@ fixedL2SignUnit direction =
 -- rho = 1 - eta*lambda, and eta*S² for the signed displacement.
 fixedL2StepNumerator : Int -> Integer
 fixedL2StepNumerator learningRate =
-  intToInteger learningRate * fixedScaleSquared
+  toInteger learningRate * fixedScaleSquared
 
 fixedL2WeightUpdateWithStep :
   Integer -> Integer -> Int -> Int -> Int
@@ -258,7 +258,7 @@ fixedL2WeightUpdateWithStep retentionNumerator stepNumerator direction weight =
         else if direction > 0 then stepNumerator
         else 0
       numerator =
-        retentionNumerator * intToInteger weight - signedStep
+        retentionNumerator * toInteger weight - signedStep
   in fixedSaturate (quot numerator fixedScaleSquared)
 
 -- Convenience specification of the per-coordinate update; the runtime
@@ -1292,8 +1292,7 @@ intToWord32 value = word32 (unsafeIntToNat value)
 
 philoxWord32ToInt : Word -> Int
 philoxWord32ToInt value =
-  Haskell.Prelude.integerToInt
-    (Haskell.Prelude.Integer.pos (word32Nat value))
+  Haskell.Prelude.fromInteger (toInteger (word32Nat value))
 
 philoxWordsToInt :
   Word × (Word × (Word × Word)) ->
@@ -1330,18 +1329,17 @@ philox4x32Ten key0 key1 c0 c1 c2 c3 =
 natToFixed : Nat -> Int
 natToFixed value =
   fixedSaturate
-    (Haskell.Prelude.Integer.pos value * fixedScale)
+    (toInteger value * fixedScale)
 {-# COMPILE AGDA2HS natToFixed #-}
 
 philoxWord32UnitFixed : Word -> Int
 philoxWord32UnitFixed value =
-  Haskell.Prelude.integerToInt
-    (Haskell.Prelude.Integer.pos (word32Nat value))
+  Haskell.Prelude.fromInteger (toInteger (word32Nat value))
 
 philoxWord32CenteredFixed : Word -> Int
 philoxWord32CenteredFixed value =
   fixedSaturate
-    (2 * Haskell.Prelude.Integer.pos (word32Nat value) - fixedScale)
+    (2 * toInteger (word32Nat value) - fixedScale)
 
 philoxFirstWord : Word × (Word × (Word × Word)) -> Word
 philoxFirstWord (first , _) = first
@@ -1391,7 +1389,7 @@ philoxFirstCentered key0 key1 episode stepIndex site block =
 
 absAff : Int -> Int
 absAff value =
-  if value < 0 then fixedSaturate (0 - intToInteger value) else value
+  if value < 0 then fixedSaturate (0 - toInteger value) else value
 
 minFixed : Int -> Int -> Int
 minFixed left right = if left < right then left else right
@@ -3209,7 +3207,7 @@ learnerBendManifest = record
       ∷ quote fixedL2WeightUpdateWithStep
       ∷ quote fixedL2WeightUpdate
       ∷ quote Haskell.Prelude.wordToInteger
-      ∷ quote Haskell.Prelude.intToInteger
+      ∷ quote Haskell.Prelude.toInteger
       ∷ quote Haskell.Prelude.integerToInt
       ∷ quote Haskell.Prelude.quot
       ∷ quote primFloatTimes
@@ -3251,7 +3249,7 @@ learnerBendManifest = record
       ∷ quote philoxWordsToInt
       ∷ quote philoxWord32ToInt
       ∷ quote Haskell.Prelude.integerToInt
-      ∷ quote Haskell.Prelude.intToInteger
+      ∷ quote Haskell.Prelude.toInteger
       ∷ quote Haskell.Prelude.quot
       ∷ quote Haskell.Prelude.Integer.pos
       ∷ quote Haskell.Prelude.Integer.negsuc
@@ -3284,7 +3282,7 @@ learnerBendManifest = record
       ∷ quote fixedSqrt
       ∷ quote fixedLog
       ∷ quote hsLog1pDouble
-      ∷ quote Haskell.Prelude.intToInteger
+      ∷ quote Haskell.Prelude.toInteger
       ∷ quote Haskell.Prelude.integerToInt
       ∷ quote Haskell.Prelude.quot
       ∷ quote Haskell.Prelude.iNumInteger
