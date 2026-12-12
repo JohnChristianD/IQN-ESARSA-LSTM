@@ -1357,20 +1357,20 @@ record Hyper : Set where
   no-eta-equality; pattern
   constructor MkHyper
   field
-    gamma lambda tau munchausenAlpha learningRate beta2 l2Decay noiseScale : Double
+    gamma lambda tau munchausenAlpha learningRate beta2 l2Decay noiseScale kellyFraction : Double
 open Hyper public
 
 withHyper :
   ∀ {a : Set} -> Hyper ->
-  (Double -> Double -> Double -> Double -> Double -> Double -> Double -> Double -> a) -> a
-withHyper (MkHyper gm la t alpha lr b2 wd sigma) k =
-  k gm la t alpha lr b2 wd sigma
+  (Double -> Double -> Double -> Double -> Double -> Double -> Double -> Double -> Double -> a) -> a
+withHyper (MkHyper gm la t alpha lr b2 wd sigma kelly) k =
+  k gm la t alpha lr b2 wd sigma kelly
 
 {-# COMPILE AGDA2HS Hyper #-}
 {-# COMPILE AGDA2HS withHyper #-}
 
 champHyper : Hyper
-champHyper = MkHyper 1.0 0.95 1.0 1.0 0.001 0.99995 0.0001 0.5
+champHyper = MkHyper 1.0 0.95 1.0 1.0 0.001 0.99995 0.0001 0.5 1.0
 
 {-# COMPILE AGDA2HS champHyper #-}
 
@@ -1596,23 +1596,20 @@ mulCotangentPair dy left right = (dy * right , dy * left)
 
 -- Kelly's canonical full-Kelly log-wealth utility. The admissible domain is
 -- 1 + fR > 0. No clipping or finite bankruptcy sentinel is applied.
-kellyFraction : Double
-kellyFraction = 1.0
+kellyGrossWealth : Double -> Double -> Double
+kellyGrossWealth fraction simpleReturn = 1.0 + fraction * simpleReturn
 
-{-# COMPILE AGDA2HS kellyFraction #-}
+kellyReturnAdmissible : Double -> Double -> Bool
+kellyReturnAdmissible fraction simpleReturn =
+  kellyGrossWealth fraction simpleReturn > 0.0
 
-kellyGrossWealth : Double -> Double
-kellyGrossWealth simpleReturn = 1.0 + kellyFraction * simpleReturn
+kellyLogGrowth : Double -> Double -> Double
+kellyLogGrowth fraction simpleReturn =
+  hsLogDouble (kellyGrossWealth fraction simpleReturn)
 
-kellyReturnAdmissible : Double -> Bool
-kellyReturnAdmissible simpleReturn = kellyGrossWealth simpleReturn > 0.0
-
-kellyLogGrowth : Double -> Double
-kellyLogGrowth simpleReturn =
-  hsLogDouble (kellyGrossWealth simpleReturn)
-
-kellyLogGrowthLoss : Double -> Double
-kellyLogGrowthLoss simpleReturn = 0.0 - kellyLogGrowth simpleReturn
+kellyLogGrowthLoss : Double -> Double -> Double
+kellyLogGrowthLoss fraction simpleReturn =
+  0.0 - kellyLogGrowth fraction simpleReturn
 
 {-# COMPILE AGDA2HS sigmoidAff #-}
 {-# COMPILE AGDA2HS sigmoidSlopeAff #-}
@@ -2654,7 +2651,7 @@ finishSparseInit shape h seed total retained
   (SparseNetworkMaskReady mask) =
   if sparseNetworkSlots mask == total
   then if sparseNetworkRetainedCount mask == retained
-       then withHyper h (λ _ _ _ _ _ _ _ noiseScale ->
+       then withHyper h (λ _ _ _ _ _ _ _ noiseScale _ ->
          let meanMask = sparseNetworkParameterBits mask
              sigmaMask = sparseNetworkSigmaParameterBits mask
              means = applySparseMask meanMask (networkMeanValues seed shape)
@@ -2725,10 +2722,10 @@ updateTrueOnlineTransition :
   List Double -> List ParamState -> List ParamState
 updateTrueOnlineTransition h key0 key1 episode stepIndex site anti
   reward currentQ previousActionGap qOld nextQ nextActionGap currentGradient params =
-  withHyper h (λ gamma lambda tau alpha learningRate beta2 l2Decay _ ->
+  withHyper h (λ gamma lambda tau alpha learningRate beta2 l2Decay _ kellyFraction ->
     let previousMunch = alpha * previousActionGap
         nextMunch = alpha * nextActionGap
-        kellyReward = kellyLogGrowth reward
+        kellyReward = kellyLogGrowth kellyFraction reward
         delta = kellyReward + previousMunch
                   + gamma * (nextQ - nextMunch) - currentQ
         qDifference = currentQ - qOld
@@ -2777,7 +2774,7 @@ stepModelRaw h model key0 key1 episode stepIndex noiseSite
             (MkModel shape (clearDutchTraces paramsUpdated) []
               0.0 0.0 False 0))
     else if listLengthNat observation == networkObservationDim shape then
-      withHyper h (λ _ _ tau _ _ _ _ _ ->
+      withHyper h (λ _ _ tau _ _ _ _ _ _ ->
         let noiseVector =
               modelNoiseVector key0 key1 episode zero noiseSite shape anti
             frame = MkMinGruFrame observation noiseVector
