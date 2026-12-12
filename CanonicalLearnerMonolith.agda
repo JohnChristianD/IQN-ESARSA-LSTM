@@ -1301,7 +1301,15 @@ philox4x32Ten key0 key1 c0 c1 c2 c3 =
 {-# COMPILE AGDA2HS philoxWordsToInt #-}
 {-# COMPILE AGDA2HS philox4x32Ten #-}
 
--- The 32-bit lane is converted to Double only at the sampling boundary.
+-- SECTION III. RNN LEARNER + ITERATIVE CHAD RUNTIME
+-- ============================================================================
+
+-- Machine Int is used for signed keys/seeds. Nat carries nonnegative counters,
+-- lengths and action indices. Continuous model quantities use Prelude Double.
+-- No fixed-point scale or representation selector exists in this runtime.
+
+-- The first Philox lane is uniform on [0,1); its centered form is uniform
+-- on [-1,1). Conversion to Double is exact for all 32-bit lane values.
 philoxWord32UnitDouble : Word -> Double
 philoxWord32UnitDouble value =
   primFloatTimes (primNatToFloat (primWord64ToNat value))
@@ -1310,16 +1318,14 @@ philoxWord32UnitDouble value =
 philoxWord32CenteredDouble : Word -> Double
 philoxWord32CenteredDouble value =
   primFloatMinus
-    (primFloatTimes (primNatToFloat (primWord64ToNat value))
+    (primFloatTimes (primNatToFloat (word32 value))
       4.656612873077392578125e-10)
     1.0
 
-philoxFirstWord :
-  Word × (Word × (Word × Word)) -> Word
+philoxFirstWord : Word × (Word × (Word × Word)) -> Word
 philoxFirstWord (first , _) = first
 
-philoxSecondWord :
-  Word × (Word × (Word × Word)) -> Word
+philoxSecondWord : Word × (Word × (Word × Word)) -> Word
 philoxSecondWord (_ , (second , _)) = second
 
 philoxFirstUnit :
@@ -1356,72 +1362,6 @@ philoxFirstTwoCentered key0 key1 episode stepIndex site block =
 {-# COMPILE AGDA2HS philoxWord32CenteredDouble #-}
 {-# COMPILE AGDA2HS philoxFirstWord #-}
 {-# COMPILE AGDA2HS philoxSecondWord #-}
-{-# COMPILE AGDA2HS philoxFirstUnit #-}
-{-# COMPILE AGDA2HS philoxFirstCentered #-}
-{-# COMPILE AGDA2HS philoxFirstTwoCentered #-}
-
-
--- SECTION III. RNN LEARNER + ITERATIVE CHAD RUNTIME
--- ============================================================================
-
--- Machine Int is used for signed keys/seeds. Nat carries nonnegative counters,
--- lengths and action indices. Continuous model quantities use Prelude Double.
--- No fixed-point scale or representation selector exists in this runtime.
-
--- The first Philox lane is uniform on [0,1); its centered form is uniform
--- on [-1,1). Conversion to Double is exact for all 32-bit lane values.
-philoxWord32UnitDouble : Nat -> Double
-philoxWord32UnitDouble value =
-  primFloatTimes (primNatToFloat (word32 value))
-    2.3283064365386962890625e-10
-
-philoxWord32CenteredDouble : Nat -> Double
-philoxWord32CenteredDouble value =
-  primFloatMinus
-    (primFloatTimes (primNatToFloat (word32 value))
-      4.656612873077392578125e-10)
-    1.0
-
-philoxFirstNat : Nat × (Nat × (Nat × Nat)) -> Nat
-philoxFirstNat (first , _) = first
-
-philoxSecondNat : Nat × (Nat × (Nat × Nat)) -> Nat
-philoxSecondNat (_ , (second , _)) = second
-
-philoxFirstUnit :
-  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Double
-philoxFirstUnit key0 key1 episode stepIndex site block =
-  philoxWord32UnitDouble
-    (philoxFirstNat
-      (philox4x32Core
-        (intToWord32 key0) (intToWord32 key1)
-        (word32 episode) (word32 stepIndex)
-        (word32 site) (word32 block)))
-
-philoxFirstCentered :
-  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Double
-philoxFirstCentered key0 key1 episode stepIndex site block =
-  philoxWord32CenteredDouble
-    (philoxFirstNat
-      (philox4x32Core
-        (intToWord32 key0) (intToWord32 key1)
-        (word32 episode) (word32 stepIndex)
-        (word32 site) (word32 block)))
-
-philoxFirstTwoCentered :
-  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Double × Double
-philoxFirstTwoCentered key0 key1 episode stepIndex site block =
-  let words = philox4x32Core
-        (intToWord32 key0) (intToWord32 key1)
-        (word32 episode) (word32 stepIndex)
-        (word32 site) (word32 block)
-  in (philoxWord32CenteredDouble (philoxFirstNat words) ,
-      philoxWord32CenteredDouble (philoxSecondNat words))
-
-{-# COMPILE AGDA2HS philoxWord32UnitDouble #-}
-{-# COMPILE AGDA2HS philoxWord32CenteredDouble #-}
-{-# COMPILE AGDA2HS philoxFirstNat #-}
-{-# COMPILE AGDA2HS philoxSecondNat #-}
 {-# COMPILE AGDA2HS philoxFirstUnit #-}
 {-# COMPILE AGDA2HS philoxFirstCentered #-}
 {-# COMPILE AGDA2HS philoxFirstTwoCentered #-}
