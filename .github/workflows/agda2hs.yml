@@ -52,7 +52,8 @@ jobs:
           agda2hs --disable-backend TheoremsMonolith.agda
           agda2hs --disable-backend CanonicalLearnerTheorems.agda
           agda2hs CanonicalLearnerMonolith.agda -o build/agda2hs
-          ghc -fforce-recomp -i./build/agda2hs -odir build/ghc -hidir build/ghc -x hs -o build/runtime-checks - <<'HS'
+          runtime_source="$RUNNER_TEMP/agda2hs-runtime-checks"
+          cat > "$runtime_source" <<'HS'
           module Main where
           
           import qualified CanonicalLearnerMonolith as Learner
@@ -140,6 +141,8 @@ jobs:
             putStrLn "Philox, lazy-noise, and dimension-generic MinGRU checks passed."
           
           HS
+          ghc -fforce-recomp -i./build/agda2hs -odir build/ghc -hidir build/ghc -x hs "$runtime_source" -o build/runtime-checks
+          rm -f "$runtime_source"
           ./build/runtime-checks
           BASH
 
