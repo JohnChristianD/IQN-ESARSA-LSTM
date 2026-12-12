@@ -193,11 +193,16 @@ fixedToDouble value =
 
 fixedFromDouble : Double -> Int
 fixedFromDouble value =
-  fixedSaturate
+  if value >= 2147483647.0 then integerToInt fixedMaxInteger
+  else if value <= -2147483648.0 then integerToInt fixedMinInteger
+  else fixedSaturate
     (Haskell.Prelude.truncate (value * 4294967296.0))
 
 fixedExp : Int -> Int
-fixedExp value = fixedFromDouble (hsExpDouble (fixedToDouble value))
+fixedExp value =
+  if value >= fixedRatio 2148 100 then integerToInt fixedMaxInteger
+  else if value < fixedRatio (-24) 1 then fixedZero
+  else fixedFromDouble (hsExpDouble (fixedToDouble value))
 
 fixedLog1pFallback : Int -> Int
 fixedLog1pFallback value =
