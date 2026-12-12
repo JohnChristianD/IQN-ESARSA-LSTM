@@ -1641,7 +1641,7 @@ data ModelStepResult : Set where
 
 sigmoidAff : Int -> Int
 sigmoidAff x =
-  let z = fixedExp (fixedZero - absAff x)
+  let z = fixedExp (fixedSub fixedZero (absAff x))
       denominator = fixedAdd fixedOne z
   in if x < fixedZero then fixedDiv z denominator
      else fixedDiv fixedOne denominator
@@ -1685,7 +1685,7 @@ kellyLogGrowth fraction simpleReturn =
 
 kellyLogGrowthLoss : Int -> Int -> Int
 kellyLogGrowthLoss fraction simpleReturn =
-  fixedZero - kellyLogGrowth fraction simpleReturn
+  fixedSub fixedZero (kellyLogGrowth fraction simpleReturn)
 
 {-# COMPILE AGDA2HS sigmoidAff #-}
 {-# COMPILE AGDA2HS sigmoidSlopeAff #-}
@@ -1763,7 +1763,7 @@ factorizedNoiseRow : Bool -> Int -> List Int -> List Int
 factorizedNoiseRow _ _ [] = []
 factorizedNoiseRow anti outputFactor (inputFactor ∷ inputs) =
   let raw = fixedMul inputFactor outputFactor
-      value = if anti then fixedZero - raw else raw
+      value = if anti then fixedSub fixedZero raw else raw
   in value ∷ factorizedNoiseRow anti outputFactor inputs
 
 factorizedNoiseRows : Bool -> List Int -> List Int -> List Int
@@ -1828,7 +1828,7 @@ optimizerNoiseFromFourth key0 key1 episode stepIndex site anti
     if countTail < 1 then NoiseNil else λ {{countPositive}} →
       split2 dupBool anti (λ antiHead antiTail →
         let uniform = philoxWord32CenteredFixed word
-            noise = if antiHead then fixedZero - uniform else uniform
+            noise = if antiHead then fixedSub fixedZero uniform else uniform
         in NoiseCons noise
              (λ _ → λ where
                .Thunk.force →
@@ -1848,7 +1848,7 @@ optimizerNoiseFromThird key0 key1 episode stepIndex site anti
     if countTail < 1 then NoiseNil else λ {{countPositive}} →
       split2 dupBool anti (λ antiHead antiTail →
         let uniform = philoxWord32CenteredFixed word2
-            noise = if antiHead then fixedZero - uniform else uniform
+            noise = if antiHead then fixedSub fixedZero uniform else uniform
         in NoiseCons noise
              (λ _ → λ where
                .Thunk.force →
@@ -1868,7 +1868,7 @@ optimizerNoiseFromSecond key0 key1 episode stepIndex site anti
     if countTail < 1 then NoiseNil else λ {{countPositive}} →
       split2 dupBool anti (λ antiHead antiTail →
         let uniform = philoxWord32CenteredFixed word1
-            noise = if antiHead then fixedZero - uniform else uniform
+            noise = if antiHead then fixedSub fixedZero uniform else uniform
         in NoiseCons noise
              (λ _ → λ where
                .Thunk.force →
@@ -1888,7 +1888,7 @@ optimizerNoiseFromFirst key0 key1 episode stepIndex site anti
     if countTail < 1 then NoiseNil else λ {{countPositive}} →
       split2 dupBool anti (λ antiHead antiTail →
         let uniform = philoxWord32CenteredFixed word0
-            noise = if antiHead then fixedZero - uniform else uniform
+            noise = if antiHead then fixedSub fixedZero uniform else uniform
         in NoiseCons noise
              (λ _ → λ where
                .Thunk.force →
@@ -2062,7 +2062,7 @@ cotTape (CotAdd left right) =
       MkCotTapeResult (TapeAdd l r) (CotFuelSuc (cotFuelAdd lf rf)) (fixedAdd lv rv)))
 cotTape (CotNeg expr) =
   withCotTapeResult (cotTape expr) (λ tape fuel value ->
-    MkCotTapeResult (TapeNeg tape) (CotFuelSuc fuel) (fixedZero - value))
+    MkCotTapeResult (TapeNeg tape) (CotFuelSuc fuel) (fixedSub fixedZero value))
 cotTape (CotMul left right) =
   withCotTapeResult (cotTape left) (λ l lf lv ->
     withCotTapeResult (cotTape right) (λ r rf rv ->
@@ -2118,7 +2118,7 @@ cotangentWorklist (CotFuelSuc fuel) acc arena
         ((left , leftRef) ∷ (right , rightRef) ∷ work))
 cotangentWorklist (CotFuelSuc fuel) acc arena
   ((TapeNeg child , ref) ∷ work) =
-    let value = fixedZero - listAtFixed ref fixedZero arena
+    let value = fixedSub fixedZero (listAtFixed ref fixedZero arena)
         nextRef = listLengthNat arena
     in cotangentWorklist fuel acc (appendList arena (value ∷ []))
          ((child , nextRef) ∷ work)
@@ -2436,15 +2436,15 @@ sortDescFixed (x ∷ xs) = sortInsertDesc x (sortDescFixed xs)
 sparseThresholdDesc : Int -> Nat -> List Int -> Int
 sparseThresholdDesc total support [] =
   if natLeBool 1 support then
-    fixedDiv (total - fixedOne) (natToFixed support)
+    fixedDiv (fixedSub total fixedOne) (natToFixed support)
   else fixedZero
 sparseThresholdDesc total support (x ∷ xs) =
   let candidate =
-        fixedDiv (total + x - fixedOne) (natToFixed (suc support))
+        fixedDiv (fixedSub (fixedAdd total x) fixedOne) (natToFixed (suc support))
   in if x > candidate
-       then sparseThresholdDesc (total + x) (suc support) xs
+       then sparseThresholdDesc (fixedAdd total x) (suc support) xs
        else if natLeBool 1 support then
-              fixedDiv (total - fixedOne) (natToFixed support)
+              fixedDiv (fixedSub total fixedOne) (natToFixed support)
             else fixedZero
 
 {-# COMPILE AGDA2HS sparseThresholdDesc #-}
