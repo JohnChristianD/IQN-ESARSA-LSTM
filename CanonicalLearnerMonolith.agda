@@ -1475,7 +1475,7 @@ data NoiseStream (@0 i : Size) : Set where
 {-# COMPILE AGDA2HS NoiseStream #-}
 
 optimizerNoiseStream :
-  ∀ {i : Size} ->
+  ∀ {@0 i : Size} ->
   Int -> Int -> Nat -> Nat -> Nat -> Bool -> Nat -> NoiseStream i
 optimizerNoiseStream key0 key1 episode stepIndex site anti zero =
   NoiseNil
@@ -1488,7 +1488,7 @@ optimizerNoiseStream key0 key1 episode stepIndex site anti (suc count) =
            key0 key1 episode stepIndex site anti count))
 
 stoSignUpdateStream :
-  ∀ {i : Size} ->
+  ∀ {@0 i : Size} ->
   Double -> Double -> Double ->
   List ParamState -> List Double -> NoiseStream i -> List ParamState
 stoSignUpdateStream _ _ _ [] _ _ = []
