@@ -99,6 +99,9 @@ jobs:
               [2684354560, 4831838208]
             assertEqual "Kelly fraction is centralized in Hyper"
               (Learner.kellyFraction Learner.champHyper) Learner.fixedOne
+            assertEqual "Kelly uses native log1p"
+              (Learner.kellyLogGrowth Learner.fixedOne Learner.fixedOne)
+              2977044471
 
             assertEqual
               "Philox4x32-10 zero counter/key"
