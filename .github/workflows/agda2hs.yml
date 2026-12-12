@@ -104,7 +104,7 @@ jobs:
               "optimizer update leaves unused lazy noise tail unforced"
               (map Learner.pWeight
                 (Learner.stoSignUpdateStream
-                  0.5 0.0 0.1
+                  0.5 1.0 0.1
                   [Learner.MkParam 1.0 0.0 0.0]
                   [1.0]
                   (Learner.NoiseCons 0.25
@@ -115,7 +115,7 @@ jobs:
               "lazy optimizer stream preserves ascending Philox block order"
               (map Learner.pWeight
                 (Learner.stoSignUpdateStream
-                  1.0 0.0 0.1
+                  1.0 1.0 0.1
                   [ Learner.MkParam 1.0 0.0 1.0
                   , Learner.MkParam 1.0 0.0 1.0
                   , Learner.MkParam 1.0 0.0 1.0
