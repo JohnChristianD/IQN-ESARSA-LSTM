@@ -35,7 +35,7 @@ open import Agda.Builtin.Reflection public
     ; Clause; clause; absurd-clause
     ; Definition; function; data-type; record-type; data-cons; axiom; prim-fun
     ; strErr
-    ; TC; bindTC; returnTC; unify; typeError; quoteTC; getDefinition; getType
+    ; TC; bindTC; returnTC; unify; typeError; quoteTC; getDefinition; getType; withReconstructed
     )
 import Agda.Builtin.Reflection as Refl
 
