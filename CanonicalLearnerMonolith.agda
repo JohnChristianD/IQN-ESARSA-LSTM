@@ -3074,8 +3074,8 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.iOrdNat
       ∷ quote Haskell.Prelude.iNumDouble
       ∷ quote Haskell.Prelude.iNumberDouble
-      ∷ quote Haskell.Prim.Fractional.iFractionalDouble
-      ∷ quote Haskell.Prim.Floating.iFloatingDouble
+      ∷ quote Haskell.Prelude.iFractionalDouble
+      ∷ quote Haskell.Prelude.iFloatingDouble
       ∷ quote Haskell.Prelude.iEqDouble
       ∷ quote Haskell.Prelude.iOrdDouble
       ∷ quote Haskell.Prelude.iNumInt
@@ -3097,10 +3097,10 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.Ord._<_
       ∷ quote Haskell.Prelude.Ord._>_
       ∷ quote Haskell.Prelude.Ord._<=_
-      ∷ quote Haskell.Prim.Fractional._/_
-      ∷ quote Haskell.Prim.Floating.exp
-      ∷ quote Haskell.Prim.Floating.log
-      ∷ quote Haskell.Prim.Floating.sqrt
+      ∷ quote _/_
+      ∷ quote exp
+      ∷ quote log
+      ∷ quote sqrt
       ∷ quote primNatToFloat
       ∷ quote primFloatTimes
       ∷ quote primFloatMinus
