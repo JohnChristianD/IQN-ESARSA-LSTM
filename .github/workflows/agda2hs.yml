@@ -101,8 +101,21 @@ jobs:
                   [Learner.MkParam 1.0 0.0 0.0]
                   [1.0]
                   (Learner.NoiseCons 0.25
-                    (error "unused optimizer noise tail was forced"))))
+                    (\_ -> error "unused optimizer noise tail was forced"))))
               [0.9]
+          
+            assertEqual
+              "lazy optimizer stream preserves ascending Philox block order"
+              (map Learner.pWeight
+                (Learner.stoSignUpdateStream
+                  1.0 0.0 0.1
+                  [ Learner.MkParam 1.0 0.0 1.0
+                  , Learner.MkParam 1.0 0.0 1.0
+                  , Learner.MkParam 1.0 0.0 1.0
+                  ]
+                  [0.0, 0.0, 0.0]
+                  (Learner.optimizerNoiseStream 0 0 0 0 0 False 3)))
+              [1.1, 1.1, 0.9]
           
             let shape = Learner.MkNetworkShape 3 2 2 4
             assertEqual "D=3,H=2,L=2,A=4 matrix weight count"

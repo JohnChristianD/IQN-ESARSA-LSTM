@@ -1,4 +1,2 @@
 prelude:
   implicit: true
-  hiding:
-    - seq

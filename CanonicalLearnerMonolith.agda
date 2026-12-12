@@ -24,7 +24,6 @@ import CanonicalLearnerQuotients
 open import Agda.Builtin.Erased.Propext public using (propext)
 open import Haskell.Prelude public
 open import Haskell.Prim.Thunk public hiding (↑_)
-import Agda.Builtin.Word
 
 -- Keep the runtime-relevant reflection surface explicit and collision-free.
 -- The local audit opens the complete API only inside its compile-time module.
@@ -56,7 +55,6 @@ module PublicCanonicalLearnerQuotients = CanonicalLearnerQuotients
 module PublicErasedPropext = Agda.Builtin.Erased.Propext
 module PublicHaskellPrelude = Haskell.Prelude
 module PublicThunk = Haskell.Prim.Thunk
-module PublicBuiltinWord = Agda.Builtin.Word
 
 
 -- ============================================================================
@@ -958,6 +956,9 @@ split2 :
   (a -> a × a) -> a -> (a -> a -> b) -> b
 split2 duplicate x k = withPair (duplicate x) k
 
+falseEvidence : ∀ {b : Bool} → @0 (b ≡ False) → IsFalse b
+falseEvidence refl = Haskell.Prelude.IsFalse.itsFalse
+
 @0 split2Spec :
   ∀ {@0 a b : Set}
     (duplicate : a -> a × a) ->
@@ -983,14 +984,35 @@ split2Spec duplicate duplicateSpec x k =
 -- The 128-bit counter is addressed directly; RandomGen.split is not involved.
 -- ============================================================================
 
+{-# FOREIGN AGDA2HS
+word32 :: Natural -> Word
+word32 value = fromIntegral (value `mod` 4294967296)
+
+word32Nat :: Word -> Natural
+word32Nat = fromIntegral
+
+intToWord32 :: Int -> Word
+intToWord32 value = fromIntegral (value `mod` 4294967296)
+
+philoxWord32ToInt :: Word -> Int
+philoxWord32ToInt = fromIntegral
+
+natToDouble :: Natural -> Double
+natToDouble = fromIntegral
+#-}
+
 word32 : Nat -> Word
 word32 value =
   fromInteger (Haskell.Prelude.Integer.pos (mod value 4294967296))
 
+-- Every call site supplies a Philox 32-bit lane, so this conversion
+-- stays below 2^32 and the Prelude Int bridge is exact.
 word32Nat : Word -> Nat
-word32Nat value = Agda.Builtin.Word.primWord64ToNat value
+word32Nat value =
+  unsafeIntToNat
+    (Haskell.Prelude.integerToInt (Haskell.Prelude.wordToInteger value))
 
-{-# COMPILE AGDA2HS word32Nat #-}
+{-# COMPILE AGDA2HS word32Nat existing #-}
 
 word32Half : Nat -> Nat
 word32Half value = div value 2
@@ -1020,16 +1042,14 @@ xorWord32 : Word -> Word -> Word
 xorWord32 left right =
   let (result , _) =
         foldl' xorWord32Step32
-          (0 , (word32Nat (word32 (word32Nat left)) ,
-                (word32Nat (word32 (word32Nat right)) , 1)))
+          (0 , (word32Nat left , (word32Nat right , 1)))
           (enumFromTo 0 31)
   in word32 result
 
 philoxMulHiLo32 : Word -> Word -> Word × Word
 philoxMulHiLo32 left right =
-  let product = mulWord (word32 (word32Nat left))
-                       (word32 (word32Nat right))
-      (high , low) = divMod (word32Nat product) 4294967296
+  let product = word32Nat left * word32Nat right
+      (high , low) = divMod product 4294967296
   in (word32 high , word32 low)
 
 philoxRound32 :
@@ -1075,7 +1095,7 @@ philox4x32Core key0 key1 c0 c1 c2 c3 =
       (word32 (word32Nat c1) ,
         (word32 (word32Nat c2) , word32 (word32Nat c3))))
 
-{-# COMPILE AGDA2HS word32 #-}
+{-# COMPILE AGDA2HS word32 existing #-}
 {-# COMPILE AGDA2HS word32Half #-}
 {-# COMPILE AGDA2HS word32Odd #-}
 {-# COMPILE AGDA2HS xorBit32 #-}
@@ -1090,7 +1110,7 @@ philox4x32Core key0 key1 c0 c1 c2 c3 =
 intToWord32 : Int -> Word
 intToWord32 value = word32 (unsafeIntToNat value)
 
-{-# COMPILE AGDA2HS intToWord32 #-}
+{-# COMPILE AGDA2HS intToWord32 existing #-}
 
 philoxWord32ToInt : Word -> Int
 philoxWord32ToInt value =
@@ -1114,7 +1134,7 @@ philox4x32Ten key0 key1 c0 c1 c2 c3 =
       (intToWord32 key0) (intToWord32 key1)
       (word32 c0) (word32 c1) (word32 c2) (word32 c3))
 
-{-# COMPILE AGDA2HS philoxWord32ToInt #-}
+{-# COMPILE AGDA2HS philoxWord32ToInt existing #-}
 {-# COMPILE AGDA2HS philoxWordsToInt #-}
 {-# COMPILE AGDA2HS philox4x32Ten #-}
 
@@ -1127,17 +1147,17 @@ philox4x32Ten key0 key1 c0 c1 c2 c3 =
 
 -- The first Philox lane is uniform on [0,1); its centered form is uniform
 -- on [-1,1). Conversion to Double is exact for all 32-bit lane values.
+natToDouble : Nat -> Double
+natToDouble value = primNatToFloat value
+{-# COMPILE AGDA2HS natToDouble existing #-}
+
 philoxWord32UnitDouble : Word -> Double
 philoxWord32UnitDouble value =
-  primFloatTimes (primNatToFloat (word32Nat value))
-    2.3283064365386962890625e-10
+  natToDouble (word32Nat value) * 2.3283064365386962890625e-10
 
 philoxWord32CenteredDouble : Word -> Double
 philoxWord32CenteredDouble value =
-  primFloatMinus
-    (primFloatTimes (primNatToFloat (word32Nat value))
-      4.656612873077392578125e-10)
-    1.0
+  natToDouble (word32Nat value) * 4.656612873077392578125e-10 - 1.0
 
 philoxFirstWord : Word × (Word × (Word × Word)) -> Word
 philoxFirstWord (first , _) = first
@@ -1300,9 +1320,21 @@ networkShapeValid shape =
     natLeBool 1 observation && natLeBool 1 hiddenWidth &&
     natLeBool 1 layers && natLeBool 1 actions)
 
+listLengthNat : List a -> Nat
+listLengthNat [] = 0
+listLengthNat (_ ∷ xs) = 1 + listLengthNat xs
+{-# COMPILE AGDA2HS listLengthNat #-}
+
+takeNatCompat : Nat -> List a -> List a
+takeNatCompat _ [] = []
+takeNatCompat count (x ∷ xs) =
+  if count < 1 then [] else λ {{countPositive}} →
+    x ∷ takeNatCompat ((count - 1) {{falseEvidence countPositive}}) xs
+{-# COMPILE AGDA2HS takeNatCompat #-}
+
 networkRangeFrom : Nat -> Nat -> List Nat
 networkRangeFrom start count =
-  takeNat count (enumFromTo start (start + count))
+  takeNatCompat count (enumFromTo start (start + count))
 
 networkRange : Nat -> List Nat
 networkRange count = networkRangeFrom zero count
@@ -1583,17 +1615,81 @@ modelNoiseVector key0 key1 episode stepIndex site shape anti =
 {-# COMPILE AGDA2HS factorizedMatrixNoise #-}
 {-# COMPILE AGDA2HS modelNoiseLayers #-}
 
-optimizerNoiseList :
-  Int -> Int -> Nat -> Nat -> Nat -> Bool -> Nat -> List Double
-optimizerNoiseList key0 key1 episode stepIndex site anti count =
-  reverse (snd (foldl' addNoise (0 , []) (enumFromTo 1 count)))
-  where
-    addNoise : Nat × List Double -> Nat -> Nat × List Double
-    addNoise (index , values) _ =
-      let uniform = philoxFirstCentered key0 key1 episode stepIndex site index
-          noise = if anti then 0.0 - uniform else uniform
-      in (suc index , noise ∷ values)
+data NoiseStream (@0 i : Size) : Set where
+  NoiseNil : NoiseStream i
+  NoiseCons : Double -> (⊤ → Thunk NoiseStream i) -> NoiseStream i
 
+{-# COMPILE AGDA2HS NoiseStream #-}
+
+optimizerNoiseStreamFrom :
+  ∀ {@0 i : Size} ->
+  Int -> Int -> Nat -> Nat -> Nat -> Bool -> Nat -> Nat -> NoiseStream i
+optimizerNoiseStreamFrom key0 key1 episode stepIndex site anti index count =
+  split2 dupNat count (λ countHead countTail →
+    if countTail < 1 then NoiseNil else λ {{countPositive}} →
+      split2 dupInt key0 (λ key0Head key0Tail →
+      split2 dupInt key1 (λ key1Head key1Tail →
+      split2 dupNat episode (λ episodeHead episodeTail →
+      split2 dupNat stepIndex (λ stepHead stepTail →
+      split2 dupNat site (λ siteHead siteTail →
+      split2 dupBool anti (λ antiHead antiTail →
+      split2 dupNat index (λ indexHead indexTail →
+        let uniform = philoxFirstCentered
+              key0Head key1Head episodeHead stepHead siteHead indexHead
+            noise = if antiHead then 0.0 - uniform else uniform
+        in NoiseCons noise
+             (λ _ → λ where
+               .Thunk.force →
+                 optimizerNoiseStreamFrom
+                   key0Tail key1Tail episodeTail stepTail siteTail antiTail
+                   (suc indexTail)
+                   ((countTail - 1) {{falseEvidence countPositive}})
+      )))))))))
+{-# COMPILE AGDA2HS optimizerNoiseStreamFrom #-}
+
+optimizerNoiseStream :
+  ∀ {@0 i : Size} ->
+  Int -> Int -> Nat -> Nat -> Nat -> Bool -> Nat -> NoiseStream i
+optimizerNoiseStream key0 key1 episode stepIndex site anti count =
+  optimizerNoiseStreamFrom key0 key1 episode stepIndex site anti zero count
+{-# COMPILE AGDA2HS optimizerNoiseStream #-}
+
+mutual
+  stoSignUpdateStream :
+    Double -> Double -> Double ->
+    List ParamState -> List Double -> NoiseStream ∞ -> List ParamState
+  stoSignUpdateStream _ _ _ [] _ _ = []
+  stoSignUpdateStream beta2 l2Decay learningRate (p ∷ ps) gradients noiseStream =
+    stoSignUpdateAfterParam
+      beta2 l2Decay learningRate p ps gradients noiseStream
+  
+  stoSignUpdateAfterParam :
+    Double -> Double -> Double ->
+    ParamState -> List ParamState -> List Double ->
+    NoiseStream ∞ -> List ParamState
+  stoSignUpdateAfterParam _ _ _ _ _ [] _ = []
+  stoSignUpdateAfterParam beta2 l2Decay learningRate p ps
+    (gradient ∷ gradients) noiseStream =
+      stoSignUpdateAfterGradient
+        beta2 l2Decay learningRate p ps gradient gradients noiseStream
+  
+  stoSignUpdateAfterGradient :
+    Double -> Double -> Double ->
+    ParamState -> List ParamState -> Double -> List Double ->
+    NoiseStream ∞ -> List ParamState
+  stoSignUpdateAfterGradient _ _ _ _ _ _ _ NoiseNil = []
+  stoSignUpdateAfterGradient beta2 l2Decay learningRate p ps
+    gradient gradients (NoiseCons noise tail) =
+      withParam p (λ weight trace oldEnvelope →
+        let envelope = maxDouble (beta2 * oldEnvelope) (absAff gradient)
+            direction = gradient + envelope * noise
+            step = learningRate * signAff direction
+            decay = learningRate * (l2Decay * weight)
+            nextWeight = weight - step - decay
+        in MkParam nextWeight trace envelope ∷
+           stoSignUpdateStream beta2 l2Decay learningRate
+             ps gradients (force (tail tt)))
+  
 uniformForPolicy :
   Int -> Int -> Nat -> Nat -> Nat -> Bool -> Double
 uniformForPolicy key0 key1 episode stepIndex site anti =
@@ -1605,7 +1701,10 @@ uniformForPolicy key0 key1 episode stepIndex site anti =
 {-# COMPILE AGDA2HS normalMarsagliaPolar #-}
 {-# COMPILE AGDA2HS signedSqrtNormal #-}
 {-# COMPILE AGDA2HS modelNoiseVector #-}
-{-# COMPILE AGDA2HS optimizerNoiseList #-}
+
+{-# COMPILE AGDA2HS stoSignUpdateStream #-}
+{-# COMPILE AGDA2HS stoSignUpdateAfterParam #-}
+{-# COMPILE AGDA2HS stoSignUpdateAfterGradient #-}
 {-# COMPILE AGDA2HS uniformForPolicy #-}
 
 
@@ -1735,7 +1834,7 @@ cotangentWorklist (CotFuelSuc fuel) acc arena
 cotangentWorklist (CotFuelSuc fuel) acc arena
   ((TapeNeg child , ref) ∷ work) =
     let value = 0.0 - listAtDouble ref 0.0 arena
-        nextRef = lengthNat arena
+        nextRef = listLengthNat arena
     in cotangentWorklist fuel acc (appendList arena (value ∷ []))
          ((child , nextRef) ∷ work)
 cotangentWorklist (CotFuelSuc fuel) acc arena
@@ -1743,7 +1842,7 @@ cotangentWorklist (CotFuelSuc fuel) acc arena
     withPair
       (mulCotangentPair (listAtDouble ref 0.0 arena) lv rv)
       (λ leftCot rightCot ->
-        let leftRef = lengthNat arena
+        let leftRef = listLengthNat arena
             rightRef = suc leftRef
             nextArena = appendList arena (leftCot ∷ rightCot ∷ [])
         in cotangentWorklist fuel acc nextArena
@@ -1751,13 +1850,13 @@ cotangentWorklist (CotFuelSuc fuel) acc arena
 cotangentWorklist (CotFuelSuc fuel) acc arena
   ((TapeSigmoid child slope , ref) ∷ work) =
     let value = listAtDouble ref 0.0 arena * slope
-        nextRef = lengthNat arena
+        nextRef = listLengthNat arena
     in cotangentWorklist fuel acc (appendList arena (value ∷ []))
          ((child , nextRef) ∷ work)
 cotangentWorklist (CotFuelSuc fuel) acc arena
   ((TapePufferCandidate child slope , ref) ∷ work) =
     let value = listAtDouble ref 0.0 arena * slope
-        nextRef = lengthNat arena
+        nextRef = listLengthNat arena
     in cotangentWorklist fuel acc (appendList arena (value ∷ []))
          ((child , nextRef) ∷ work)
 
@@ -2021,7 +2120,7 @@ minGruSequenceCotangents :
 minGruSequenceCotangents params shape frames action =
   iterativeCotangents
     (minGruSequenceQExpr params shape frames action)
-    (listZerosDouble (lengthNat params))
+    (listZerosDouble (listLengthNat params))
     1.0
 
 {-# COMPILE AGDA2HS minGruSequenceQValue #-}
@@ -2052,15 +2151,15 @@ sortDescDouble (x ∷ xs) = sortInsertDesc x (sortDescDouble xs)
 sparseThresholdDesc : Double -> Nat -> List Double -> Double
 sparseThresholdDesc total support [] =
   if natLeBool 1 support then
-    hsDivDouble (total - 1.0) (primNatToFloat support)
+    hsDivDouble (total - 1.0) (natToDouble support)
   else 0.0
 sparseThresholdDesc total support (x ∷ xs) =
   let candidate =
-        hsDivDouble (total + x - 1.0) (primNatToFloat (suc support))
+        hsDivDouble (total + x - 1.0) (natToDouble (suc support))
   in if x > candidate
        then sparseThresholdDesc (total + x) (suc support) xs
        else if natLeBool 1 support then
-              hsDivDouble (total - 1.0) (primNatToFloat support)
+              hsDivDouble (total - 1.0) (natToDouble support)
             else 0.0
 
 {-# COMPILE AGDA2HS sparseThresholdDesc #-}
@@ -2092,7 +2191,7 @@ normalizeSparseProbs [] = []
 normalizeSparseProbs (first ∷ rest) =
   let raw = first ∷ rest
       total = first + listSumDouble rest
-  in if total <= 0.0 then 1.0 ∷ listZerosDouble (lengthNat rest)
+  in if total <= 0.0 then 1.0 ∷ listZerosDouble (listLengthNat rest)
      else
        let scaled = scaleSparseProbs total raw
            residual = 1.0 - listSumDouble scaled
@@ -2208,7 +2307,7 @@ sparseMaskBitCount (True ∷ bits) = suc (sparseMaskBitCount bits)
 
 @0 sparseMaskLength :
   (mask : SparseMask) ->
-  lengthNat (sparseMaskBits mask) ≡ sparseMaskSlots mask
+  listLengthNat (sparseMaskBits mask) ≡ sparseMaskSlots mask
 sparseMaskLength SparseMaskNil = refl
 sparseMaskLength (SparseMaskDrop mask)
   rewrite sparseMaskLength mask = refl
@@ -2247,7 +2346,7 @@ sparseMaskKeepNext seed layer index slots selected =
   let randomUnit =
         philoxFirstUnit seed (seed + 2654435769) layer zero zero index
       threshold =
-        hsDivDouble (primNatToFloat selected) (primNatToFloat slots)
+        hsDivDouble (natToDouble selected) (natToDouble slots)
   in randomUnit < threshold
 
 {-# COMPILE AGDA2HS sparseMaskKeepNext #-}
@@ -2265,7 +2364,7 @@ sparseMaskBuild seed layer index (_ ∷ slots) [] =
     (sparseMaskBuild seed layer (index + 1) slots [])
 sparseMaskBuild seed layer index (_ ∷ slots) (_ ∷ selected) =
   if sparseMaskKeepNext seed layer index
-       (suc (lengthNat slots)) (suc (lengthNat selected))
+       (suc (listLengthNat slots)) (suc (listLengthNat selected))
   then
     sparseMaskKeepResult
       (sparseMaskBuild seed layer (index + 1) slots selected)
@@ -2393,7 +2492,7 @@ uniformInitValue seed index fanIn =
         philoxFirstCentered seed (seed + 2654435769) zero zero 701 index
       safeFanIn = if natLeBool 1 fanIn then fanIn else 1
       scale =
-        hsSqrtDouble (hsDivDouble 3.0 (primNatToFloat safeFanIn))
+        hsSqrtDouble (hsDivDouble 3.0 (natToDouble safeFanIn))
   in centered * scale
 
 matrixMeanValuesFrom :
@@ -2419,7 +2518,7 @@ matrixSigmaValues : Double -> Nat -> Nat -> List Double
 matrixSigmaValues noiseScale fanIn slots =
   networkReplicate slots
     (hsDivDouble noiseScale
-      (hsSqrtDouble (primNatToFloat (networkMaxNat 1 fanIn))))
+      (hsSqrtDouble (natToDouble (networkMaxNat 1 fanIn))))
 
 networkSigmaValuesFrom :
   Double -> List Nat -> List Nat -> List Double
@@ -2465,11 +2564,10 @@ finishSparseInit shape h seed total retained
 initModel : NetworkShape -> Hyper -> Int -> SparseInitResult
 initModel shape h seed =
   if networkShapeValid shape
-  then let budgets = networkMaskBudgets shape
-           total = networkWeightCount shape
-           retained = networkBudgetRetainedCount budgets
-       in finishSparseInit shape h seed total retained
-            (sparseNetworkMaskBuild seed shape)
+  then finishSparseInit shape h seed
+         (networkWeightCount shape)
+         (networkBudgetRetainedCount (networkMaskBudgets shape))
+         (sparseNetworkMaskBuild seed shape)
   else SparseInitInvalidShape
 
 {-# COMPILE AGDA2HS matrixMeanValuesFrom #-}
@@ -2509,22 +2607,6 @@ trueOnlineLossGradient scale qDiff (p ∷ ps) (g ∷ gs) =
     (qDiff * g - scale * trace) ∷
       trueOnlineLossGradient scale qDiff ps gs)
 
-stoSignUpdateList :
-  Double -> Double -> Double -> List ParamState ->
-  List Double -> List Double -> List ParamState
-stoSignUpdateList _ _ _ [] _ _ = []
-stoSignUpdateList _ _ _ (_ ∷ _) [] _ = []
-stoSignUpdateList _ _ _ (_ ∷ _) (_ ∷ _) [] = []
-stoSignUpdateList beta2 l2Decay learningRate
-  (p ∷ ps) (gradient ∷ gradients) (noise ∷ noises) =
-  withParam p (λ weight trace oldEnvelope ->
-    let envelope = maxDouble (beta2 * oldEnvelope) (absAff gradient)
-        direction = gradient + envelope * noise
-        step = learningRate * signAff direction
-        decay = learningRate * (l2Decay * weight)
-        nextWeight = weight - step - decay
-    in MkParam nextWeight trace envelope ∷
-       stoSignUpdateList beta2 l2Decay learningRate ps gradients noises)
 
 clearDutchTraces : List ParamState -> List ParamState
 clearDutchTraces [] = []
@@ -2551,15 +2633,14 @@ updateTrueOnlineTransition h key0 key1 episode stepIndex site anti
         traceNext = dutchTraceParams gammaLambda correction params currentGradient
         lossGradient = trueOnlineLossGradient
           (delta + qDifference) qDifference traceNext currentGradient
-        optimizerNoise = optimizerNoiseList key0 key1 episode stepIndex
-          (site + 17) anti (lengthNat params)
-    in stoSignUpdateList beta2 l2Decay learningRate
+        optimizerNoise = optimizerNoiseStream key0 key1 episode stepIndex
+          (site + 17) anti (listLengthNat params)
+    in stoSignUpdateStream beta2 l2Decay learningRate
          traceNext lossGradient optimizerNoise)
 
 {-# COMPILE AGDA2HS sumTraceDot #-}
 {-# COMPILE AGDA2HS dutchTraceParams #-}
 {-# COMPILE AGDA2HS trueOnlineLossGradient #-}
-{-# COMPILE AGDA2HS stoSignUpdateList #-}
 {-# COMPILE AGDA2HS clearDutchTraces #-}
 {-# COMPILE AGDA2HS updateTrueOnlineTransition #-}
 
@@ -2580,7 +2661,7 @@ stepModelRaw h model key0 key1 episode stepIndex noiseSite
            currentGradient =
              if hasPending
                then minGruSequenceCotangents params shape history previousAction
-               else listZerosDouble (lengthNat params)
+               else listZerosDouble (listLengthNat params)
            paramsUpdated =
              if hasPending
                then updateTrueOnlineTransition h key0 key1 episode stepIndex
@@ -2590,7 +2671,7 @@ stepModelRaw h model key0 key1 episode stepIndex noiseSite
        in ModelStepReady
             (MkModel shape (clearDutchTraces paramsUpdated) []
               0.0 0.0 False 0))
-    else if lengthNat observation == networkObservationDim shape then
+    else if listLengthNat observation == networkObservationDim shape then
       withHyper h (λ _ _ tau _ _ _ _ _ ->
         let noiseVector =
               modelNoiseVector key0 key1 episode zero noiseSite shape anti
@@ -2615,7 +2696,7 @@ stepModelRaw h model key0 key1 episode stepIndex noiseSite
                  previousGradient =
                    if hasPending
                      then minGruSequenceCotangents params shape history previousAction
-                     else listZerosDouble (lengthNat params)
+                     else listZerosDouble (listLengthNat params)
                  paramsNext =
                    if hasPending
                      then updateTrueOnlineTransition h key0 key1 episode
@@ -2629,7 +2710,7 @@ stepModelRaw h model key0 key1 episode stepIndex noiseSite
                     True action)))
     else
       ModelStepObservationSizeMismatch
-        (networkObservationDim shape) (lengthNat observation))
+        (networkObservationDim shape) (listLengthNat observation))
 
 {-# COMPILE AGDA2HS stepModelRaw #-}
 
@@ -2727,7 +2808,7 @@ learnerBendManifest = record
       ∷ quote networkRange
       ∷ quote networkReplicate
       ∷ quote enumFromTo
-      ∷ quote takeNat
+      ∷ quote takeNatCompat
       ∷ quote map
       ∷ quote networkSumNat
       ∷ quote networkMaxNat
@@ -2776,8 +2857,8 @@ learnerBendManifest = record
       ∷ quote dupNat
       ∷ quote dupBool
       ∷ quote philoxWord32UnitDouble
-      ∷ quote Agda.Builtin.Word.primWord64ToNat
-      ∷ quote primNatToFloat
+      ∷ quote Haskell.Prelude.wordToInteger
+      ∷ quote natToDouble
       ∷ quote primFloatTimes
       ∷ quote primFloatMinus
       ∷ quote philoxWord32CenteredDouble
@@ -2807,11 +2888,15 @@ learnerBendManifest = record
       ∷ quote normalMarsagliaPolar
       ∷ quote signedSqrtNormal
       ∷ quote modelNoiseVector
-      ∷ quote optimizerNoiseList
+      ∷ quote optimizerNoiseStream
+      ∷ quote optimizerNoiseStreamFrom
+      ∷ quote stoSignUpdateStream
+      ∷ quote stoSignUpdateAfterParam
+      ∷ quote stoSignUpdateAfterGradient
       ∷ quote sortDescDouble
       ∷ quote CotMul
       ∷ quote TapeMul
-      ∷ quote Haskell.Prelude.lengthNat
+      ∷ quote listLengthNat
       ∷ quote philox4x32Ten
       ∷ quote philoxWordsToInt
       ∷ quote philoxWord32ToInt
@@ -2902,7 +2987,6 @@ learnerBendManifest = record
       ∷ quote sumTraceDot
       ∷ quote dutchTraceParams
       ∷ quote trueOnlineLossGradient
-      ∷ quote stoSignUpdateList
       ∷ quote clearDutchTraces
       ∷ quote updateTrueOnlineTransition
       ∷ quote uniformForPolicy
@@ -2983,6 +3067,9 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.Ord._<_
       ∷ quote Haskell.Prelude.Ord._>_
       ∷ quote Haskell.Prelude.Ord._<=_
+      ∷ quote Haskell.Prim.Thunk.Thunk
+      ∷ quote Haskell.Prim.Thunk.delay
+      ∷ quote Haskell.Prim.Thunk.force
       ∷ quote Haskell.Prelude.iNumInt
       ∷ quote Haskell.Prelude.iNumberInt
       ∷ quote Haskell.Prelude.iEqInt
@@ -3132,8 +3219,8 @@ learnerBendManifest = record
       ∷ quote exp
       ∷ quote log
       ∷ quote sqrt
-      ∷ quote Agda.Builtin.Word.primWord64ToNat
-      ∷ quote primNatToFloat
+      ∷ quote Haskell.Prelude.wordToInteger
+      ∷ quote natToDouble
       ∷ quote primFloatTimes
       ∷ quote primFloatMinus
       ∷ []
@@ -3171,6 +3258,8 @@ learnerBendManifest = record
       ∷ quote CotTape
       ∷ quote CotFuel
       ∷ quote CotTapeResult
+      ∷ quote NoiseStream
+      ∷ quote Haskell.Prim.Thunk.Thunk
       ∷ []
 
   ; dataConstructors =
@@ -3221,6 +3310,9 @@ learnerBendManifest = record
       ∷ quote CotFuelZero
       ∷ quote CotFuelSuc
       ∷ quote MkCotTapeResult
+      ∷ quote NoiseNil
+      ∷ quote NoiseCons
+      ∷ quote Haskell.Prim.Thunk.delay
       ∷ []
 
   ; trustedInstances =
