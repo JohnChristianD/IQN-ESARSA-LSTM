@@ -2446,7 +2446,7 @@ sparseNetworkMaskLength
               (sparseMaskBits updateMask)
               (appendMaskBits
                 (sparseMaskBits highwayMask)
-                (sparseMaskBits actionMask)))
+                (sparseMaskBits actionMask))
           | appendMaskLength
               (sparseMaskBits highwayMask)
               (sparseMaskBits actionMask)
