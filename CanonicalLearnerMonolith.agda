@@ -97,6 +97,12 @@ dupNat x = x , x
 dupBool : Bool -> (Bool × Bool)
 dupBool x = x , x
 
+dupDouble : Double -> (Double × Double)
+dupDouble x = x , x
+
+dupWord : Word -> (Word × Word)
+dupWord x = x , x
+
 @0 dupIntSpec : ∀ x -> dupInt x ≡ (x , x)
 dupIntSpec x = refl
 
@@ -109,10 +115,18 @@ dupNatSpec x = refl
 @0 dupBoolSpec : ∀ x -> dupBool x ≡ (x , x)
 dupBoolSpec x = refl
 
+@0 dupDoubleSpec : ∀ x -> dupDouble x ≡ (x , x)
+dupDoubleSpec x = refl
+
+@0 dupWordSpec : ∀ x -> dupWord x ≡ (x , x)
+dupWordSpec x = refl
+
 {-# COMPILE AGDA2HS dupInt #-}
 {-# COMPILE AGDA2HS dupInteger #-}
 {-# COMPILE AGDA2HS dupNat #-}
 {-# COMPILE AGDA2HS dupBool #-}
+{-# COMPILE AGDA2HS dupDouble #-}
+{-# COMPILE AGDA2HS dupWord #-}
 
 -- Native Double is isolated behind the two transcendental fallbacks.
 hsExpDouble : Double -> Double
@@ -3273,6 +3287,8 @@ learnerBendManifest = record
       ∷ quote dupInteger
       ∷ quote dupNat
       ∷ quote dupBool
+      ∷ quote dupDouble
+      ∷ quote dupWord
       ∷ quote natToFixed
       ∷ quote philoxWord32UnitFixed
       ∷ quote philoxWord32CenteredFixed
@@ -3470,6 +3486,7 @@ learnerBendManifest = record
       ∷ quote Integer
       ∷ quote Nat
       ∷ quote Double
+      ∷ quote Word
       ∷ quote List
       ∷ quote _×_
       ∷ quote AffPair
@@ -3547,6 +3564,8 @@ learnerBendManifest = record
       ∷ quote Bool
       ∷ quote Integer
       ∷ quote Nat
+      ∷ quote Double
+      ∷ quote Word
       ∷ []
   ; chadRoots =
       quote minGruSequenceCotangents
@@ -3694,6 +3713,7 @@ learnerBendManifest = record
       quote List
       ∷ quote _×_
       ∷ quote Double
+      ∷ quote Word
       ∷ quote Agda.Primitive.Level
       ∷ quote Integer
       ∷ quote Integer
@@ -3703,6 +3723,7 @@ learnerBendManifest = record
       quote List
       ∷ quote _×_
       ∷ quote Double
+      ∷ quote Word
       ∷ quote Agda.Primitive.Level
       ∷ quote IsTrue
       ∷ quote IsFalse
@@ -3907,6 +3928,8 @@ learnerBendManifest = record
       ∷ (quote split2 , quote dupInteger)
       ∷ (quote split2 , quote dupNat)
       ∷ (quote split2 , quote dupBool)
+      ∷ (quote split2 , quote dupDouble)
+      ∷ (quote split2 , quote dupWord)
       ∷ []
   ; copyEliminators =
       quote split2
@@ -4313,6 +4336,20 @@ module ReflectionAudit where
     auditCopyArgument (quote dupBool ∷ []) [] (def (quote dupBool) []) ≡ ([] , True)
   boolCopyAdapterAccepted = refl
 
+  @0 doubleCopyAdapterAccepted :
+    auditCopyArgument (quote dupDouble ∷ []) [] (def (quote dupDouble) []) ≡ ([] , True)
+  doubleCopyAdapterAccepted = refl
+
+  @0 wordCopyAdapterAccepted :
+    auditCopyArgument (quote dupWord ∷ []) [] (def (quote dupWord) []) ≡ ([] , True)
+  wordCopyAdapterAccepted = refl
+
+  @0 approvedPrimitiveCopiesRemainClosed :
+    isContractionType (quote Double) ≡ True ×
+    isContractionType (quote Word) ≡ True ×
+    isContractionType (quote AffPair) ≡ False
+  approvedPrimitiveCopiesRemainClosed = refl , (refl , refl)
+
   @0 unapprovedCopyAdapterRejected :
     auditCopyArgument (quote dupNat ∷ []) [] (def (quote dupInt) []) ≡ ([] , False)
   unapprovedCopyAdapterRejected = refl
@@ -4588,4 +4625,13 @@ module ReflectionAudit where
                arg (arg-info visible (modality relevant quantity-0)) qMetatheory ∷ []))
 
 open ReflectionAudit public
+
+{-
+  Evaluating this erased certificate runs the reflection audit on every Agda
+  module check. It validates the learner roots, the CHAD roots, their reachable
+  closures, primitive-copy boundaries, type polarity, rewrite registrations,
+  and the SMN/DDC reflection registry.
+-}
+@0 learnerBendCertificate : BendCertificate
+learnerBendCertificate = deriveBend
 
