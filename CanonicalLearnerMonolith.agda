@@ -968,6 +968,9 @@ split2 :
   (a -> a × a) -> a -> (a -> a -> b) -> b
 split2 duplicate x k = withPair (duplicate x) k
 
+@0 falseEvidence : ∀ {b : Bool} → b ≡ False → IsFalse b
+falseEvidence refl = itsFalse
+
 @0 split2Spec :
   ∀ {@0 a b : Set}
     (duplicate : a -> a × a) ->
@@ -1479,8 +1482,7 @@ optimizerNoiseStreamFrom :
   Int -> Int -> Nat -> Nat -> Nat -> Bool -> Nat -> Nat -> NoiseStream i
 optimizerNoiseStreamFrom key0 key1 episode stepIndex site anti index count =
   split2 dupNat count (λ countHead countTail →
-    if countHead == 0 then NoiseNil
-    else
+    if countHead < 1 then NoiseNil else λ {{countPositive}} →
       split2 dupInt key0 (λ key0Head key0Tail →
       split2 dupInt key1 (λ key1Head key1Tail →
       split2 dupNat episode (λ episodeHead episodeTail →
@@ -1496,7 +1498,8 @@ optimizerNoiseStreamFrom key0 key1 episode stepIndex site anti index count =
                .Thunk.force →
                  optimizerNoiseStreamFrom
                    key0Tail key1Tail episodeTail stepTail siteTail antiTail
-                   (suc indexTail) (countTail - 1)
+                   (suc indexTail)
+                   (countTail - 1 {{falseEvidence countPositive}})
       )))))))))
 {-# COMPILE AGDA2HS optimizerNoiseStreamFrom #-}
 
