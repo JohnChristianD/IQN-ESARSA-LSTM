@@ -1822,7 +1822,7 @@ optimizerNoiseFromFourth key0 key1 episode stepIndex site anti
                    key0 key1 episode stepIndex site antiTail
                    (suc block)
                    ((countTail - 1) {{falseEvidence countPositive}})
-      ))
+      )))
 
 optimizerNoiseFromThird :
   ∀ {@0 i : Size} ->
@@ -1842,7 +1842,7 @@ optimizerNoiseFromThird key0 key1 episode stepIndex site anti
                    key0 key1 episode stepIndex site antiTail block
                    ((countTail - 1) {{falseEvidence countPositive}})
                    word3
-      ))
+      )))
 
 optimizerNoiseFromSecond :
   ∀ {@0 i : Size} ->
@@ -1862,7 +1862,7 @@ optimizerNoiseFromSecond key0 key1 episode stepIndex site anti
                    key0 key1 episode stepIndex site antiTail block
                    ((countTail - 1) {{falseEvidence countPositive}})
                    word2 word3
-      ))
+      )))
 
 optimizerNoiseFromFirst :
   ∀ {@0 i : Size} ->
@@ -1882,7 +1882,7 @@ optimizerNoiseFromFirst key0 key1 episode stepIndex site anti
                    key0 key1 episode stepIndex site antiTail block
                    ((countTail - 1) {{falseEvidence countPositive}})
                    word1 word2 word3
-      ))
+      )))
 
 optimizerNoiseStreamFrom :
   ∀ {@0 i : Size} ->
