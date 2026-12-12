@@ -102,7 +102,8 @@
               -i "$cache_root" -i . "$@"
           '';
         };
-
+    in
+    {
       packages = forAllSystems (system:
         let command = agda2hsCommand system;
         in {

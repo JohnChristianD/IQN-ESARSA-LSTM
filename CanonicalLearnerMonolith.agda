@@ -43,9 +43,25 @@ import Agda.Builtin.Reflection as Refl
 -- SECTION I. METATHEORY + METAPROGRAMMING (FOUNDATIONS)
 -- ============================================================================
 natLeBool : Nat -> Nat -> Bool
-natLeBool zero _ = True
-natLeBool (suc _) zero = False
-natLeBool (suc m) (suc n) = natLeBool m n
+natLeBool m n = m <= n
+
+-- Enumerate a bounded natural range through the Prelude Enum instance.
+natTokens : Nat -> List Nat
+natTokens n = enumFromTo 1 n
+
+dropFour : List Nat -> List Nat
+dropFour (_ ∷ _ ∷ _ ∷ _ ∷ rest) = rest
+dropFour _ = []
+
+dropNine : List Nat -> List Nat
+dropNine (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ rest) = rest
+dropNine _ = []
+
+ensureNonEmpty : List Nat -> List Nat
+ensureNonEmpty [] = zero ∷ []
+ensureNonEmpty tokens = tokens
+
+{-# COMPILE AGDA2HS natTokens #-}
 
 {-# COMPILE AGDA2HS natLeBool #-}
 
@@ -1504,9 +1520,9 @@ kellyLogGrowthLoss simpleReturn = 0.0 - kellyLogGrowth simpleReturn
 
 -- Marsaglia's polar method. Every counter and block index is Nat.
 normalPolarAttempt :
-  Nat -> Int -> Int -> Nat -> Nat -> Nat -> Nat -> Nat -> Double × Double
-normalPolarAttempt zero _ _ _ _ _ _ _ = (0.0 , 0.0)
-normalPolarAttempt (suc fuel) key0 key1 episode stepIndex site baseBlock attempt =
+  List Nat -> Int -> Int -> Nat -> Nat -> Nat -> Nat -> Nat -> Double × Double
+normalPolarAttempt [] _ _ _ _ _ _ _ = (0.0 , 0.0)
+normalPolarAttempt (_ ∷ fuel) key0 key1 episode stepIndex site baseBlock attempt =
   withPair
     (philoxFirstTwoCentered key0 key1 episode stepIndex site (baseBlock + attempt))
     (λ u v ->
@@ -1523,7 +1539,7 @@ normalPolarAttempt (suc fuel) key0 key1 episode stepIndex site baseBlock attempt
 normalMarsagliaPolarPair :
   Int -> Int -> Nat -> Nat -> Nat -> Nat -> Double × Double
 normalMarsagliaPolarPair key0 key1 episode stepIndex site pairIndex =
-  normalPolarAttempt 64 key0 key1 episode stepIndex site
+  normalPolarAttempt (natTokens 64) key0 key1 episode stepIndex site
     (pairIndex * 64) 0
 
 normalMarsagliaPolar :
@@ -1557,10 +1573,10 @@ factorizedBiasNoise key0 key1 episode stepIndex site outputBlock anti =
   in if anti then 0.0 - outputNoise else outputNoise
 
 actionNoiseList :
-  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Nat -> Double ->
+  Int -> Int -> Nat -> Nat -> Nat -> Nat -> List Nat -> Double ->
   Bool -> List Double
-actionNoiseList key0 key1 episode stepIndex site index zero inputNoise anti = []
-actionNoiseList key0 key1 episode stepIndex site index (suc count) inputNoise anti =
+actionNoiseList key0 key1 episode stepIndex site index [] inputNoise anti = []
+actionNoiseList key0 key1 episode stepIndex site index (_ ∷ count) inputNoise anti =
   let outputNoise =
         signedSqrtNormal
           (normalMarsagliaPolar key0 key1 episode stepIndex site (suc index))
@@ -1594,7 +1610,7 @@ modelNoiseVector key0 key1 episode stepIndex site actionCount anti =
       actionInput = signedSqrtNormal
         (normalMarsagliaPolar key0 key1 episode stepIndex (site + 5) 0)
       actions = actionNoiseList key0 key1 episode stepIndex (site + 5)
-                  0 actionCount actionInput anti
+                  0 (natTokens actionCount) actionInput anti
   in encW0 ∷ encW1 ∷ encBias ∷
      candidateW ∷ candidateB ∷ gateW ∷ gateB ∷
      highwayW ∷ highwayB ∷ actions
@@ -1922,9 +1938,9 @@ minGruSequenceQValue params frames action =
   evalCotExpr (minGruSequenceQExpr params frames action)
 
 minGruSequenceQValues :
-  List ParamState -> List MinGruFrame -> Nat -> Nat -> List Double
-minGruSequenceQValues params frames action zero = []
-minGruSequenceQValues params frames action (suc count) =
+  List ParamState -> List MinGruFrame -> Nat -> List Nat -> List Double
+minGruSequenceQValues params frames action [] = []
+minGruSequenceQValues params frames action (_ ∷ count) =
   minGruSequenceQValue params frames action ∷
     minGruSequenceQValues params frames (suc action) count
 
@@ -2070,22 +2086,16 @@ initialParamStates _ _ = []
 
 
 
-natEq : Nat -> Nat -> Bool
-natEq zero zero = True
-natEq zero (suc _) = False
-natEq (suc _) zero = False
-natEq (suc n) (suc m) = natEq n m
 
 -- A single pass computes exact quotient and remainder by twenty.
 divMod20 : Nat -> Nat × Nat
-divMod20 zero = (zero , zero)
-divMod20 (suc n) =
-  let previous = divMod20 n
-      quotient = fst previous
-      remainder = snd previous
-  in if natEq remainder 19
-       then (suc quotient , zero)
-       else (quotient , suc remainder)
+divMod20 n = foldl advance (zero , zero) (natTokens n)
+  where
+    advance : Nat × Nat -> Nat -> Nat × Nat
+    advance (quotient , remainder) _ =
+      if remainder == 19
+        then (quotient + 1 , zero)
+        else (quotient , remainder + 1)
 
 data SparseMask : Nat -> Nat -> Set where
   sparseMaskNil : SparseMask zero zero
@@ -2147,23 +2157,25 @@ sparseMaskKeepNext seed layer index slots selected =
   in randomUnit < threshold
 
 sparseMaskBuild :
-  Int -> Nat -> Nat -> (slots selected : Nat) ->
-  SparseMaskResult slots selected
-sparseMaskBuild seed layer index zero zero =
+  ∀ {A : Set} ->
+  Int -> Nat -> Nat -> (slots : List A) -> (selected : List Nat) ->
+  SparseMaskResult (lengthNat slots) (lengthNat selected)
+sparseMaskBuild seed layer index [] [] =
   sparseMaskReady sparseMaskNil
-sparseMaskBuild seed layer index zero (suc selected) =
+sparseMaskBuild _ _ _ [] (_ ∷ _) =
   sparseMaskUnavailable
-sparseMaskBuild seed layer index (suc slots) zero =
+sparseMaskBuild seed layer index (_ ∷ slots) [] =
   sparseMaskDropResult
-    (sparseMaskBuild seed layer (index + 1) slots zero)
-sparseMaskBuild seed layer index (suc slots) (suc selected) =
-  if sparseMaskKeepNext seed layer index (suc slots) (suc selected)
+    (sparseMaskBuild seed layer (index + 1) slots [])
+sparseMaskBuild seed layer index (_ ∷ slots) (_ ∷ selected) =
+  if sparseMaskKeepNext seed layer index
+       (suc (lengthNat slots)) (suc (lengthNat selected))
   then
     sparseMaskKeepResult
       (sparseMaskBuild seed layer (index + 1) slots selected)
   else
     sparseMaskDropResult
-      (sparseMaskBuild seed layer (index + 1) slots (suc selected))
+      (sparseMaskBuild seed layer (index + 1) slots (zero ∷ selected))
 
 {-# COMPILE AGDA2HS sparseMaskKeepNext #-}
 {-# COMPILE AGDA2HS sparseMaskBuild #-}
@@ -2213,17 +2225,23 @@ sparseNetworkMaskCombine _ _ _ _ _ = sparseNetworkMaskUnavailable
 {-# COMPILE AGDA2HS sparseNetworkMaskCombine #-}
 
 sparseNetworkMaskBuild :
-  Int -> (actions total : Nat) ->
-  SparseNetworkMaskResult actions total
-sparseNetworkMaskBuild seed actions
-  (suc (suc (suc (suc actionRetained)))) =
-    sparseNetworkMaskCombine
-      (sparseMaskBuild seed 0 0 2 1)
-      (sparseMaskBuild seed 1 0 1 1)
-      (sparseMaskBuild seed 2 0 1 1)
-      (sparseMaskBuild seed 3 0 1 1)
-      (sparseMaskBuild seed 4 0 actions actionRetained)
-sparseNetworkMaskBuild _ _ _ = sparseNetworkMaskUnavailable
+  Int -> (actions : List Double) -> (actionRetained : List Nat) ->
+  SparseNetworkMaskResult (lengthNat actions)
+    (suc (suc (suc (suc (lengthNat actionRetained)))))
+sparseNetworkMaskBuild seed actions actionRetained =
+  sparseNetworkMaskCombine
+    {actions = lengthNat actions}
+    {actionRetained = lengthNat actionRetained}
+    (sparseMaskBuild {A = Nat} seed 0 0
+      (zero ∷ suc zero ∷ []) (zero ∷ []))
+    (sparseMaskBuild {A = Nat} seed 1 0
+      (zero ∷ []) (zero ∷ []))
+    (sparseMaskBuild {A = Nat} seed 2 0
+      (zero ∷ []) (zero ∷ []))
+    (sparseMaskBuild {A = Nat} seed 3 0
+      (zero ∷ []) (zero ∷ []))
+    (sparseMaskBuild {A = Double} seed 4 0
+      actions actionRetained)
 
 {-# COMPILE AGDA2HS sparseNetworkMaskBuild #-}
 
@@ -2405,9 +2423,9 @@ networkMeanValues seed actions =
   0.0 ∷
   actionMeanValues seed 9 actions
 
-actionSigmaValues : Double -> Nat -> List Double
-actionSigmaValues _ zero = []
-actionSigmaValues weightSigma (suc count) =
+actionSigmaValues : Double -> List Nat -> List Double
+actionSigmaValues _ [] = []
+actionSigmaValues weightSigma (_ ∷ count) =
   weightSigma ∷ weightSigma ∷ actionSigmaValues weightSigma count
 
 networkSigmaValues : Double -> Nat -> List Double
@@ -2415,7 +2433,7 @@ networkSigmaValues stdInit actionCount =
   let encoderSigma = hsDivDouble stdInit (hsSqrtDouble 2.0)
   in encoderSigma ∷ encoderSigma ∷ encoderSigma ∷
      stdInit ∷ stdInit ∷ stdInit ∷ stdInit ∷ stdInit ∷ stdInit ∷
-     actionSigmaValues stdInit actionCount
+     actionSigmaValues stdInit (natTokens actionCount)
 
 data SparseInitResult : Set where
   sparseInitReady : Model -> SparseInitResult
@@ -2425,11 +2443,13 @@ data SparseInitResult : Set where
 
 finishSparseInit :
   Hyper -> Int -> (actions : List Double) -> (total retained : Nat) ->
-  SparseNetworkMaskResult (lengthNat actions) retained ->
+  (@0 actionRetained : List Nat) ->
+  SparseNetworkMaskResult (lengthNat actions)
+    (suc (suc (suc (suc (lengthNat actionRetained))))) ->
   SparseInitResult
-finishSparseInit _ _ actions total retained sparseNetworkMaskUnavailable =
+finishSparseInit _ _ actions total retained _ sparseNetworkMaskUnavailable =
   sparseInitMaskUnavailable total retained
-finishSparseInit h seed actions total retained
+finishSparseInit h seed actions total retained actionRetained
   (sparseNetworkMaskReady mask) =
   withHyper h (λ _ _ _ _ _ _ _ noiseScale ->
     let meanMask = sparseNetworkParameterBits mask
@@ -2449,9 +2469,10 @@ initModel h seed actionWeights =
       actionCount = lengthNat actions
       totalWeights = suc (suc (suc (suc (suc actionCount))))
       exactBudget = fst (divMod20 totalWeights)
-      retained = if natLeBool 5 exactBudget then exactBudget else 5
-  in finishSparseInit h seed actions totalWeights retained
-       (sparseNetworkMaskBuild seed actionCount retained)
+      actionRetained = ensureNonEmpty (dropFour (natTokens exactBudget))
+      retained = suc (suc (suc (suc (lengthNat actionRetained))))
+  in finishSparseInit h seed actions totalWeights retained actionRetained
+       (sparseNetworkMaskBuild seed actions actionRetained)
 
 
 
@@ -2545,28 +2566,19 @@ updateTrueOnlineTransition h key0 key1 episode stepIndex site anti
 {-# COMPILE AGDA2HS updateTrueOnlineTransition #-}
 
 natDropNine : Nat -> Nat
-natDropNine (suc (suc (suc (suc (suc (suc (suc (suc (suc n))))))))) = n
-natDropNine _ = zero
+natDropNine n = lengthNat (dropNine (natTokens n))
 
 {-# COMPILE AGDA2HS natDropNine #-}
 
 natHalfPairs : Nat -> Nat
-natHalfPairs zero = zero
-natHalfPairs (suc zero) = zero
-natHalfPairs (suc (suc n)) = suc (natHalfPairs n)
+natHalfPairs n = fst (foldl countPairs (zero , False) (natTokens n))
+  where
+    countPairs : Nat × Bool -> Nat -> Nat × Bool
+    countPairs (pairs , odd) _ =
+      if odd then (pairs + 1 , False) else (pairs , True)
 
 {-# COMPILE AGDA2HS natHalfPairs #-}
 
-@0 natAddSuc :
-  (m n : Nat) -> m + suc n ≡ suc (m + n)
-natAddSuc zero n = refl
-natAddSuc (suc m) n rewrite natAddSuc m n = refl
-
-@0 natHalfPairsDouble : (n : Nat) -> natHalfPairs (n + n) ≡ n
-natHalfPairsDouble zero = refl
-natHalfPairsDouble (suc n)
-  rewrite natAddSuc n n
-        | natHalfPairsDouble n = refl
 
 minGruQActionCount : List ParamState -> Nat
 minGruQActionCount params =
@@ -2611,7 +2623,7 @@ stepModelRaw h model key0 key1 episode stepIndex noiseSite
              frame = MkMinGruFrame x0 x1 noiseVector
              historyNow = appendList history (frame ∷ [])
              scores =
-               minGruSequenceQValues params historyNow 0 actionCount
+               minGruSequenceQValues params historyNow 0 (natTokens actionCount)
              scaledScores = scaleSparseScores tau scores
              probabilities = sparsemaxProbsAff scaledScores
              uniform =
@@ -2828,12 +2840,15 @@ learnerBendManifest = record
       ∷ quote withSparseAction
       ∷ quote paramPairCount
       ∷ quote natDropNine
+      ∷ quote dropNine
+      ∷ quote dropFour
+      ∷ quote ensureNonEmpty
       ∷ quote natHalfPairs
       ∷ quote scaleSparseScores
       ∷ quote sparseExpectedActionValue
       ∷ quote initialParamStates
       ∷ quote natLeBool
-      ∷ quote natEq
+      ∷ quote natTokens
       ∷ quote divMod20
       ∷ quote SparseMask
       ∷ quote SparseMaskResult
