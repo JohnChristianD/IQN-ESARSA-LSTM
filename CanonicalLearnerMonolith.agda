@@ -2239,8 +2239,8 @@ sparseMaskKeepNext seed layer index slots selected =
 {-# COMPILE AGDA2HS sparseMaskKeepNext #-}
 
 sparseMaskBuild :
-  ∀ {A : Set} ->
-  Int -> Nat -> Nat -> (slots : List A) -> (selected : List Nat) ->
+  ∀ {a : Set} ->
+  Int -> Nat -> Nat -> (slots : List a) -> (selected : List Nat) ->
   SparseMaskResult
 sparseMaskBuild seed layer index [] [] =
   SparseMaskReady SparseMaskNil
