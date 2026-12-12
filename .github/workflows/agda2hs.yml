@@ -148,7 +148,22 @@ jobs:
                   ]
                   [0.0, 0.0, 0.0]
                   (Learner.optimizerNoiseStream 0 0 0 0 0 False 3)))
-              [1.1, 1.1, 0.9]
+              [1.1, 0.9, 0.9]
+
+            assertEqual
+              "optimizer stream consumes four Philox lanes before advancing counter"
+              (map Learner.pWeight
+                (Learner.stoSignUpdateStream
+                  1.0 1.0 0.1
+                  [ Learner.MkParam 1.0 0.0 1.0
+                  , Learner.MkParam 1.0 0.0 1.0
+                  , Learner.MkParam 1.0 0.0 1.0
+                  , Learner.MkParam 1.0 0.0 1.0
+                  , Learner.MkParam 1.0 0.0 1.0
+                  ]
+                  [0.0, 0.0, 0.0, 0.0, 0.0]
+                  (Learner.optimizerNoiseStream 0 0 0 0 0 False 5)))
+              [1.1, 0.9, 0.9, 0.9, 1.1]
           
             let shape = Learner.MkNetworkShape 3 2 2 4
             assertEqual "D=3,H=2,L=2,A=4 matrix weight count"
