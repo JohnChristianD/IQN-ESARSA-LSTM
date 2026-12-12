@@ -1382,17 +1382,55 @@ appendList [] ys = ys
 appendList (x ∷ xs) ys = x ∷ appendList xs ys
 
 listZerosDouble : Nat -> List Double
-listZerosDouble zero = []
-listZerosDouble (suc n) = 0.0 ∷ listZerosDouble n
+listZerosDouble n = map (λ _ -> 0.0) (enumFromTo 1 n)
 
 listSumDouble : List Double -> Double
 listSumDouble [] = 0.0
 listSumDouble (x ∷ xs) = x + listSumDouble xs
 
 listAtDouble : Nat -> Double -> List Double -> Double
-listAtDouble _ fallback [] = fallback
-listAtDouble zero fallback (x ∷ xs) = x
-listAtDouble (suc n) fallback (_ ∷ xs) = listAtDouble n fallback xs
+listAtDouble index fallback values =
+  snd (foldl' advance (values , fallback) (enumFromTo 0 index))
+  where
+    advance : List Double × Double -> Nat -> List Double × Double
+    advance ([] , result) _ = ([] , result)
+    advance ((value ∷ rest) , result) position =
+      if position == index then (rest , value) else (rest , result)
+
+{-# COMPILE AGDA2HS absAff #-}
+{-# COMPILE AGDA2HS signAff #-}
+{-# COMPILE AGDA2HS minDouble #-}
+{-# COMPILE AGDA2HS maxDouble #-}
+{-# COMPILE AGDA2HS appendList #-}
+{-# COMPILE AGDA2HS listZerosDouble #-}
+{-# COMPILE AGDA2HS listSumDouble #-}
+{-# COMPILE AGDA2HS listAtDouble #-}
+{-# COMPILE AGDA2HS dropFour #-}
+{-# COMPILE AGDA2HS dropNine #-}
+{-# COMPILE AGDA2HS ensureNonEmpty #-}
+{-# COMPILE AGDA2HS cotFuelAdd #-}
+{-# COMPILE AGDA2HS cotZeros #-}
+{-# COMPILE AGDA2HS cotIndexOfNat #-}
+{-# COMPILE AGDA2HS paramWeights #-}
+{-# COMPILE AGDA2HS cotIndexAtParam #-}
+{-# COMPILE AGDA2HS cotParamValue #-}
+{-# COMPILE AGDA2HS cotNoisyWeight #-}
+{-# COMPILE AGDA2HS cotFrameNoise #-}
+{-# COMPILE AGDA2HS cotEncoderExpr #-}
+{-# COMPILE AGDA2HS cotMinGruStateStepExpr #-}
+{-# COMPILE AGDA2HS minGruSequenceStateFrom #-}
+{-# COMPILE AGDA2HS splitLastMinGruFrame #-}
+{-# COMPILE AGDA2HS evalCotExpr #-}
+{-# COMPILE AGDA2HS sparseThresholdDesc #-}
+{-# COMPILE AGDA2HS sparseRawProbs #-}
+{-# COMPILE AGDA2HS scaleSparseProbs #-}
+{-# COMPILE AGDA2HS addSparseResidual #-}
+{-# COMPILE AGDA2HS normalizeSparseProbs #-}
+{-# COMPILE AGDA2HS sampleSparseGo #-}
+{-# COMPILE AGDA2HS paramPairCount #-}
+{-# COMPILE AGDA2HS scaleSparseScores #-}
+{-# COMPILE AGDA2HS initialParamStates #-}
+{-# COMPILE AGDA2HS divMod20 #-}
 
 record Hyper : Set where
   no-eta-equality; pattern
@@ -1622,14 +1660,13 @@ modelNoiseVector key0 key1 episode stepIndex site actionCount anti =
 optimizerNoiseList :
   Int -> Int -> Nat -> Nat -> Nat -> Bool -> Nat -> List Double
 optimizerNoiseList key0 key1 episode stepIndex site anti count =
-  go zero count
+  reverse (snd (foldl' addNoise (0 , []) (enumFromTo 1 count)))
   where
-    go : Nat -> Nat -> List Double
-    go index zero = []
-    go index (suc remaining) =
+    addNoise : Nat × List Double -> Nat -> Nat × List Double
+    addNoise (index , values) _ =
       let uniform = philoxFirstCentered key0 key1 episode stepIndex site index
           noise = if anti then 0.0 - uniform else uniform
-      in noise ∷ go (suc index) remaining
+      in (suc index , noise ∷ values)
 
 uniformForPolicy :
   Int -> Int -> Nat -> Nat -> Nat -> Bool -> Double
@@ -1657,8 +1694,8 @@ data CotIndex : Set where
 {-# COMPILE AGDA2HS CotIndex #-}
 
 cotIndexOfNat : Nat -> CotIndex
-cotIndexOfNat zero = CotIndexZero
-cotIndexOfNat (suc n) = CotIndexSuc (cotIndexOfNat n)
+cotIndexOfNat n =
+  foldl' (λ index _ -> CotIndexSuc index) CotIndexZero (enumFromTo 1 n)
 
 data CotExpr : Set where
   CotConst : Double -> CotExpr
@@ -2041,9 +2078,7 @@ sparsemaxProbsAff scores =
 sampleSparseGo :
   List Double -> List Double -> Nat -> Double -> Double ->
   Double -> Double -> SparseAction
-sampleSparseGo [] [] zero _ _ lastScore lastProb =
-  MkSparseAction zero lastScore lastProb
-sampleSparseGo [] [] (suc action) _ _ lastScore lastProb =
+sampleSparseGo [] [] action _ _ lastScore lastProb =
   MkSparseAction action lastScore lastProb
 sampleSparseGo (score ∷ scores) (prob ∷ probs)
   action uniform cumulative lastScore lastProb =
@@ -2051,9 +2086,7 @@ sampleSparseGo (score ∷ scores) (prob ∷ probs)
   in if uniform < nextCumulative then MkSparseAction action score prob
      else sampleSparseGo scores probs (action + 1)
             uniform nextCumulative score prob
-sampleSparseGo _ _ zero _ _ lastScore lastProb =
-  MkSparseAction zero lastScore lastProb
-sampleSparseGo _ _ (suc action) _ _ lastScore lastProb =
+sampleSparseGo _ _ action _ _ lastScore lastProb =
   MkSparseAction action lastScore lastProb
 
 sampleSparsemaxAff :
