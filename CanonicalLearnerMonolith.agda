@@ -22,7 +22,7 @@ open import Agda.Builtin.Erased.Funext public
 import Agda.Builtin.Erased.Quotient
 import CanonicalLearnerQuotients
 open import Agda.Builtin.Erased.Propext public using (propext)
-open import Haskell.Prelude
+open import Haskell.Prelude public
 open import Haskell.Prim.Thunk public hiding (↑_)
 
 -- Keep the runtime-relevant reflection surface explicit and collision-free.
