@@ -23,7 +23,6 @@ open import Agda.Builtin.Erased.Quotient public hiding (_/_)
 open import Agda.Builtin.Erased.Propext public using (propext)
 open import Haskell.Prelude public
 open import Haskell.Prim.Thunk public hiding (↑_)
-import Agda.Builtin.Word
 
 -- Keep the runtime-relevant reflection surface explicit and collision-free.
 -- The local audit opens the complete API only inside its compile-time module.
