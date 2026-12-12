@@ -1945,20 +1945,9 @@ optimizerNoiseStream key0 key1 episode stepIndex site anti count =
 --   θ - η·sign - η·λ·θ = (1 - η·λ)·θ - η·sign.
 -- Compute the shared retention coefficient once; each coordinate then
 -- performs only the retention multiply and displacement subtraction.
-decoupledL2Retention : Int -> Int -> Int
-decoupledL2Retention learningRate l2Decay =
-  fixedOne - learningRate * l2Decay
-
-decoupledL2Weight : Int -> Int -> Int -> Int
-decoupledL2Weight retention weight signedStep =
-  fixedSub (fixedMul retention weight) signedStep
-
-{-# COMPILE AGDA2HS decoupledL2Retention #-}
-{-# COMPILE AGDA2HS decoupledL2Weight #-}
-
 mutual
   stoSignUpdateStream :
-    Int -> Int -> Int ->
+    Int -> Integer -> Int ->
     List ParamState -> List Int -> NoiseStream ∞ -> List ParamState
   stoSignUpdateStream _ _ _ [] _ _ = []
   stoSignUpdateStream beta2 l2Retention learningRate
@@ -1967,7 +1956,7 @@ mutual
       beta2 l2Retention learningRate p ps gradients noiseStream
 
   stoSignUpdateAfterParam :
-    Int -> Int -> Int ->
+    Int -> Integer -> Int ->
     ParamState -> List ParamState -> List Int ->
     NoiseStream ∞ -> List ParamState
   stoSignUpdateAfterParam _ _ _ _ _ [] _ = []
@@ -1977,7 +1966,7 @@ mutual
       beta2 l2Retention learningRate p ps gradient gradients noiseStream
 
   stoSignUpdateAfterGradient :
-    Int -> Int -> Int ->
+    Int -> Integer -> Int ->
     ParamState -> List ParamState -> Int -> List Int ->
     NoiseStream ∞ -> List ParamState
   stoSignUpdateAfterGradient _ _ _ _ _ _ _ NoiseNil = []
@@ -1986,8 +1975,8 @@ mutual
     withParam p (λ weight trace oldEnvelope →
       let envelope = maxFixed (fixedMul beta2 oldEnvelope) (absAff gradient)
           direction = fixedAdd gradient (fixedMul envelope noise)
-          step = fixedSignedStep learningRate (signAff direction)
-          nextWeight = decoupledL2Weight l2Retention weight step
+          nextWeight =
+            fixedL2WeightUpdate l2Retention learningRate direction weight
       in MkParam nextWeight trace envelope ∷
          stoSignUpdateStream beta2 l2Retention learningRate
            ps gradients (force (tail tt)))
@@ -2938,7 +2927,7 @@ updateTrueOnlineTransition h key0 key1 episode stepIndex site anti
         optimizerNoise = optimizerNoiseStream key0 key1 episode stepIndex
           (site + 17) anti (listLengthNat params)
     in stoSignUpdateStream beta2
-         (decoupledL2Retention learningRate l2Decay)
+         (fixedL2RetentionNumerator learningRate l2Decay)
          learningRate traceNext lossGradient optimizerNoise)
 
 {-# COMPILE AGDA2HS sumTraceDot #-}
@@ -3198,8 +3187,6 @@ learnerBendManifest = record
       ∷ quote optimizerNoiseFromFourth
       ∷ quote philoxThirdWord
       ∷ quote philoxFourthWord
-      ∷ quote decoupledL2Retention
-      ∷ quote decoupledL2Weight
       ∷ quote stoSignUpdateStream
       ∷ quote stoSignUpdateAfterParam
       ∷ quote stoSignUpdateAfterGradient
