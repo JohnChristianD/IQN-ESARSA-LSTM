@@ -2405,7 +2405,7 @@ sparseNetworkParameterBits
                   appendMaskBits
                     (sparseMaskBits highwayMask)
                     (False ∷
-                      sparseActionParameterMask (sparseMaskBits actionMask))))
+                      sparseActionParameterMask (sparseMaskBits actionMask)))))
 
 sparseNetworkSigmaParameterBits : SparseNetworkMask -> List Bool
 sparseNetworkSigmaParameterBits
@@ -2423,7 +2423,7 @@ sparseNetworkSigmaParameterBits
                   appendMaskBits
                     (sparseMaskBits highwayMask)
                     (True ∷
-                      sparseActionSigmaParameterMask (sparseMaskBits actionMask))))
+                      sparseActionSigmaParameterMask (sparseMaskBits actionMask)))))
 
 {-# COMPILE AGDA2HS sparseNetworkParameterBits #-}
 {-# COMPILE AGDA2HS sparseNetworkSigmaParameterBits #-}
