@@ -4912,8 +4912,10 @@ module ReflectionAudit where
     deriveBend hole =
       checkRewriteList (rewriteRules learnerBendManifest) >>TC
       checkSmnDdcList (metatheorySymbols learnerBendManifest) >>TC
-      collectAndCheck 4096 (runtimeWhitelist learnerBendManifest) [] (runtimeRoots learnerBendManifest) >>=TC \ closure ->
-        collectAndCheck 4096 (chadWhitelist learnerBendManifest) [] (chadRoots learnerBendManifest) >>=TC \ chadClosure ->
+      collectAndCheck 4096 (runtimeWhitelist learnerBendManifest) []
+        (runtimeWhitelist learnerBendManifest) >>=TC \ closure ->
+        collectAndCheck 4096 (chadWhitelist learnerBendManifest) []
+          (chadWhitelist learnerBendManifest) >>=TC \ chadClosure ->
         rootCertificates (runtimeRoots learnerBendManifest) >>=TC \ roots ->
         quoteTC roots >>=TC \ qRoots ->
         quoteTC closure >>=TC \ qClosure ->
