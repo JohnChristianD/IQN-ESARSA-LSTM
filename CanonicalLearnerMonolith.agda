@@ -3356,11 +3356,11 @@ sparseMaskBuild seed layer index (suc slotsRemaining) zero
     (sparseMaskBuild seed layer (suc index) slotsRemaining zero slots [])
 sparseMaskBuild seed layer index (suc slotsRemaining)
   (suc selectedRemaining) (_ ∷ slots) (_ ∷ selected) =
-  split2 dupInt seed (λ choiceSeed nextSeed ->
-    split2 dupNat layer (λ choiceLayer nextLayer ->
-      split2 dupNat index (λ choiceIndex nextIndex ->
-        split2 dupNat slotsRemaining (λ choiceSlots nextSlots ->
-          split2 dupNat selectedRemaining (λ choiceSelected nextSelected ->
+  split2 dupInt seed λ choiceSeed nextSeed ->
+    split2 dupNat layer λ choiceLayer nextLayer ->
+      split2 dupNat index λ choiceIndex nextIndex ->
+        split2 dupNat slotsRemaining λ choiceSlots nextSlots ->
+          split2 dupNat selectedRemaining λ choiceSelected nextSelected ->
             if sparseMaskKeepNext choiceSeed choiceLayer choiceIndex
                  (suc choiceSlots) (suc choiceSelected)
             then sparseMaskKeepResult
@@ -3368,7 +3368,8 @@ sparseMaskBuild seed layer index (suc slotsRemaining)
                 nextSlots nextSelected slots selected)
             else sparseMaskDropResult
               (sparseMaskBuild nextSeed nextLayer (suc nextIndex)
-                nextSlots (suc nextSelected) slots (zero ∷ selected))))))
+                nextSlots (suc nextSelected) slots (zero ∷ selected))
+
 sparseMaskBuild _ _ _ _ _ _ _ = SparseMaskUnavailable
 
 {-# COMPILE AGDA2HS sparseMaskBuild #-}
