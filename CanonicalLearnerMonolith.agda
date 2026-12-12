@@ -2463,14 +2463,14 @@ finishSparseInit shape h seed total retained
 {-# COMPILE AGDA2HS finishSparseInit #-}
 
 initModel : NetworkShape -> Hyper -> Int -> SparseInitResult
-initModel shape h seed with networkShapeValid shape
-... | True =
-  let budgets = networkMaskBudgets shape
-      total = networkWeightCount shape
-      retained = networkBudgetRetainedCount budgets
-  in finishSparseInit shape h seed total retained
-       (sparseNetworkMaskBuild seed shape)
-... | False = SparseInitInvalidShape
+initModel shape h seed =
+  if networkShapeValid shape
+  then let budgets = networkMaskBudgets shape
+           total = networkWeightCount shape
+           retained = networkBudgetRetainedCount budgets
+       in finishSparseInit shape h seed total retained
+            (sparseNetworkMaskBuild seed shape)
+  else SparseInitInvalidShape
 
 {-# COMPILE AGDA2HS matrixMeanValuesFrom #-}
 {-# COMPILE AGDA2HS networkMeanValuesFrom #-}
