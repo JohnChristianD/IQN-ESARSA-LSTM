@@ -956,7 +956,7 @@ split2 :
   (a -> a × a) -> a -> (a -> a -> b) -> b
 split2 duplicate x k = withPair (duplicate x) k
 
-falseEvidence : ∀ {b : Bool} → (@0 proof : b ≡ False) → @0 IsFalse b
+@0 falseEvidence : ∀ {b : Bool} → b ≡ False → IsFalse b
 falseEvidence refl = Haskell.Prelude.IsFalse.itsFalse
 
 @0 split2Spec :
