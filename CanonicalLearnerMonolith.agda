@@ -956,11 +956,8 @@ split2 :
   (a -> a × a) -> a -> (a -> a -> b) -> b
 split2 duplicate x k = withPair (duplicate x) k
 
-natPred : Nat → Nat
-natPred zero = zero
-natPred (suc n) = n
-
-{-# COMPILE AGDA2HS natPred #-}
+falseEvidence : ∀ {b : Bool} → b ≡ False → IsFalse b
+falseEvidence refl = Haskell.Prelude.IsFalse.itsFalse
 
 @0 split2Spec :
   ∀ {@0 a b : Set}
@@ -1617,7 +1614,7 @@ optimizerNoiseStreamFrom key0 key1 episode stepIndex site anti index count =
                  optimizerNoiseStreamFrom
                    key0Tail key1Tail episodeTail stepTail siteTail antiTail
                    (suc indexTail)
-                   (natPred countTail)
+                   (countTail - 1 {{falseEvidence countPositive}})
       )))))))))
 {-# COMPILE AGDA2HS optimizerNoiseStreamFrom #-}
 
@@ -3022,7 +3019,6 @@ learnerBendManifest = record
       ∷ quote Haskell.Prim.Thunk.Thunk
       ∷ quote Haskell.Prim.Thunk.delay
       ∷ quote Haskell.Prim.Thunk.force
-      ∷ quote natPred
       ∷ quote Haskell.Prelude.iNumInt
       ∷ quote Haskell.Prelude.iNumberInt
       ∷ quote Haskell.Prelude.iEqInt
