@@ -1393,11 +1393,6 @@ absAff : Int -> Int
 absAff value =
   if value < 0 then fixedSaturate (0 - intToInteger value) else value
 
-signAff : Int -> Int
-signAff value =
-  if value < 0 then -1
-  else if value > 0 then 1 else 0
-
 minFixed : Int -> Int -> Int
 minFixed left right = if left < right then left else right
 
@@ -1425,7 +1420,6 @@ listAtFixed index fallback values =
       if position == index then (rest , value) else (rest , result)
 
 {-# COMPILE AGDA2HS absAff #-}
-{-# COMPILE AGDA2HS signAff #-}
 {-# COMPILE AGDA2HS minFixed #-}
 {-# COMPILE AGDA2HS maxFixed #-}
 {-# COMPILE AGDA2HS appendList #-}
@@ -3211,6 +3205,8 @@ learnerBendManifest = record
       ∷ quote fixedLog1pFallback
       ∷ quote fixedL2RetentionNumerator
       ∷ quote fixedL2SignUnit
+      ∷ quote fixedL2StepNumerator
+      ∷ quote fixedL2WeightUpdateWithStep
       ∷ quote fixedL2WeightUpdate
       ∷ quote Haskell.Prelude.wordToInteger
       ∷ quote Haskell.Prelude.intToInteger
@@ -3227,7 +3223,6 @@ learnerBendManifest = record
       ∷ quote hsLog1pDouble
       ∷ quote hsLog1pDouble
       ∷ quote absAff
-      ∷ quote signAff
       ∷ quote kellyGrossWealth
       ∷ quote kellyReturnAdmissible
       ∷ quote kellyLogGrowth
