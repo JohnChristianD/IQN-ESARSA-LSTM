@@ -2242,16 +2242,16 @@ cotTapeResultTape (MkCotTapeResult tape _ _) = tape
 cotTapeResultFuel : CotTapeResult -> CotFuel
 cotTapeResultFuel (MkCotTapeResult _ fuel _) = fuel
 
-@0 cotTapeFuelExact :
-  (expression : CotExpr) ->
-  cotTapeResultFuel (cotTape expression) ≡
-  cotTapeFuel (cotTapeResultTape (cotTape expression))
 @0 cotFuelAddCong :
   ∀ {left right left′ right′ : CotFuel} ->
   left ≡ left′ -> right ≡ right′ ->
   cotFuelAdd left right ≡ cotFuelAdd left′ right′
 cotFuelAddCong refl refl = refl
 
+@0 cotTapeFuelExact :
+  (expression : CotExpr) ->
+  cotTapeResultFuel (cotTape expression) ≡
+  cotTapeFuel (cotTapeResultTape (cotTape expression))
 cotTapeFuelExact (CotConst _) = refl
 cotTapeFuelExact (CotVar _ _) = refl
 cotTapeFuelExact (CotAdd left right)
