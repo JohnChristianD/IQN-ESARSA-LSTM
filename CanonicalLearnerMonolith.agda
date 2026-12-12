@@ -1823,22 +1823,23 @@ mapCotConst (value ∷ values) =
 
 cotLinearRowFrom :
   List ParamState -> List Double -> Nat -> Nat -> Nat -> Nat ->
-  List CotExpr -> CotExpr
-cotLinearRowFrom _ _ _ _ _ _ [] = CotConst 0.0
+  List CotExpr -> CotExpr -> CotExpr
+cotLinearRowFrom _ _ _ _ _ _ [] total = total
 cotLinearRowFrom params noise offset inputWidth outputRow inputIndex
-  (value ∷ values) =
+  (value ∷ values) total =
   let weightIndex = offset + outputRow * inputWidth + inputIndex
       weight = cotNoisyWeight weightIndex
         (cotFrameNoise weightIndex noise) params
-  in CotAdd (CotMul weight value)
-       (cotLinearRowFrom params noise offset inputWidth outputRow
-         (suc inputIndex) values)
+      nextTotal = CotAdd total (CotMul weight value)
+  in cotLinearRowFrom params noise offset inputWidth outputRow
+       (suc inputIndex) values nextTotal
 
 cotLinearRow :
   List ParamState -> List Double -> Nat -> Nat -> Nat ->
   List CotExpr -> CotExpr
 cotLinearRow params noise offset inputWidth outputRow input =
   cotLinearRowFrom params noise offset inputWidth outputRow zero input
+    (CotConst 0.0)
 
 cotLinearVectorFrom :
   List ParamState -> List Double -> Nat -> Nat ->
@@ -1896,6 +1897,7 @@ cotMinGruLayerUnits params noise offset hidden
          previousStates inputUnits inputVector)
        (λ nextStates outputs ->
          (nextState ∷ nextStates , output ∷ outputs))
+cotMinGruLayerUnits _ _ _ _ _ _ _ _ = ([] , [])
 
 cotMinGruLayerStep :
   List ParamState -> NetworkShape -> List Double -> Nat ->
@@ -3013,6 +3015,8 @@ learnerBendManifest = record
       ∷ quote networkObservationDim
       ∷ quote networkHiddenDim
       ∷ quote networkRecurrentLayers
+      ∷ quote networkActionCount
+      ∷ quote networkGruLayerSlots
       ∷ quote networkRangeFrom
       ∷ quote networkRange
       ∷ quote networkReplicate
