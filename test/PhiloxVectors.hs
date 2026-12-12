@@ -49,4 +49,17 @@ main = do
           (error "unused optimizer noise tail was forced"))))
     [0.9]
 
+  assertEqual
+    "lazy optimizer stream preserves ascending Philox block order"
+    (map Learner.pWeight
+      (Learner.stoSignUpdateStream
+        1.0 0.0 0.1
+        [ Learner.MkParam 1.0 0.0 1.0
+        , Learner.MkParam 1.0 0.0 1.0
+        , Learner.MkParam 1.0 0.0 1.0
+        ]
+        [0.0, 0.0, 0.0]
+        (Learner.optimizerNoiseStream 0 0 0 0 0 False 3)))
+    [1.1, 1.1, 0.9]
+
   putStrLn "Philox4x32-10 and lazy optimizer-noise tests passed."
