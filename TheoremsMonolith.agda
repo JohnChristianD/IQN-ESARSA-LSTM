@@ -1,12 +1,6 @@
 {-# OPTIONS
---rewriting
---confluence-check
 --no-eta-equality
 --no-projection-like
---no-fast-reduce
---erased-funext
---erased-propext
---prop
 --guardedness
 --without-K
 #-}
