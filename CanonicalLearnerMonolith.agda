@@ -1178,6 +1178,12 @@ split2Spec duplicate duplicateSpec x k =
 word32 : Nat -> Nat
 word32 value = mod value 4294967296
 
+word32Half : Nat -> Nat
+word32Half value = div value 2
+
+word32Odd : Nat -> Bool
+word32Odd value = mod value 2 == 1
+
 xorBit32 : Bool -> Bool -> Bool
 xorBit32 False False = False
 xorBit32 False True = True
@@ -1249,6 +1255,8 @@ philox4x32Core key0 key1 c0 c1 c2 c3 =
 
 -- All extracted entry points share this single pure Agda implementation.
 {-# COMPILE AGDA2HS word32 #-}
+{-# COMPILE AGDA2HS word32Half #-}
+{-# COMPILE AGDA2HS word32Odd #-}
 {-# COMPILE AGDA2HS xorBit32 #-}
 {-# COMPILE AGDA2HS xorWord32Step32 #-}
 {-# COMPILE AGDA2HS xorWord32 #-}
@@ -2789,13 +2797,12 @@ learnerBendManifest = record
       ∷ quote philox4x32Core
       ∷ quote philoxRounds32
       ∷ quote philoxRound32
+      ∷ quote philoxRoundStep32
       ∷ quote philoxMulHiLo32
       ∷ quote xorWord32
-      ∷ quote xorBits32
+      ∷ quote xorWord32Step32
       ∷ quote xorBit32
-      ∷ quote word32Drop
       ∷ quote word32
-      ∷ quote word32Bits
       ∷ quote word32Odd
       ∷ quote word32Half
       ∷ quote appendList
