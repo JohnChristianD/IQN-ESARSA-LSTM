@@ -2245,6 +2245,11 @@ cotTapeResultFuel (MkCotTapeResult _ fuel _) = fuel
   cotFuelAdd left right ≡ cotFuelAdd left′ right′
 cotFuelAddCong refl refl = refl
 
+@0 cotFuelSucCong :
+  ∀ {before after : CotFuel} ->
+  before ≡ after -> CotFuelSuc before ≡ CotFuelSuc after
+cotFuelSucCong refl = refl
+
 @0 cotTapeFuelExact :
   (expression : CotExpr) ->
   cotTapeResultFuel (cotTape expression) ≡
@@ -2254,7 +2259,7 @@ cotTapeFuelExact (CotVar _ _) = refl
 cotTapeFuelExact (CotAdd left right)
   with cotTape left | cotTape right
 ... | MkCotTapeResult leftTape leftFuel _ | MkCotTapeResult rightTape rightFuel _ =
-  cong CotFuelSuc
+  cotFuelSucCong
     (cotFuelAddCong (cotTapeFuelExact left) (cotTapeFuelExact right))
 cotTapeFuelExact (CotNeg expression)
   with cotTape expression
@@ -3662,7 +3667,6 @@ learnerBendManifest = record
       ∷ quote TapeMul
       ∷ quote listLengthNat
       ∷ quote listAtFixed
-      ∷ quote foldl'
       ∷ quote philox4x32Ten
       ∷ quote philoxWordsToInt
       ∷ quote philoxWord32ToInt
@@ -3943,9 +3947,6 @@ learnerBendManifest = record
       ∷ quote fixedFromDouble
       ∷ quote fixedLog
       ∷ quote fixedLog1pFallback
-      ∷ quote fromInteger
-      ∷ quote toInteger
-      ∷ quote quot
       ∷ quote Haskell.Prelude.fromInteger
       ∷ quote Haskell.Prelude.toInteger
       ∷ quote Haskell.Prelude.quot
