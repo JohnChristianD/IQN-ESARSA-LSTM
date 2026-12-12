@@ -27,4 +27,15 @@ main = do
       0x243f6a88 0x85a308d3 0x13198a2e 0x03707344)
     (0xd16cfe09, (0x94fdcceb, (0x5001e420, 0x24126ea1)))
 
+
+  assertEqual
+    "Philox4x32-10 counter variation"
+    (Learner.philox4x32Core 0 0 1 0 0 0)
+    (0xf8e4cca4, (0x5cb200db, (0xb1a574eb, 0x097eff67)))
+
+  assertEqual
+    "Philox4x32-10 key variation"
+    (Learner.philox4x32Core 1 0 0 0 0 0)
+    (0xe3e80670, (0xe50a0ebc, (0x95f222c0, 0xb615aa27)))
+
   putStrLn "Philox4x32-10 Random123 known-answer tests passed."
