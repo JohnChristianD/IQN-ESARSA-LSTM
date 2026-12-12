@@ -244,26 +244,35 @@ fixedL2SignUnit : Int -> Int
 fixedL2SignUnit direction =
   if direction < 0 then -1 else if direction > 0 then 1 else 0
 
-fixedSignedStep : Int -> Int -> Int
-fixedSignedStep learningRate sign =
-  if sign < 0 then fixedZero - learningRate
-  else if sign > 0 then learningRate else fixedZero
+-- Both optimizer coefficients are computed once per transition:
+-- rho = 1 - eta*lambda, and eta*S² for the signed displacement.
+fixedL2StepNumerator : Int -> Integer
+fixedL2StepNumerator learningRate =
+  intToInteger learningRate * fixedScaleSquared
 
-{-# COMPILE AGDA2HS fixedSignedStep #-}
+fixedL2WeightUpdateWithStep :
+  Integer -> Integer -> Int -> Int -> Int
+fixedL2WeightUpdateWithStep retentionNumerator stepNumerator direction weight =
+  let signedStep =
+        if direction < 0 then 0 - stepNumerator
+        else if direction > 0 then stepNumerator
+        else 0
+      numerator =
+        retentionNumerator * intToInteger weight - signedStep
+  in fixedSaturate (quot numerator fixedScaleSquared)
 
+-- Convenience specification of the per-coordinate update; the runtime
+-- stream passes the precomputed step numerator to avoid recomputing it.
 fixedL2WeightUpdate :
   Integer -> Int -> Int -> Int -> Int
 fixedL2WeightUpdate retentionNumerator learningRate direction weight =
-  let signStep =
-        intToInteger learningRate *
-        intToInteger (fixedL2SignUnit direction) *
-        fixedScaleSquared
-      numerator =
-        retentionNumerator * intToInteger weight - signStep
-  in fixedSaturate (quot numerator fixedScaleSquared)
+  fixedL2WeightUpdateWithStep retentionNumerator
+    (fixedL2StepNumerator learningRate) direction weight
 
 {-# COMPILE AGDA2HS fixedL2RetentionNumerator #-}
 {-# COMPILE AGDA2HS fixedL2SignUnit #-}
+{-# COMPILE AGDA2HS fixedL2StepNumerator #-}
+{-# COMPILE AGDA2HS fixedL2WeightUpdateWithStep #-}
 {-# COMPILE AGDA2HS fixedL2WeightUpdate #-}
 
 {-# COMPILE AGDA2HS fixedScale #-}
