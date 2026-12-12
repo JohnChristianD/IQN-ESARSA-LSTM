@@ -1582,7 +1582,6 @@ modelNoiseVector key0 key1 episode stepIndex site shape anti =
 {-# COMPILE AGDA2HS factorizedNoiseRows #-}
 {-# COMPILE AGDA2HS factorizedMatrixNoise #-}
 {-# COMPILE AGDA2HS modelNoiseLayers #-}
-{-# COMPILE AGDA2HS modelNoiseVector #-}
 
 optimizerNoiseList :
   Int -> Int -> Nat -> Nat -> Nat -> Bool -> Nat -> List Double
