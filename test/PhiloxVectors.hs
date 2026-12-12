@@ -1,0 +1,30 @@
+module Main where
+
+import qualified CanonicalLearnerMonolith as Learner
+
+assertEqual :: (Eq a, Show a) => String -> a -> a -> IO ()
+assertEqual label actual expected
+  | actual == expected = pure ()
+  | otherwise = error
+      (label ++ ": expected " ++ show expected ++ ", received " ++ show actual)
+
+main :: IO ()
+main = do
+  assertEqual
+    "Philox4x32-10 zero counter/key"
+    (Learner.philox4x32Core 0 0 0 0 0 0)
+    (0x6627e8d5, (0xe169c58d, (0xbc57ac4c, 0x9b00dbd8)))
+
+  assertEqual
+    "Philox4x32-10 all-ones counter/key"
+    (Learner.philox4x32Core 0xffffffff 0xffffffff 0xffffffff 0xffffffff 0xffffffff 0xffffffff)
+    (0x408f276d, (0x41c83b0e, (0xa20bc7c6, 0x6d5451fd)))
+
+  assertEqual
+    "Philox4x32-10 pi-digit counter/key"
+    (Learner.philox4x32Core
+      0xa4093822 0x299f31d0
+      0x243f6a88 0x85a308d3 0x13198a2e 0x03707344)
+    (0xd16cfe09, (0x94fdcceb, (0x5001e420, 0x24126ea1)))
+
+  putStrLn "Philox4x32-10 Random123 known-answer tests passed."
