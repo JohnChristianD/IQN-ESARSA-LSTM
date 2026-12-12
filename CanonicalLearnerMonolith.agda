@@ -1374,6 +1374,7 @@ champHyper = MkHyper fixedOne (fixedRatio 19 20) fixedOne fixedOne
 {-# COMPILE AGDA2HS champHyper #-}
 
 {-
+  ============================================================================
   SECTION IV. RNN LEARNER + ITERATIVE CHAD RUNTIME
   ============================================================================
 -}
