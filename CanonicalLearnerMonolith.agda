@@ -21,7 +21,7 @@ open import Agda.Builtin.Erased.Funext public
 open import Agda.Builtin.Erased.Quotient public
 open import Agda.Builtin.Erased.Propext public using (propext)
 open import Haskell.Prelude hiding (_/_)
-open import Agda.Builtin.Word using (primWord64ToNat; primWord64FromNat)
+open import Agda.Builtin.Word using (primWord64ToNat)
 -- Keep the runtime-relevant reflection surface explicit and collision-free.
 -- The local audit opens the complete API only inside its compile-time module.
 open import Agda.Builtin.Reflection public
@@ -1187,7 +1187,7 @@ split2Spec duplicate duplicateSpec x k =
 -- ============================================================================
 
 word32 : Nat -> Word
-word32 value = primWord64FromNat (mod value 4294967296)
+word32 value = fromNat (mod value 4294967296)
 
 word32Half : Nat -> Nat
 word32Half value = div value 2
