@@ -1497,7 +1497,7 @@ optimizerNoiseStreamFrom key0 key1 episode stepIndex site anti index count =
                  optimizerNoiseStreamFrom
                    key0Tail key1Tail episodeTail stepTail siteTail antiTail
                    (suc indexTail) (countTail - 1)
-      ))))))))
+      )))))))))
 {-# COMPILE AGDA2HS optimizerNoiseStreamFrom #-}
 
 optimizerNoiseStream :
