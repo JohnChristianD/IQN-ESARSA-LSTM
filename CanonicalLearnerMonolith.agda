@@ -6,6 +6,8 @@
 --erased-quotients
 --erased-propext
 --prop
+--no-projection-like
+--no-fast-reduce
 #-}
 
 module CanonicalLearnerMonolith where
