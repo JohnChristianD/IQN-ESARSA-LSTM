@@ -8,6 +8,7 @@
 --prop
 --no-projection-like
 --no-fast-reduce
+--sized-types
 #-}
 
 module CanonicalLearnerMonolith where
@@ -21,6 +22,8 @@ open import Agda.Builtin.Erased.Funext public
 open import Agda.Builtin.Erased.Quotient public hiding (_/_)
 open import Agda.Builtin.Erased.Propext public using (propext)
 open import Haskell.Prelude public
+open import Haskell.Prim.Thunk public
+import Agda.Builtin.Word
 
 -- Keep the runtime-relevant reflection surface explicit and collision-free.
 -- The local audit opens the complete API only inside its compile-time module.
@@ -50,6 +53,7 @@ module PublicErasedFunext = Agda.Builtin.Erased.Funext
 module PublicErasedQuotient = Agda.Builtin.Erased.Quotient
 module PublicErasedPropext = Agda.Builtin.Erased.Propext
 module PublicHaskellPrelude = Haskell.Prelude
+module PublicThunk = Haskell.Prim.Thunk
 module PublicBuiltinWord = Agda.Builtin.Word
 
 
