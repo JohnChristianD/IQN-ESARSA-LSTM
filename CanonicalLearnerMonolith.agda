@@ -1644,7 +1644,7 @@ networkGruLayerSlotsFrom hiddenWidth =
     3 * left * right)
 
 withThreeNetworkShapes :
-  Nat -> Nat -> Nat -> Nat ->
+  ∀ {a : Set} -> Nat -> Nat -> Nat -> Nat ->
   (NetworkShape -> NetworkShape -> NetworkShape -> a) -> a
 withThreeNetworkShapes observation hiddenWidth layers actions k =
   split2 dupNat observation (λ observationOne observationRest ->
