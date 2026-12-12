@@ -2012,7 +2012,6 @@ uniformForPolicy key0 key1 episode stepIndex site anti =
   let raw = philoxFirstUnit key0 key1 episode stepIndex (site + 99) 0
   in if anti then fixedSub fixedOne raw else raw
 
-{-# COMPILE AGDA2HS normalPolarAttempt #-}
 {-# COMPILE AGDA2HS normalMarsagliaPolarPair #-}
 {-# COMPILE AGDA2HS normalMarsagliaPolar #-}
 {-# COMPILE AGDA2HS signedSqrtNormal #-}
