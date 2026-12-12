@@ -2213,18 +2213,18 @@ data SparseMaskResult : Set where
 
 {-# COMPILE AGDA2HS SparseMaskResult #-}
 
-SparseMaskDropResult : SparseMaskResult -> SparseMaskResult
-SparseMaskDropResult (SparseMaskReady mask) =
+sparseMaskDropResult : SparseMaskResult -> SparseMaskResult
+sparseMaskDropResult (SparseMaskReady mask) =
   SparseMaskReady (SparseMaskDrop mask)
-SparseMaskDropResult SparseMaskUnavailable = SparseMaskUnavailable
+sparseMaskDropResult SparseMaskUnavailable = SparseMaskUnavailable
 
-SparseMaskKeepResult : SparseMaskResult -> SparseMaskResult
-SparseMaskKeepResult (SparseMaskReady mask) =
+sparseMaskKeepResult : SparseMaskResult -> SparseMaskResult
+sparseMaskKeepResult (SparseMaskReady mask) =
   SparseMaskReady (SparseMaskKeep mask)
-SparseMaskKeepResult SparseMaskUnavailable = SparseMaskUnavailable
+sparseMaskKeepResult SparseMaskUnavailable = SparseMaskUnavailable
 
-{-# COMPILE AGDA2HS SparseMaskDropResult #-}
-{-# COMPILE AGDA2HS SparseMaskKeepResult #-}
+{-# COMPILE AGDA2HS sparseMaskDropResult #-}
+{-# COMPILE AGDA2HS sparseMaskKeepResult #-}
 
 SparseMaskKeepNext : Int -> Nat -> Nat -> Nat -> Nat -> Bool
 SparseMaskKeepNext seed layer index slots selected =
@@ -2245,16 +2245,16 @@ sparseMaskBuild seed layer index [] [] =
 sparseMaskBuild _ _ _ [] (_ ∷ _) =
   SparseMaskUnavailable
 sparseMaskBuild seed layer index (_ ∷ slots) [] =
-  SparseMaskDropResult
+  sparseMaskDropResult
     (sparseMaskBuild seed layer (index + 1) slots [])
 sparseMaskBuild seed layer index (_ ∷ slots) (_ ∷ selected) =
   if SparseMaskKeepNext seed layer index
        (suc (lengthNat slots)) (suc (lengthNat selected))
   then
-    SparseMaskKeepResult
+    sparseMaskKeepResult
       (sparseMaskBuild seed layer (index + 1) slots selected)
   else
-    SparseMaskDropResult
+    sparseMaskDropResult
       (sparseMaskBuild seed layer (index + 1) slots (zero ∷ selected))
 
 {-# COMPILE AGDA2HS sparseMaskBuild #-}
@@ -2907,8 +2907,8 @@ learnerBendManifest = record
       ∷ quote sparseMaskBits
       ∷ quote sparseMaskSlots
       ∷ quote sparseMaskRetained
-      ∷ quote SparseMaskDropResult
-      ∷ quote SparseMaskKeepResult
+      ∷ quote sparseMaskDropResult
+      ∷ quote sparseMaskKeepResult
       ∷ quote SparseMaskKeepNext
       ∷ quote sparseMaskBuild
       ∷ quote SparseNetworkMask
