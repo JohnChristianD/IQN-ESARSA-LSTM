@@ -1682,29 +1682,48 @@ kellyLogGrowthLoss fraction simpleReturn =
 {-# COMPILE AGDA2HS kellyLogGrowth #-}
 {-# COMPILE AGDA2HS kellyLogGrowthLoss #-}
 
--- Marsaglia's polar method. Every counter and block index is Nat.
+-- Marsaglia's polar method. Each Philox4x32 block supplies two
+-- candidate pairs. A 32-block bound preserves the previous 64-candidate cap.
+normalPolarTry : Double -> Double -> Bool × (Double × Double)
+normalPolarTry u v =
+  let radius = u * u + v * v
+  in if radius <= 0.0 || radius >= 1.0 then
+       (False , (0.0 , 0.0))
+     else
+       let factor =
+             hsSqrtDouble
+               (hsDivDouble (0.0 - 2.0 * hsLogDouble radius) radius)
+       in (True , (u * factor , v * factor))
+
 normalPolarAttempt :
   List Nat -> Int -> Int -> Nat -> Nat -> Nat -> Nat -> Nat -> Double × Double
 normalPolarAttempt [] _ _ _ _ _ _ _ = (0.0 , 0.0)
-normalPolarAttempt (_ ∷ fuel) key0 key1 episode stepIndex site baseBlock attempt =
-  withPair
-    (philoxFirstTwoCentered key0 key1 episode stepIndex site (baseBlock + attempt))
-    (λ u v ->
-      let radius = u * u + v * v
-      in if radius <= 0.0 || radius >= 1.0
-           then normalPolarAttempt fuel key0 key1 episode stepIndex site
-                  baseBlock (suc attempt)
-           else
-             let factor =
-                   hsSqrtDouble
-                     (hsDivDouble (0.0 - 2.0 * hsLogDouble radius) radius)
-             in (u * factor , v * factor))
+normalPolarAttempt (_ ∷ fuel) key0 key1 episode stepIndex site baseBlock block =
+  let words = philox4x32Core
+        (intToWord32 key0) (intToWord32 key1)
+        (word32 episode) (word32 stepIndex)
+        (word32 site) (word32 (baseBlock + block))
+      firstTry =
+        normalPolarTry
+          (philoxWord32CenteredDouble (philoxFirstWord words))
+          (philoxWord32CenteredDouble (philoxSecondWord words))
+      secondTry =
+        normalPolarTry
+          (philoxWord32CenteredDouble (philoxThirdWord words))
+          (philoxWord32CenteredDouble (philoxFourthWord words))
+  in if fst firstTry then snd firstTry
+     else if fst secondTry then snd secondTry
+     else normalPolarAttempt fuel key0 key1 episode stepIndex site
+            baseBlock (suc block)
+
+{-# COMPILE AGDA2HS normalPolarTry #-}
+{-# COMPILE AGDA2HS normalPolarAttempt #-}
 
 normalMarsagliaPolarPair :
   Int -> Int -> Nat -> Nat -> Nat -> Nat -> Double × Double
 normalMarsagliaPolarPair key0 key1 episode stepIndex site pairIndex =
-  normalPolarAttempt (natTokens 64) key0 key1 episode stepIndex site
-    (pairIndex * 64) 0
+  normalPolarAttempt (natTokens 32) key0 key1 episode stepIndex site
+    (pairIndex * 32) 0
 
 normalMarsagliaPolar :
   Int -> Int -> Nat -> Nat -> Nat -> Nat -> Double
@@ -3147,6 +3166,7 @@ learnerBendManifest = record
       ∷ quote kellyReturnAdmissible
       ∷ quote kellyLogGrowth
       ∷ quote kellyLogGrowthLoss
+      ∷ quote normalPolarTry
       ∷ quote normalPolarAttempt
       ∷ quote normalMarsagliaPolarPair
       ∷ quote normalMarsagliaPolar
