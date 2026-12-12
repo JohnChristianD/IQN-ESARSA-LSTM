@@ -1980,12 +1980,11 @@ minGruSequenceOutputExpr params shape frames =
 minGruSequenceQExpr :
   List ParamState -> NetworkShape -> List MinGruFrame -> Nat -> CotExpr
 minGruSequenceQExpr params shape frames action =
-  withPair (minGruSequenceOutputExpr params shape frames)
-    (λ output ->
-      withPair (splitLastMinGruFrame frames) (λ _ last ->
-        withMinGruFrame last (λ _ noise ->
-          cotLinearRow params noise (networkDecoderOffset shape)
-            (networkHiddenDim shape) action output)))
+  withPair (splitLastMinGruFrame frames) (λ _ last ->
+    withMinGruFrame last (λ _ noise ->
+      cotLinearRow params noise (networkDecoderOffset shape)
+        (networkHiddenDim shape) action
+        (minGruSequenceOutputExpr params shape frames)))
 
 evalCotExpr : CotExpr -> Double
 evalCotExpr expression =
@@ -3424,7 +3423,7 @@ module ReflectionAudit where
 
   isVisibleArg : ArgInfo -> Bool
   isVisibleArg (arg-info visible _)   = True
-  isVisibleArg (arg-info hiddenWidth _)    = False
+  isVisibleArg (arg-info hidden _)    = False
   isVisibleArg (arg-info instance′ _) = False
 
   auditNatEq : Nat -> Nat -> Bool
