@@ -3535,6 +3535,8 @@ learnerBendManifest = record
       ∷ quote modelAction
       ∷ quote withModel
       ∷ quote withHyper
+      ∷ quote champHyper
+      ∷ quote withAffPair
       ∷ quote withParam
       ∷ quote withMinGruFrame
       ∷ quote NetworkShape
@@ -3667,6 +3669,15 @@ learnerBendManifest = record
       ∷ quote TapeMul
       ∷ quote listLengthNat
       ∷ quote listAtFixed
+      ∷ quote listZerosFixed
+      ∷ quote listSumFixed
+      ∷ quote minFixed
+      ∷ quote maxFixed
+      ∷ quote fixedL2AlignedLength
+      ∷ quote fixedL2WeightsWithStep
+      ∷ quote fixedL2Weights
+      ∷ quote NoiseStream
+      ∷ quote sortDescFixed
       ∷ quote philox4x32Ten
       ∷ quote philoxWordsToInt
       ∷ quote philoxWord32ToInt
