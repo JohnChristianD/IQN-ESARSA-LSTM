@@ -3319,7 +3319,7 @@ sparseNetworkMaskBuildFrom seed layer ((slots , retained) ∷ groups) =
           sparseNetworkMaskContinue
             (sparseMaskBuild maskSeed maskLayer zero slotsCount retainedCount
               (networkRange slotsRange) (networkRange retainedRange))
-            (sparseNetworkMaskBuildFrom restSeed (suc restLayer) groups))))
+            (sparseNetworkMaskBuildFrom restSeed (suc restLayer) groups)))))
 
 sparseNetworkMaskBuild : Int -> NetworkShape -> SparseNetworkMaskResult
 sparseNetworkMaskBuild seed shape =
