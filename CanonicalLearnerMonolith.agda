@@ -2158,30 +2158,30 @@ divMod20 n = foldl advance (zero , zero) (natTokens n)
 {-# COMPILE AGDA2HS divMod20 #-}
 
 data SparseMask : Set where
-  sparseMaskNil : SparseMask
-  sparseMaskDrop : SparseMask -> SparseMask
-  sparseMaskKeep : SparseMask -> SparseMask
+  SparseMaskNil : SparseMask
+  SparseMaskDrop : SparseMask -> SparseMask
+  SparseMaskKeep : SparseMask -> SparseMask
 
 {-# COMPILE AGDA2HS SparseMask #-}
 
 sparseMaskBits : SparseMask -> List Bool
-sparseMaskBits sparseMaskNil = []
-sparseMaskBits (sparseMaskDrop mask) = False ∷ sparseMaskBits mask
-sparseMaskBits (sparseMaskKeep mask) = True ∷ sparseMaskBits mask
+sparseMaskBits SparseMaskNil = []
+sparseMaskBits (SparseMaskDrop mask) = False ∷ sparseMaskBits mask
+sparseMaskBits (SparseMaskKeep mask) = True ∷ sparseMaskBits mask
 
 {-# COMPILE AGDA2HS sparseMaskBits #-}
 
 sparseMaskSlots : SparseMask -> Nat
-sparseMaskSlots sparseMaskNil = zero
-sparseMaskSlots (sparseMaskDrop mask) = suc (sparseMaskSlots mask)
-sparseMaskSlots (sparseMaskKeep mask) = suc (sparseMaskSlots mask)
+sparseMaskSlots SparseMaskNil = zero
+sparseMaskSlots (SparseMaskDrop mask) = suc (sparseMaskSlots mask)
+sparseMaskSlots (SparseMaskKeep mask) = suc (sparseMaskSlots mask)
 
 {-# COMPILE AGDA2HS sparseMaskSlots #-}
 
 sparseMaskRetained : SparseMask -> Nat
-sparseMaskRetained sparseMaskNil = zero
-sparseMaskRetained (sparseMaskDrop mask) = sparseMaskRetained mask
-sparseMaskRetained (sparseMaskKeep mask) = suc (sparseMaskRetained mask)
+sparseMaskRetained SparseMaskNil = zero
+sparseMaskRetained (SparseMaskDrop mask) = sparseMaskRetained mask
+sparseMaskRetained (SparseMaskKeep mask) = suc (sparseMaskRetained mask)
 
 {-# COMPILE AGDA2HS sparseMaskRetained #-}
 
@@ -2193,74 +2193,74 @@ sparseMaskBitCount (True ∷ bits) = suc (sparseMaskBitCount bits)
 @0 sparseMaskLength :
   (mask : SparseMask) ->
   lengthNat (sparseMaskBits mask) ≡ sparseMaskSlots mask
-sparseMaskLength sparseMaskNil = refl
-sparseMaskLength (sparseMaskDrop mask)
+sparseMaskLength SparseMaskNil = refl
+sparseMaskLength (SparseMaskDrop mask)
   rewrite sparseMaskLength mask = refl
-sparseMaskLength (sparseMaskKeep mask)
+sparseMaskLength (SparseMaskKeep mask)
   rewrite sparseMaskLength mask = refl
 
 @0 sparseMaskCardinality :
   (mask : SparseMask) ->
   sparseMaskBitCount (sparseMaskBits mask) ≡ sparseMaskRetained mask
-sparseMaskCardinality sparseMaskNil = refl
-sparseMaskCardinality (sparseMaskDrop mask) = sparseMaskCardinality mask
-sparseMaskCardinality (sparseMaskKeep mask)
+sparseMaskCardinality SparseMaskNil = refl
+sparseMaskCardinality (SparseMaskDrop mask) = sparseMaskCardinality mask
+sparseMaskCardinality (SparseMaskKeep mask)
   rewrite sparseMaskCardinality mask = refl
 
 data SparseMaskResult : Set where
-  sparseMaskReady : SparseMask -> SparseMaskResult
-  sparseMaskUnavailable : SparseMaskResult
+  SparseMaskReady : SparseMask -> SparseMaskResult
+  SparseMaskUnavailable : SparseMaskResult
 
 {-# COMPILE AGDA2HS SparseMaskResult #-}
 
-sparseMaskDropResult : SparseMaskResult -> SparseMaskResult
-sparseMaskDropResult (sparseMaskReady mask) =
-  sparseMaskReady (sparseMaskDrop mask)
-sparseMaskDropResult sparseMaskUnavailable = sparseMaskUnavailable
+SparseMaskDropResult : SparseMaskResult -> SparseMaskResult
+SparseMaskDropResult (SparseMaskReady mask) =
+  SparseMaskReady (SparseMaskDrop mask)
+SparseMaskDropResult SparseMaskUnavailable = SparseMaskUnavailable
 
-sparseMaskKeepResult : SparseMaskResult -> SparseMaskResult
-sparseMaskKeepResult (sparseMaskReady mask) =
-  sparseMaskReady (sparseMaskKeep mask)
-sparseMaskKeepResult sparseMaskUnavailable = sparseMaskUnavailable
+SparseMaskKeepResult : SparseMaskResult -> SparseMaskResult
+SparseMaskKeepResult (SparseMaskReady mask) =
+  SparseMaskReady (SparseMaskKeep mask)
+SparseMaskKeepResult SparseMaskUnavailable = SparseMaskUnavailable
 
-{-# COMPILE AGDA2HS sparseMaskDropResult #-}
-{-# COMPILE AGDA2HS sparseMaskKeepResult #-}
+{-# COMPILE AGDA2HS SparseMaskDropResult #-}
+{-# COMPILE AGDA2HS SparseMaskKeepResult #-}
 
-sparseMaskKeepNext : Int -> Nat -> Nat -> Nat -> Nat -> Bool
-sparseMaskKeepNext seed layer index slots selected =
+SparseMaskKeepNext : Int -> Nat -> Nat -> Nat -> Nat -> Bool
+SparseMaskKeepNext seed layer index slots selected =
   let randomUnit =
         philoxFirstUnit seed (seed + 2654435769) layer zero zero index
       threshold =
         hsDivDouble (primNatToFloat selected) (primNatToFloat slots)
   in randomUnit < threshold
 
-{-# COMPILE AGDA2HS sparseMaskKeepNext #-}
+{-# COMPILE AGDA2HS SparseMaskKeepNext #-}
 
 sparseMaskBuild :
   ∀ {A : Set} ->
   Int -> Nat -> Nat -> (slots : List A) -> (selected : List Nat) ->
   SparseMaskResult
 sparseMaskBuild seed layer index [] [] =
-  sparseMaskReady sparseMaskNil
+  SparseMaskReady SparseMaskNil
 sparseMaskBuild _ _ _ [] (_ ∷ _) =
-  sparseMaskUnavailable
+  SparseMaskUnavailable
 sparseMaskBuild seed layer index (_ ∷ slots) [] =
-  sparseMaskDropResult
+  SparseMaskDropResult
     (sparseMaskBuild seed layer (index + 1) slots [])
 sparseMaskBuild seed layer index (_ ∷ slots) (_ ∷ selected) =
-  if sparseMaskKeepNext seed layer index
+  if SparseMaskKeepNext seed layer index
        (suc (lengthNat slots)) (suc (lengthNat selected))
   then
-    sparseMaskKeepResult
+    SparseMaskKeepResult
       (sparseMaskBuild seed layer (index + 1) slots selected)
   else
-    sparseMaskDropResult
+    SparseMaskDropResult
       (sparseMaskBuild seed layer (index + 1) slots (zero ∷ selected))
 
 {-# COMPILE AGDA2HS sparseMaskBuild #-}
 
 data SparseNetworkMask : Set where
-  mkSparseNetworkMask :
+  MkSparseNetworkMask :
     SparseMask ->
     SparseMask ->
     SparseMask ->
@@ -2271,8 +2271,8 @@ data SparseNetworkMask : Set where
 {-# COMPILE AGDA2HS SparseNetworkMask #-}
 
 data SparseNetworkMaskResult : Set where
-  sparseNetworkMaskReady : SparseNetworkMask -> SparseNetworkMaskResult
-  sparseNetworkMaskUnavailable : SparseNetworkMaskResult
+  SparseNetworkMaskReady : SparseNetworkMask -> SparseNetworkMaskResult
+  SparseNetworkMaskUnavailable : SparseNetworkMaskResult
 
 {-# COMPILE AGDA2HS SparseNetworkMaskResult #-}
 
@@ -2284,15 +2284,15 @@ sparseNetworkMaskCombine :
   SparseMaskResult ->
   SparseNetworkMaskResult
 sparseNetworkMaskCombine
-  (sparseMaskReady encoderMask)
-  (sparseMaskReady candidateMask)
-  (sparseMaskReady updateMask)
-  (sparseMaskReady highwayMask)
-  (sparseMaskReady actionMask) =
-    sparseNetworkMaskReady
-      (mkSparseNetworkMask
+  (SparseMaskReady encoderMask)
+  (SparseMaskReady candidateMask)
+  (SparseMaskReady updateMask)
+  (SparseMaskReady highwayMask)
+  (SparseMaskReady actionMask) =
+    SparseNetworkMaskReady
+      (MkSparseNetworkMask
         encoderMask candidateMask updateMask highwayMask actionMask)
-sparseNetworkMaskCombine _ _ _ _ _ = sparseNetworkMaskUnavailable
+sparseNetworkMaskCombine _ _ _ _ _ = SparseNetworkMaskUnavailable
 
 {-# COMPILE AGDA2HS sparseNetworkMaskCombine #-}
 
@@ -2322,7 +2322,7 @@ appendMaskBits (bit ∷ left) right =
 
 sparseNetworkWeightBits : SparseNetworkMask -> List Bool
 sparseNetworkWeightBits
-  (mkSparseNetworkMask encoderMask candidateMask updateMask
+  (MkSparseNetworkMask encoderMask candidateMask updateMask
     highwayMask actionMask) =
       appendMaskBits
         (sparseMaskBits encoderMask)
@@ -2338,14 +2338,14 @@ sparseNetworkWeightBits
 
 sparseNetworkActionSlots : SparseNetworkMask -> Nat
 sparseNetworkActionSlots
-  (mkSparseNetworkMask _ _ _ _ actionMask) =
+  (MkSparseNetworkMask _ _ _ _ actionMask) =
     sparseMaskSlots actionMask
 
 {-# COMPILE AGDA2HS sparseNetworkActionSlots #-}
 
 sparseNetworkSlots : SparseNetworkMask -> Nat
 sparseNetworkSlots
-  (mkSparseNetworkMask encoderMask candidateMask updateMask
+  (MkSparseNetworkMask encoderMask candidateMask updateMask
     highwayMask actionMask) =
       sparseMaskSlots encoderMask +
       (sparseMaskSlots candidateMask +
@@ -2356,7 +2356,7 @@ sparseNetworkSlots
 
 sparseNetworkRetainedCount : SparseNetworkMask -> Nat
 sparseNetworkRetainedCount
-  (mkSparseNetworkMask encoderMask candidateMask updateMask
+  (MkSparseNetworkMask encoderMask candidateMask updateMask
     highwayMask actionMask) =
       sparseMaskRetained encoderMask +
       (sparseMaskRetained candidateMask +
@@ -2391,7 +2391,7 @@ sparseActionSigmaParameterMask (bit ∷ bits) =
 
 sparseNetworkParameterBits : SparseNetworkMask -> List Bool
 sparseNetworkParameterBits
-  (mkSparseNetworkMask encoderMask candidateMask updateMask
+  (MkSparseNetworkMask encoderMask candidateMask updateMask
     highwayMask actionMask) =
       appendMaskBits
         (sparseMaskBits encoderMask)
@@ -2409,7 +2409,7 @@ sparseNetworkParameterBits
 
 sparseNetworkSigmaParameterBits : SparseNetworkMask -> List Bool
 sparseNetworkSigmaParameterBits
-  (mkSparseNetworkMask encoderMask candidateMask updateMask
+  (MkSparseNetworkMask encoderMask candidateMask updateMask
     highwayMask actionMask) =
       appendMaskBits
         (sparseMaskBits encoderMask)
@@ -2485,8 +2485,8 @@ networkSigmaValues stdInit actionCount =
      actionSigmaValues stdInit (natTokens actionCount)
 
 data SparseInitResult : Set where
-  sparseInitReady : Model -> SparseInitResult
-  sparseInitMaskUnavailable : Nat -> Nat -> SparseInitResult
+  SparseInitReady : Model -> SparseInitResult
+  SparseInitMaskUnavailable : Nat -> Nat -> SparseInitResult
 
 {-# COMPILE AGDA2HS SparseInitResult #-}
 
@@ -2494,10 +2494,10 @@ finishSparseInit :
   Hyper -> Int -> (actions : List Double) -> (total retained : Nat) ->
   SparseNetworkMaskResult ->
   SparseInitResult
-finishSparseInit _ _ actions total retained sparseNetworkMaskUnavailable =
-  sparseInitMaskUnavailable total retained
+finishSparseInit _ _ actions total retained SparseNetworkMaskUnavailable =
+  SparseInitMaskUnavailable total retained
 finishSparseInit h seed actions total retained
-  (sparseNetworkMaskReady mask) =
+  (SparseNetworkMaskReady mask) =
   if sparseNetworkActionSlots mask == lengthNat actions
   then if sparseNetworkSlots mask == total
        then if sparseNetworkRetainedCount mask == retained
@@ -2509,10 +2509,10 @@ finishSparseInit h seed actions total retained
                     applySparseMask sigmaMask
                       (networkSigmaValues noiseScale (lengthNat actions))
                   params = initialParamStates means sigmas
-              in sparseInitReady (MkModel params [] 0.0 0.0 False 0))
-            else sparseInitMaskUnavailable total retained
-       else sparseInitMaskUnavailable total retained
-  else sparseInitMaskUnavailable total retained
+              in SparseInitReady (MkModel params [] 0.0 0.0 False 0))
+            else SparseInitMaskUnavailable total retained
+       else SparseInitMaskUnavailable total retained
+  else SparseInitMaskUnavailable total retained
 
 {-# COMPILE AGDA2HS finishSparseInit #-}
 
@@ -2907,9 +2907,9 @@ learnerBendManifest = record
       ∷ quote sparseMaskBits
       ∷ quote sparseMaskSlots
       ∷ quote sparseMaskRetained
-      ∷ quote sparseMaskDropResult
-      ∷ quote sparseMaskKeepResult
-      ∷ quote sparseMaskKeepNext
+      ∷ quote SparseMaskDropResult
+      ∷ quote SparseMaskKeepResult
+      ∷ quote SparseMaskKeepNext
       ∷ quote sparseMaskBuild
       ∷ quote SparseNetworkMask
       ∷ quote SparseNetworkMaskResult
@@ -2974,16 +2974,16 @@ learnerBendManifest = record
       ∷ quote MkModel
       ∷ quote MkMinGruFrame
       ∷ quote MkSparseAction
-      ∷ quote sparseMaskNil
-      ∷ quote sparseMaskDrop
-      ∷ quote sparseMaskKeep
-      ∷ quote sparseMaskReady
-      ∷ quote sparseMaskUnavailable
-      ∷ quote mkSparseNetworkMask
-      ∷ quote sparseNetworkMaskReady
-      ∷ quote sparseNetworkMaskUnavailable
-      ∷ quote sparseInitReady
-      ∷ quote sparseInitMaskUnavailable
+      ∷ quote SparseMaskNil
+      ∷ quote SparseMaskDrop
+      ∷ quote SparseMaskKeep
+      ∷ quote SparseMaskReady
+      ∷ quote SparseMaskUnavailable
+      ∷ quote MkSparseNetworkMask
+      ∷ quote SparseNetworkMaskReady
+      ∷ quote SparseNetworkMaskUnavailable
+      ∷ quote SparseInitReady
+      ∷ quote SparseInitMaskUnavailable
       ∷ quote CotIndexZero
       ∷ quote CotIndexSuc
       ∷ quote CotConst
@@ -3193,16 +3193,16 @@ learnerBendManifest = record
       ∷ quote MkModel
       ∷ quote MkMinGruFrame
       ∷ quote MkSparseAction
-      ∷ quote sparseMaskNil
-      ∷ quote sparseMaskDrop
-      ∷ quote sparseMaskKeep
-      ∷ quote sparseMaskReady
-      ∷ quote sparseMaskUnavailable
-      ∷ quote mkSparseNetworkMask
-      ∷ quote sparseNetworkMaskReady
-      ∷ quote sparseNetworkMaskUnavailable
-      ∷ quote sparseInitReady
-      ∷ quote sparseInitMaskUnavailable
+      ∷ quote SparseMaskNil
+      ∷ quote SparseMaskDrop
+      ∷ quote SparseMaskKeep
+      ∷ quote SparseMaskReady
+      ∷ quote SparseMaskUnavailable
+      ∷ quote MkSparseNetworkMask
+      ∷ quote SparseNetworkMaskReady
+      ∷ quote SparseNetworkMaskUnavailable
+      ∷ quote SparseInitReady
+      ∷ quote SparseInitMaskUnavailable
       ∷ quote CotIndexZero
       ∷ quote CotIndexSuc
       ∷ quote CotConst
