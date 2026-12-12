@@ -1318,7 +1318,7 @@ philoxWord32UnitDouble value =
 philoxWord32CenteredDouble : Word -> Double
 philoxWord32CenteredDouble value =
   primFloatMinus
-    (primFloatTimes (primNatToFloat (word32 value))
+    (primFloatTimes (primNatToFloat (primWord64ToNat value))
       4.656612873077392578125e-10)
     1.0
 
