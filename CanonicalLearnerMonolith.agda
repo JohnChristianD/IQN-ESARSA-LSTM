@@ -5023,10 +5023,12 @@ module ReflectionAudit where
     foundReflectedType : Refl.Type -> ReflectedTypeOption
 
   callbackArgAt : Nat -> Refl.Type -> ReflectedTypeOption
-  callbackArgAt _ (Refl.pi (arg info dom) (Refl.abs _ cod))
+  callbackArgAt index (Refl.pi (arg info dom) (Refl.abs _ cod))
     with isErasedDomain (arg info dom)
-  ... | True = callbackArgAt _ cod
-  ... | False = foundReflectedType dom
+  ... | True = callbackArgAt index cod
+  ... | False with index
+  ...   | zero = foundReflectedType dom
+  ...   | suc rest = callbackArgAt rest cod
   callbackArgAt _ _ = missingReflectedType
 
   callbackDomainsMatch : List Bool -> Refl.Type -> Bool
@@ -5043,7 +5045,7 @@ module ReflectionAudit where
   checkCopyCallbackPolicies [] = returnTC tt
   checkCopyCallbackPolicies ((fn , flags) ∷ policies) =
     Refl.withReconstructed True (getType fn) >>=TC \ ty ->
-      case callbackArgAt zero ty of λ where
+      case callbackArgAt (suc zero) ty of λ where
         (foundReflectedType callbackTy) ->
           if callbackDomainsMatch flags callbackTy
             then checkCopyCallbackPolicies policies
