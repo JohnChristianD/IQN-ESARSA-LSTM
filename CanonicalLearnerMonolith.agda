@@ -103,6 +103,9 @@ dupDouble x = x , x
 dupWord : Word -> (Word × Word)
 dupWord x = x , x
 
+dupUnit : ⊤ -> (⊤ × ⊤)
+dupUnit tt = tt , tt
+
 @0 dupIntSpec : ∀ x -> dupInt x ≡ (x , x)
 dupIntSpec x = refl
 
@@ -121,12 +124,16 @@ dupDoubleSpec x = refl
 @0 dupWordSpec : ∀ x -> dupWord x ≡ (x , x)
 dupWordSpec x = refl
 
+@0 dupUnitSpec : ∀ x -> dupUnit x ≡ (x , x)
+dupUnitSpec tt = refl
+
 {-# COMPILE AGDA2HS dupInt #-}
 {-# COMPILE AGDA2HS dupInteger #-}
 {-# COMPILE AGDA2HS dupNat #-}
 {-# COMPILE AGDA2HS dupBool #-}
 {-# COMPILE AGDA2HS dupDouble #-}
 {-# COMPILE AGDA2HS dupWord #-}
+{-# COMPILE AGDA2HS dupUnit #-}
 
 -- Native Double is isolated behind the two transcendental fallbacks.
 hsExpDouble : Double -> Double
@@ -3572,6 +3579,7 @@ learnerBendManifest = record
       ∷ quote dupBool
       ∷ quote dupDouble
       ∷ quote dupWord
+      ∷ quote dupUnit
       ∷ quote natToFixed
       ∷ quote philoxWord32UnitFixed
       ∷ quote philoxWord32CenteredFixed
@@ -3849,6 +3857,7 @@ learnerBendManifest = record
       ∷ quote Nat
       ∷ quote Double
       ∷ quote Word
+      ∷ quote ⊤
       ∷ []
   ; chadRoots =
       quote minGruSequenceCotangents
@@ -4213,6 +4222,7 @@ learnerBendManifest = record
       ∷ (quote split2 , quote dupBool)
       ∷ (quote split2 , quote dupDouble)
       ∷ (quote split2 , quote dupWord)
+      ∷ (quote split2 , quote dupUnit)
       ∷ []
   ; copyEliminators =
       quote split2
@@ -4627,11 +4637,16 @@ module ReflectionAudit where
     auditCopyArgument (quote dupWord ∷ []) [] (def (quote dupWord) []) ≡ ([] , True)
   wordCopyAdapterAccepted = refl
 
+  @0 unitCopyAdapterAccepted :
+    auditCopyArgument (quote dupUnit ∷ []) [] (def (quote dupUnit) []) ≡ ([] , True)
+  unitCopyAdapterAccepted = refl
+
   @0 approvedPrimitiveCopiesRemainClosed :
     isContractionType (quote Double) ≡ True ×
     isContractionType (quote Word) ≡ True ×
+    isContractionType (quote ⊤) ≡ True ×
     isContractionType (quote AffPair) ≡ False
-  approvedPrimitiveCopiesRemainClosed = refl , (refl , refl)
+  approvedPrimitiveCopiesRemainClosed = refl , (refl , (refl , refl))
 
   @0 unapprovedCopyAdapterRejected :
     auditCopyArgument (quote dupNat ∷ []) [] (def (quote dupInt) []) ≡ ([] , False)
