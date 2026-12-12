@@ -2226,15 +2226,15 @@ sparseMaskKeepResult SparseMaskUnavailable = SparseMaskUnavailable
 {-# COMPILE AGDA2HS sparseMaskDropResult #-}
 {-# COMPILE AGDA2HS sparseMaskKeepResult #-}
 
-SparseMaskKeepNext : Int -> Nat -> Nat -> Nat -> Nat -> Bool
-SparseMaskKeepNext seed layer index slots selected =
+sparseMaskKeepNext : Int -> Nat -> Nat -> Nat -> Nat -> Bool
+sparseMaskKeepNext seed layer index slots selected =
   let randomUnit =
         philoxFirstUnit seed (seed + 2654435769) layer zero zero index
       threshold =
         hsDivDouble (primNatToFloat selected) (primNatToFloat slots)
   in randomUnit < threshold
 
-{-# COMPILE AGDA2HS SparseMaskKeepNext #-}
+{-# COMPILE AGDA2HS sparseMaskKeepNext #-}
 
 sparseMaskBuild :
   ∀ {A : Set} ->
@@ -2248,7 +2248,7 @@ sparseMaskBuild seed layer index (_ ∷ slots) [] =
   sparseMaskDropResult
     (sparseMaskBuild seed layer (index + 1) slots [])
 sparseMaskBuild seed layer index (_ ∷ slots) (_ ∷ selected) =
-  if SparseMaskKeepNext seed layer index
+  if sparseMaskKeepNext seed layer index
        (suc (lengthNat slots)) (suc (lengthNat selected))
   then
     sparseMaskKeepResult
@@ -2909,7 +2909,7 @@ learnerBendManifest = record
       ∷ quote sparseMaskRetained
       ∷ quote sparseMaskDropResult
       ∷ quote sparseMaskKeepResult
-      ∷ quote SparseMaskKeepNext
+      ∷ quote sparseMaskKeepNext
       ∷ quote sparseMaskBuild
       ∷ quote SparseNetworkMask
       ∷ quote SparseNetworkMaskResult
