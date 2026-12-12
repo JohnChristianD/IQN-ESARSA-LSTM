@@ -33,6 +33,10 @@ jobs:
           extra-conf: |
             auto-optimise-store = false
 
+      - name: Resolve pinned Agda2HS flake input
+        run: |
+          nix flake lock --update-input agda2hs-upstream
+          cat flake.lock
       - name: Restore Nix store
         id: nix-store-cache
         uses: nix-community/cache-nix-action/restore@b16f249a0248efec86dd9d4224cb75f1ffa48bcc

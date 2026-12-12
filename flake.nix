@@ -4,7 +4,7 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/2074cc672349f14240fb7ea90d509e0b643e9dd4";
     agda2hs-upstream = {
-      url = "github:jespercockx/agda2hs/2f89c9adc5018aa34bf4ed715750d30c088fdcb7";
+      url = "github:agda/agda2hs/3d1e377a6926bb37f2d776b55a8823b21b33d222";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
