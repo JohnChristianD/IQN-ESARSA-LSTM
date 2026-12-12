@@ -24,8 +24,10 @@ open import Agda.Builtin.Erased.Propext public using (propext)
 open import Haskell.Prelude public
 open import Haskell.Prim.Thunk public hiding (↑_)
 
--- Keep the runtime-relevant reflection surface explicit and collision-free.
--- The local audit opens the complete API only inside its compile-time module.
+{-
+  Keep the runtime-relevant reflection surface explicit and collision-free.
+  The local audit opens the complete API only inside its compile-time module.
+-}
 open import Agda.Builtin.Reflection public
   using
     ( Name; primQNameEquality; primShowQName
@@ -41,9 +43,11 @@ open import Agda.Builtin.Reflection public
     )
 module Refl = Agda.Builtin.Reflection
 
--- Every directly used library is re-exported in full under a public module
--- name. The unqualified imports below retain only collision-free conveniences;
--- no library API is hidden: colliding names remain available qualified here.
+{-
+  Every directly used library is re-exported in full under a public module
+  name. The unqualified imports below retain only collision-free conveniences;
+  no library API is hidden: colliding names remain available qualified here.
+-}
 module PublicAgdaPrimitive = Agda.Primitive
 module PublicEqualityRewrite = Agda.Builtin.Equality.Rewrite
 module PublicBuiltinSigma = Agda.Builtin.Sigma
@@ -61,9 +65,11 @@ hsLog1pDouble :: Double -> Double
 hsLog1pDouble = log1p
 #-}
 
--- ============================================================================
--- SECTION I. METATHEORY + METAPROGRAMMING (FOUNDATIONS)
--- ============================================================================
+{-
+  ============================================================================
+  SECTION I. SHARED FOUNDATIONS + METAPROGRAMMING
+  ============================================================================
+-}
 natLeBool : Nat -> Nat -> Bool
 natLeBool m n = m <= n
 
@@ -75,8 +81,10 @@ natTokens n = enumFromTo 1 n
 
 {-# COMPILE AGDA2HS natLeBool #-}
 
--- Explicit duplicators for the scalar types admitted by the affine
--- runtime. Their semantics are defined here, once, and extracted directly.
+{-
+  Explicit duplicators for the scalar types admitted by the affine
+  runtime. Their semantics are defined here, once, and extracted directly.
+-}
 dupInt : Int -> (Int × Int)
 dupInt x = x , x
 
@@ -121,10 +129,12 @@ hsLog1pDouble x = hsLogDouble (1.0 + x)
 {-# COMPILE AGDA2HS hsLogDouble #-}
 {-# COMPILE AGDA2HS hsLog1pDouble existing #-}
 
--- Q32.32 arithmetic uses signed Int storage and arbitrary-precision Integer
--- intermediates. Conversion back to Int is saturating; multiplication and
--- division truncate toward zero. fixedDiv and fixedRatio require nonzero
--- denominators. fixedSqrt maps negative inputs to zero.
+{-
+  Q32.32 arithmetic uses signed Int storage and arbitrary-precision Integer
+  intermediates. Conversion back to Int is saturating; multiplication and
+  division truncate toward zero. fixedDiv and fixedRatio require nonzero
+  denominators. fixedSqrt maps negative inputs to zero.
+-}
 fixedScale : Integer
 fixedScale = 4294967296
 
@@ -190,8 +200,10 @@ fixedSqrt value =
        else fixedSaturate
          (fixedIntegerSqrt (natTokens 128) radicand radicand)
 
--- sqrt((numerator/S)/(denominator/S)) with one wide radicand.
--- Q32.32 output raw = isqrt(numeratorRaw * S² / denominatorRaw).
+{-
+  sqrt((numerator/S)/(denominator/S)) with one wide radicand.
+  Q32.32 output raw = isqrt(numeratorRaw * S² / denominatorRaw).
+-}
 fixedSqrtRatio : Int -> Int -> Int
 fixedSqrtRatio numerator denominator =
   if numerator <= 0 || denominator <= 0 then fixedZero
@@ -225,14 +237,18 @@ fixedLog1pFallback value =
 fixedLog : Int -> Int
 fixedLog value = fixedFromDouble (hsLogDouble (fixedToDouble value))
 
--- The exact Q32.32 L2 retention numerator is S² - η_raw·λ_raw.
--- Keeping this as Integer avoids overflowing the 64-bit Int product.
+{-
+  The exact Q32.32 L2 retention numerator is S² - η_raw·λ_raw.
+  Keeping this as Integer avoids overflowing the 64-bit Int product.
+-}
 fixedL2RetentionNumerator : Int -> Int -> Integer
 fixedL2RetentionNumerator learningRate l2Decay =
   fixedScaleSquared - toInteger learningRate * toInteger l2Decay
 
--- Both optimizer coefficients are computed once per transition:
--- rho = 1 - eta*lambda, and eta*S² for the signed displacement.
+{-
+  Both optimizer coefficients are computed once per transition:
+  rho = 1 - eta*lambda, and eta*S² for the signed displacement.
+-}
 fixedL2StepNumerator : Int -> Integer
 fixedL2StepNumerator learningRate =
   toInteger learningRate * fixedScaleSquared
@@ -248,8 +264,10 @@ fixedL2WeightUpdateWithStep retentionNumerator stepNumerator direction weight =
         retentionNumerator * toInteger weight - signedStep
   in fixedSaturate (quot numerator fixedScaleSquared)
 
--- Convenience specification of the per-coordinate update; the runtime
--- stream passes the precomputed step numerator to avoid recomputing it.
+{-
+  Convenience specification of the per-coordinate update; the runtime
+  stream passes the precomputed step numerator to avoid recomputing it.
+-}
 fixedL2WeightUpdate :
   Integer -> Int -> Int -> Int -> Int
 fixedL2WeightUpdate retentionNumerator learningRate direction weight =
@@ -299,9 +317,11 @@ withAffPair (MkAffPair x y) k = k x y
 {-# COMPILE AGDA2HS AffPair #-}
 {-# COMPILE AGDA2HS withAffPair #-}
 
--- ============================================================================
--- SECTION I. METATHEORY CORE (SMN + DEPENDENT CHOICE)
--- ============================================================================
+{-
+  ============================================================================
+  SECTION I.A. METATHEORY CORE (SMN + DEPENDENT CHOICE)
+  ============================================================================
+-}
 
 module Metatheory where
 
@@ -314,8 +334,10 @@ module Metatheory where
   @0 eqCong : ∀ {a b : Set} (f : a -> b) {x y : a} -> x ≡ y -> f x ≡ f y
   eqCong _ refl = refl
 
-  -- BendTT's Rwt: the sole proof-directed equality transport.
-  -- Its refl computation is definitional; it is not a global rewrite rule.
+  {-
+    BendTT's Rwt: the sole proof-directed equality transport.
+    Its refl computation is definitional; it is not a global rewrite rule.
+  -}
   @0 bendRwt :
     ∀ {a : Set} (P : a -> Set) {x y : a} ->
       x ≡ y -> P x -> P y
@@ -619,9 +641,11 @@ module Metatheory where
 
 open Metatheory public
 
--- Pédrot's CT∃ is proposition-valued, not computational Sigma data.
--- --prop gives definitional proof irrelevance; elimination from Squash into
--- computational Set data is intentionally unavailable.
+{-
+  Pédrot's CT∃ is proposition-valued, not computational Sigma data.
+  --prop gives definitional proof irrelevance; elimination from Squash into
+  computational Set data is intentionally unavailable.
+-}
 data Squash (A : Set) : Prop where
   squash : A -> Squash A
 
@@ -629,9 +653,11 @@ KleeneTrace : Nat -> Nat -> Nat -> Nat -> Set
 KleeneTrace program input fuel output =
   qStep program input fuel ≡ halt output
 
--- CT is proposition-valued: both the program witness and each
--- per-input fuel witness live beneath truncation. No computational Sigma
--- witness is exposed by the CT interface.
+{-
+  CT is proposition-valued: both the program witness and each
+  per-input fuel witness live beneath truncation. No computational Sigma
+  witness is exposed by the CT interface.
+-}
 CT : (Nat -> Nat) -> Prop
 CT f =
   Squash
@@ -641,8 +667,10 @@ CT f =
         Σ Nat
           (λ fuel -> KleeneTrace program n fuel (f n))))
 
--- The MLTT term grammar mirrors Pédrot's one-universe fragment, including
--- the three quotation primitives. Binders use de Bruijn indices.
+{-
+  The MLTT term grammar mirrors Pédrot's one-universe fragment, including
+  the three quotation primitives. Binders use de Bruijn indices.
+-}
 data MLTTSort : Set where
   mlSet : MLTTSort
 
@@ -852,9 +880,11 @@ mlViewNat (mlSucc n) with mlViewNat n
 ... | mlNotNumeral = mlNotNumeral
 mlViewNat _ = mlNotNumeral
 
--- Erase type annotations before assigning object-language codes.
--- Pédrot's full erase also contracts eta-expanded functions and pairs. This
--- local fragment canonicalizes annotations; it does not claim eta contraction.
+{-
+  Erase type annotations before assigning object-language codes.
+  Pédrot's full erase also contracts eta-expanded functions and pairs. This
+  local fragment canonicalizes annotations; it does not claim eta contraction.
+-}
 mlErase : MLTTTerm -> MLTTTerm
 mlErase (mlRel n) = mlRel n
 mlErase (mlSort s) = mlSort s
@@ -925,8 +955,10 @@ data MLTTOption (A : Set) : Set where
   mlNone : MLTTOption A
   mlSome : A -> MLTTOption A
 
--- Search fuel in increasing order. The returned trace therefore has least
--- fuel among all terminating runs visible within the supplied bound.
+{-
+  Search fuel in increasing order. The returned trace therefore has least
+  fuel among all terminating runs visible within the supplied bound.
+-}
 mlFindKleeneRun :
   (program input bound : Nat) -> MLTTOption (MLTTKleeneRun program input)
 mlFindKleeneRun program input zero = mlNone
@@ -996,8 +1028,10 @@ mlStepReady program input =
   mlClosedn zero program && mlIsNf False program &&
   mlClosedn zero input && mlIsNf False input
 
--- The step primitive reduces to the first visible halting fuel, or remains
--- neutral when inputs are open/non-normal or the bounded search finds none.
+{-
+  The step primitive reduces to the first visible halting fuel, or remains
+  neutral when inputs are open/non-normal or the bounded search finds none.
+-}
 mlStepKernelSearch : MLTTTerm -> MLTTTerm -> Nat -> Nat -> MLTTTerm
 mlStepKernelSearch program input n bound
   with mlFindKleeneRun (mlEncode (mlErase program)) n bound
@@ -1011,8 +1045,10 @@ mlStepKernel program input bound
   mlStepKernelSearch program input n bound
 ... | _ | _ = mlStep program input
 
--- reflect returns the canonical MLTT trace term for the same first halting
--- run that step reports. mlQEvalTerm is the syntax-level trace certificate.
+{-
+  reflect returns the canonical MLTT trace term for the same first halting
+  run that step reports. mlQEvalTerm is the syntax-level trace certificate.
+-}
 mlReflectKernelSearch : MLTTTerm -> MLTTTerm -> Nat -> Nat -> MLTTTerm
 mlReflectKernelSearch program input n bound
   with mlFindKleeneRun (mlEncode (mlErase program)) n bound
@@ -1043,9 +1079,11 @@ mlttProgramCT program f realizes =
     (mlEncode (mlErase program) Σ,
       λ n -> MLTTProgramRealizes.mlProgramRuns realizes n)
 
--- Constructive dependent choice over a sequence of possibly distinct fibres.
--- Each successor selector is explicit Sigma-style witness data; recursion on
--- Nat assembles the sequence without a dependent-choice postulate.
+{-
+  Constructive dependent choice over a sequence of possibly distinct fibres.
+  Each successor selector is explicit Sigma-style witness data; recursion on
+  Nat assembles the sequence without a dependent-choice postulate.
+-}
 ddcNat : ∀ {X : Nat -> Set} (r : ∀ n -> X n -> X (suc n) -> Set) (x0 : X zero) ->
          (∀ n (x : X n) -> Exists (X (suc n)) (\ y -> r n x y)) ->
          Exists (∀ n -> X n)
@@ -1075,8 +1113,10 @@ inductiveInvariantDC inv stepFn x0 initOk stepOk seqFn eq0 eqStep (suc n) =
     (stepOk (seqFn n)
       (inductiveInvariantDC inv stepFn x0 initOk stepOk seqFn eq0 eqStep n))
 
--- Dependent choice over an arbitrary explicitly indexed family.
--- This is witness projection, not a set-theoretic choice postulate.
+{-
+  Dependent choice over an arbitrary explicitly indexed family.
+  This is witness projection, not a set-theoretic choice postulate.
+-}
 acChoice : ∀ {A : Set} {B : A -> Set} {R : ∀ x -> B x -> Set} ->
            (∀ x -> Exists (B x) (R x)) ->
            Exists ((x : A) -> B x) (\ f -> ∀ x -> R x (f x))
@@ -1136,15 +1176,16 @@ split2Spec duplicate duplicateSpec x k =
 
 
 
--- ============================================================================
--- ============================================================================
--- SECTION II. PHILOX4X32-10
---
--- Pure Agda specification of Random123 Philox4x32-10. Each 32-bit lane is
--- carried by Agda2HS-supported Word64; the lane invariant is maintained by
--- word32. Missing bitwise operations remain ordinary Agda functions.
--- The 128-bit counter is addressed directly; RandomGen.split is not involved.
--- ============================================================================
+{-
+  ============================================================================
+  SECTION II. PHILOX4X32-10
+
+  Pure Agda specification of Random123 Philox4x32-10. Each 32-bit lane is
+  carried by Agda2HS-supported Word64; the lane invariant is maintained by
+  word32. Missing bitwise operations remain ordinary Agda functions.
+  The 128-bit counter is addressed directly; RandomGen.split is not involved.
+  ============================================================================
+-}
 
 {-# FOREIGN AGDA2HS
 word32 :: Natural -> Word
@@ -1165,8 +1206,10 @@ word32 : Nat -> Word
 word32 value =
   fromInteger (Haskell.Prelude.Integer.pos (mod value 4294967296))
 
--- Every call site supplies a Philox 32-bit lane, so this conversion
--- stays below 2^32 and the Prelude Int bridge is exact.
+{-
+  Every call site supplies a Philox 32-bit lane, so this conversion
+  stays below 2^32 and the Prelude Int bridge is exact.
+-}
 word32Nat : Word -> Nat
 word32Nat value =
   unsafeIntToNat
@@ -1297,17 +1340,56 @@ philox4x32Ten key0 key1 c0 c1 c2 c3 =
 {-# COMPILE AGDA2HS philoxWordsToInt #-}
 {-# COMPILE AGDA2HS philox4x32Ten #-}
 
--- SECTION III. RNN LEARNER + ITERATIVE CHAD RUNTIME
--- ============================================================================
+{-
+  ============================================================================
+  SECTION III. CENTRALIZED LEARNER HYPERPARAMETERS
 
--- Machine Int is used for signed keys/seeds. Nat carries nonnegative counters,
--- lengths and action indices. Continuous model quantities use Q32.32 Prelude Int.
--- Q32.32 uses Integer intermediates and saturating Int results.
+  The learner's nine runtime settings live in one Q32.32 record and travel
+  together through learner transitions. Field order is shared by MkHyper
+  and withHyper. champHyper is the default profile.
+  ============================================================================
+-}
 
--- The first Philox lane is uniform on [0,1); its centered form is uniform
--- on [-1,1). Conversion to Int is exact for all 32-bit lane values.
--- Q32.32 maps a Philox lane directly to raw fixed-point:
--- w / 2^32 has raw representation w; 2w / 2^32 - 1 has raw 2w - 2^32.
+record Hyper : Set where
+  no-eta-equality; pattern
+  constructor MkHyper
+  field
+    gamma lambda tau munchausenAlpha learningRate beta2 l2Decay noiseScale kellyFraction : Int
+open Hyper public
+
+withHyper :
+  ∀ {a : Set} -> Hyper ->
+  (Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
+withHyper (MkHyper gm la t alpha lr b2 wd sigma kelly) k =
+  k gm la t alpha lr b2 wd sigma kelly
+
+{-# COMPILE AGDA2HS Hyper #-}
+{-# COMPILE AGDA2HS withHyper #-}
+
+champHyper : Hyper
+champHyper = MkHyper fixedOne (fixedRatio 19 20) fixedOne fixedOne
+  (fixedRatio 1 1000) (fixedRatio 19999 20000)
+  (fixedRatio 1 10000) (fixedRatio 1 2) fixedOne
+
+{-# COMPILE AGDA2HS champHyper #-}
+
+{-
+  SECTION IV. RNN LEARNER + ITERATIVE CHAD RUNTIME
+  ============================================================================
+-}
+
+{-
+  Machine Int is used for signed keys/seeds. Nat carries nonnegative counters,
+  lengths and action indices. Continuous model quantities use Q32.32 Prelude Int.
+  Q32.32 uses Integer intermediates and saturating Int results.
+-}
+
+{-
+  The first Philox lane is uniform on [0,1); its centered form is uniform
+  on [-1,1). Conversion to Int is exact for all 32-bit lane values.
+  Q32.32 maps a Philox lane directly to raw fixed-point:
+  w / 2^32 has raw representation w; 2w / 2^32 - 1 has raw 2w - 2^32.
+-}
 natToFixed : Nat -> Int
 natToFixed value =
   fixedSaturate
@@ -1407,28 +1489,6 @@ listAtFixed index fallback values =
 {-# COMPILE AGDA2HS listSumFixed #-}
 {-# COMPILE AGDA2HS listAtFixed #-}
 
-record Hyper : Set where
-  no-eta-equality; pattern
-  constructor MkHyper
-  field
-    gamma lambda tau munchausenAlpha learningRate beta2 l2Decay noiseScale kellyFraction : Int
-open Hyper public
-
-withHyper :
-  ∀ {a : Set} -> Hyper ->
-  (Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
-withHyper (MkHyper gm la t alpha lr b2 wd sigma kelly) k =
-  k gm la t alpha lr b2 wd sigma kelly
-
-{-# COMPILE AGDA2HS Hyper #-}
-{-# COMPILE AGDA2HS withHyper #-}
-
-champHyper : Hyper
-champHyper = MkHyper fixedOne (fixedRatio 19 20) fixedOne fixedOne
-  (fixedRatio 1 1000) (fixedRatio 19999 20000)
-  (fixedRatio 1 10000) (fixedRatio 1 2) fixedOne
-
-{-# COMPILE AGDA2HS champHyper #-}
 
 record ParamState : Set where
   no-eta-equality; pattern
@@ -1572,8 +1632,10 @@ networkMatrixSlots shape =
   networkReplicate (networkRecurrentLayers shape)
     (networkGruLayerSlots shape)
 
--- SparseInit keeps at least one connection in each logical output block:
--- encoder, Q head, and candidate/update/highway block of every GRU layer.
+{-
+  SparseInit keeps at least one connection in each logical output block:
+  encoder, Q head, and candidate/update/highway block of every GRU layer.
+-}
 networkMaskSlots : NetworkShape -> List Nat
 networkMaskSlots shape =
   networkEncoderSlots shape ∷
@@ -1690,8 +1752,10 @@ mulCotangentPair dy left right = (fixedMul dy right , fixedMul dy left)
 {-# COMPILE AGDA2HS pufferCandidateJet #-}
 {-# COMPILE AGDA2HS mulCotangentPair #-}
 
--- Kelly's canonical full-Kelly log-wealth utility. The admissible domain is
--- 1 + fR > 0. No clipping or finite bankruptcy sentinel is applied.
+{-
+  Kelly's canonical full-Kelly log-wealth utility. The admissible domain is
+  1 + fR > 0. No clipping or finite bankruptcy sentinel is applied.
+-}
 kellyGrossWealth : Int -> Int -> Int
 kellyGrossWealth fraction simpleReturn = fixedAdd fixedOne (fixedMul fraction simpleReturn)
 
@@ -1715,8 +1779,10 @@ kellyLogGrowthLoss fraction simpleReturn =
 {-# COMPILE AGDA2HS kellyLogGrowth #-}
 {-# COMPILE AGDA2HS kellyLogGrowthLoss #-}
 
--- Marsaglia's polar method. Each Philox4x32 block supplies two
--- candidate pairs. A 32-block bound preserves the previous 64-candidate cap.
+{-
+  Marsaglia's polar method. Each Philox4x32 block supplies two
+  candidate pairs. A 32-block bound preserves the previous 64-candidate cap.
+-}
 normalPolarTry : Int -> Int -> Bool × (Int × Int)
 normalPolarTry u v =
   let radius = fixedAdd (fixedMul u u) (fixedMul v v)
@@ -1990,10 +2056,12 @@ optimizerNoiseStream key0 key1 episode stepIndex site anti count =
   optimizerNoiseStreamFrom key0 key1 episode stepIndex site anti zero count
 {-# COMPILE AGDA2HS optimizerNoiseStream #-}
 
--- Algebraic decoupled-L2 fusion:
---   θ - η·sign - η·λ·θ = (1 - η·λ)·θ - η·sign.
--- Compute the shared retention coefficient once; each coordinate then
--- performs only the retention multiply and displacement subtraction.
+{-
+  Algebraic decoupled-L2 fusion:
+    θ - η·sign - η·λ·θ = (1 - η·λ)·θ - η·sign.
+  Compute the shared retention coefficient once; each coordinate then
+  performs only the retention multiply and displacement subtraction.
+-}
 mutual
   stoSignUpdateStream :
     Int -> Integer -> Integer ->
@@ -2149,9 +2217,11 @@ cotangentAccumulate (CotIndexSuc index) dy (x ∷ xs) =
 
 {-# COMPILE AGDA2HS cotangentAccumulate #-}
 
--- Cotangent scalar arena: each Int is inserted once and addressed by Nat.
--- Add fan-out shares the arena index; multiplication inserts two distinct
--- cotangents, then sends only their Nat handles to downstream work items.
+{-
+  Cotangent scalar arena: each Int is inserted once and addressed by Nat.
+  Add fan-out shares the arena index; multiplication inserts two distinct
+  cotangents, then sends only their Nat handles to downstream work items.
+-}
 cotangentWorklist :
   CotFuel -> List Int -> List Int ->
   List (CotTape × Nat) -> List Int
@@ -2935,8 +3005,10 @@ dutchTraceParams gammaLambda correction (p ∷ ps) (g ∷ gs) =
       (fixedAdd (fixedMul gammaLambda trace) (fixedMul correction g))
       envelope ∷ dutchTraceParams gammaLambda correction ps gs)
 
--- StoSignSGD performs descent (weight - lr*sign(gradient)). Negate
--- the True-Online SARSA ascent increment to supply an actual loss gradient.
+{-
+  StoSignSGD performs descent (weight - lr*sign(gradient)). Negate
+  the True-Online SARSA ascent increment to supply an actual loss gradient.
+-}
 trueOnlineLossGradient :
   Int -> Int -> List ParamState -> List Int -> List Int
 trueOnlineLossGradient _ _ [] _ = []
@@ -3840,11 +3912,13 @@ learnerBendManifest = record
       ∷ []
 
   }
--- ============================================================================
--- SECTION I (CONTINUED). METAPROGRAMMING CLOSURE
--- Reflection's quoted runtime registry follows declarations it certifies; this
--- is the closing block of the single metatheory + metaprogramming section.
--- ============================================================================
+{-
+  ============================================================================
+  SECTION I.B. METAPROGRAMMING CLOSURE
+  Reflection's quoted runtime registry follows declarations it certifies; this
+  is the closing block of the single metatheory + metaprogramming section.
+  ============================================================================
+-}
 
 module ReflectionAudit where
 
@@ -4022,8 +4096,10 @@ module ReflectionAudit where
   trustedUniverse : Name -> Bool
   trustedUniverse nm = nameMember nm (trustedUniverses learnerBendManifest)
 
-  -- Universe constructors occur in reflected type applications, not as
-  -- live runtime values. Their heads are restricted by trustedUniverses.
+  {-
+    Universe constructors occur in reflected type applications, not as
+    live runtime values. Their heads are restricted by trustedUniverses.
+  -}
   isUniverseLevelTerm : Term -> Bool
   isUniverseLevelTerm (def nm _) = trustedUniverse nm
   isUniverseLevelTerm _ = False
@@ -4348,8 +4424,10 @@ module ReflectionAudit where
       else checkNoMutualSelf self stackSeen rs
 
 
-  -- A completed helper may be shared; only references into the active path
-  -- constitute a mutual-recursion back edge.
+  {-
+    A completed helper may be shared; only references into the active path
+    constitute a mutual-recursion back edge.
+  -}
   auditSingleFn : List Name -> List Name -> Name -> TC (List Occur × List Name)
   auditSingleFn wl stackSeen fn =
     Refl.withReconstructed True (getDefinition fn)
@@ -4402,9 +4480,11 @@ module ReflectionAudit where
               >>=TC \ ty ->
                 if not (auditStrictlyPositive d ty)
                   then typeError (strErr "Non-positive or dead-wall constructor: " ∷ strErr (primShowQName fn) ∷ [])
-                  -- The constructor's result type necessarily names its
-                  -- owning datatype. That edge is already covered by the
-                  -- parent data-type audit, not a runtime recursion edge.
+                  {-
+                    The constructor's result type necessarily names its
+                    owning datatype. That edge is already covered by the
+                    parent data-type audit, not a runtime recursion edge.
+                  -}
                   else returnTC ([] , removeName d (refsPolType ty))
       caseDef axiom =
         if nameMember fn wl && (trustedAxiom fn || trustedType fn || trustedInstance fn)
@@ -4415,9 +4495,11 @@ module ReflectionAudit where
           then returnTC ([] , [])
           else typeError (strErr "Un-whitelisted primitive in affine runtime closure: " ∷ strErr (primShowQName fn) ∷ [])
 
-  -- Each live symbol must be in the canonical whitelist before it is treated
-  -- as a completed node. Active ancestors remain distinct from completed DAG
-  -- nodes, so shared helpers are accepted while true mutual recursion fails.
+  {-
+    Each live symbol must be in the canonical whitelist before it is treated
+    as a completed node. Active ancestors remain distinct from completed DAG
+    nodes, so shared helpers are accepted while true mutual recursion fails.
+  -}
   mutual
     auditClosure : Nat -> List Name -> List Name -> List Name -> Name -> Name -> TC (List Name)
     auditClosure zero wl seen ancestors owner fn =
