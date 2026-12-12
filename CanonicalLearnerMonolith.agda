@@ -89,10 +89,10 @@ postulate
   @0 dupNatSpec : ∀ x -> dupNat x ≡ (x , x)
   @0 dupBoolSpec : ∀ x -> dupBool x ≡ (x , x)
 
-{-# COMPILE AGDA2HS dupInt existing-class #-}
-{-# COMPILE AGDA2HS dupInteger existing-class #-}
-{-# COMPILE AGDA2HS dupNat existing-class #-}
-{-# COMPILE AGDA2HS dupBool existing-class #-}
+{-# COMPILE AGDA2HS dupInt #-}
+{-# COMPILE AGDA2HS dupInteger #-}
+{-# COMPILE AGDA2HS dupNat #-}
+{-# COMPILE AGDA2HS dupBool #-}
 
 -- Reuse Haskell.Prelude's Fractional and Floating instances for Double.
 hsDivDouble : Double -> Double -> Double
