@@ -3023,6 +3023,8 @@ learnerBendManifest = record
       ∷ quote CotTape
       ∷ quote CotFuel
       ∷ quote CotTapeResult
+      ∷ quote NoiseStream
+      ∷ quote Haskell.Prim.Thunk.Thunk
       ∷ []
 
   ; dataConstructors =
@@ -3069,6 +3071,9 @@ learnerBendManifest = record
       ∷ quote CotFuelZero
       ∷ quote CotFuelSuc
       ∷ quote MkCotTapeResult
+      ∷ quote NoiseNil
+      ∷ quote NoiseCons
+      ∷ quote Haskell.Prim.Thunk.delay
       ∷ []
 
   ; trustedInstances =
