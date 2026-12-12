@@ -12,6 +12,7 @@ open import Agda.Builtin.Nat public
 open import Agda.Builtin.Bool public
 open import Agda.Builtin.List public
 open import Agda.Builtin.Maybe public
+open import Agda.Builtin.Sigma public
 open import Agda.Builtin.Equality public
 
 -- Minimal congruence eliminators; kept local rather than imported from a
@@ -36,6 +37,11 @@ data Void : Set where
 ¬_ : Set → Set
 ¬ A = A → Void
 open import Agda.Builtin.Coinduction public
+
+-- Dependent-pair notation is used by physical stream and certificate types.
+infixr 4 _×_
+_×_ : Set → Set → Set
+A × B = Σ A (λ _ → B)
 
 
 ------------------------------------------------------------------------
