@@ -1597,7 +1597,7 @@ optimizerNoiseStreamFrom :
   Int -> Int -> Nat -> Nat -> Nat -> Bool -> Nat -> Nat -> NoiseStream i
 optimizerNoiseStreamFrom key0 key1 episode stepIndex site anti index count =
   split2 dupNat count (λ countHead countTail →
-    if countHead < 1 then NoiseNil else λ {{countPositive}} →
+    if countTail < 1 then NoiseNil else λ {{countPositive}} →
       split2 dupInt key0 (λ key0Head key0Tail →
       split2 dupInt key1 (λ key1Head key1Tail →
       split2 dupNat episode (λ episodeHead episodeTail →
@@ -1614,7 +1614,7 @@ optimizerNoiseStreamFrom key0 key1 episode stepIndex site anti index count =
                  optimizerNoiseStreamFrom
                    key0Tail key1Tail episodeTail stepTail siteTail antiTail
                    (suc indexTail)
-                   (countTail - 1 {{falseEvidence countPositive}})
+                   ((countTail - 1) {{falseEvidence countPositive}})
       )))))))))
 {-# COMPILE AGDA2HS optimizerNoiseStreamFrom #-}
 
