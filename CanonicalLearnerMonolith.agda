@@ -1264,6 +1264,22 @@ philox4x32Core key0 key1 c0 c1 c2 c3 =
   philoxRounds32 10 (word32 key0) (word32 key1) 0
     (word32 c0 , (word32 c1 , (word32 c2 , word32 c3)))
 
+-- The public Philox operations above share this pure Agda kernel.
+-- Register every helper reached by the extracted entry points so Agda2HS
+-- translates the same word arithmetic instead of requiring an external shim.
+{-# COMPILE AGDA2HS word32Half #-}
+{-# COMPILE AGDA2HS word32Odd #-}
+{-# COMPILE AGDA2HS word32Bits #-}
+{-# COMPILE AGDA2HS word32 #-}
+{-# COMPILE AGDA2HS word32Drop #-}
+{-# COMPILE AGDA2HS xorBit32 #-}
+{-# COMPILE AGDA2HS xorBits32 #-}
+{-# COMPILE AGDA2HS xorWord32 #-}
+{-# COMPILE AGDA2HS philoxMulHiLo32 #-}
+{-# COMPILE AGDA2HS philoxRound32 #-}
+{-# COMPILE AGDA2HS philoxRounds32 #-}
+{-# COMPILE AGDA2HS philox4x32Core #-}
+
 intToWord32 : Int -> Nat
 intToWord32 value = word32 (unsafeIntToNat value)
 
