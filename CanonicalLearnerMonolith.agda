@@ -24,7 +24,6 @@ import CanonicalLearnerQuotients
 open import Agda.Builtin.Erased.Propext public using (propext)
 open import Haskell.Prelude public
 open import Haskell.Prim.Thunk public hiding (↑_)
-import Agda.Builtin.Word
 
 -- Keep the runtime-relevant reflection surface explicit and collision-free.
 -- The local audit opens the complete API only inside its compile-time module.
@@ -56,7 +55,6 @@ module PublicCanonicalLearnerQuotients = CanonicalLearnerQuotients
 module PublicErasedPropext = Agda.Builtin.Erased.Propext
 module PublicHaskellPrelude = Haskell.Prelude
 module PublicThunk = Haskell.Prim.Thunk
-module PublicBuiltinWord = Agda.Builtin.Word
 
 
 -- ============================================================================
