@@ -1187,7 +1187,8 @@ split2Spec duplicate duplicateSpec x k =
 -- ============================================================================
 
 word32 : Nat -> Word
-word32 value = fromNat (mod value 4294967296)
+word32 value =
+  fromInteger (Haskell.Prelude.Integer.pos (mod value 4294967296))
 
 word32Half : Nat -> Nat
 word32Half value = div value 2
