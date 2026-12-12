@@ -1000,9 +1000,9 @@ word32 value =
   fromInteger (Haskell.Prelude.Integer.pos (mod value 4294967296))
 
 word32Nat : Word -> Nat
-word32Nat value with Haskell.Prelude.wordToInteger value
-... | Haskell.Prelude.Integer.pos natural = natural
-... | Haskell.Prelude.Integer.negsuc _ = zero
+word32Nat value =
+  unsafeIntToNat
+    (Haskell.Prelude.integerToInt (Haskell.Prelude.wordToInteger value))
 
 {-# COMPILE AGDA2HS word32Nat #-}
 
@@ -1470,16 +1470,42 @@ modelNoiseVector key0 key1 episode stepIndex site actionCount anti =
      candidateW ∷ candidateB ∷ gateW ∷ gateB ∷
      highwayW ∷ highwayB ∷ actions
 
-optimizerNoiseList :
-  Int -> Int -> Nat -> Nat -> Nat -> Bool -> Nat -> List Double
-optimizerNoiseList key0 key1 episode stepIndex site anti count =
-  reverse (snd (foldl' addNoise (0 , []) (enumFromTo 1 count)))
-  where
-    addNoise : Nat × List Double -> Nat -> Nat × List Double
-    addNoise (index , values) _ =
-      let uniform = philoxFirstCentered key0 key1 episode stepIndex site index
-          noise = if anti then 0.0 - uniform else uniform
-      in (suc index , noise ∷ values)
+data NoiseStream (i : Size) : Set where
+  NoiseNil : NoiseStream i
+  NoiseCons : Double -> Thunk NoiseStream i -> NoiseStream i
+
+{-# COMPILE AGDA2HS NoiseStream #-}
+
+optimizerNoiseStream :
+  ∀ {i : Size} ->
+  Int -> Int -> Nat -> Nat -> Nat -> Bool -> Nat -> NoiseStream i
+optimizerNoiseStream key0 key1 episode stepIndex site anti zero =
+  NoiseNil
+optimizerNoiseStream key0 key1 episode stepIndex site anti (suc count) =
+  let uniform = philoxFirstCentered key0 key1 episode stepIndex site count
+      noise = if anti then 0.0 - uniform else uniform
+  in NoiseCons noise
+       (delay (λ {j} ->
+         optimizerNoiseStream key0 key1 episode stepIndex site anti count))
+
+stoSignUpdateStream :
+  ∀ {i : Size} ->
+  Double -> Double -> Double ->
+  List ParamState -> List Double -> NoiseStream i -> List ParamState
+stoSignUpdateStream _ _ _ [] _ _ = []
+stoSignUpdateStream _ _ _ (_ ∷ _) [] _ = []
+stoSignUpdateStream _ _ _ (_ ∷ _) (_ ∷ _) NoiseNil = []
+stoSignUpdateStream beta2 l2Decay learningRate
+  (p ∷ ps) (gradient ∷ gradients) (NoiseCons noise tail) =
+  withParam p (λ weight trace oldEnvelope ->
+    let envelope = maxDouble (beta2 * oldEnvelope) (absAff gradient)
+        direction = gradient + envelope * noise
+        step = learningRate * signAff direction
+        decay = learningRate * (l2Decay * weight)
+        nextWeight = weight - step - decay
+    in MkParam nextWeight trace envelope ∷
+       stoSignUpdateStream beta2 l2Decay learningRate
+         ps gradients (force tail))
 
 uniformForPolicy :
   Int -> Int -> Nat -> Nat -> Nat -> Bool -> Double
@@ -1495,7 +1521,8 @@ uniformForPolicy key0 key1 episode stepIndex site anti =
 {-# COMPILE AGDA2HS factorizedBiasNoise #-}
 {-# COMPILE AGDA2HS actionNoiseList #-}
 {-# COMPILE AGDA2HS modelNoiseVector #-}
-{-# COMPILE AGDA2HS optimizerNoiseList #-}
+{-# COMPILE AGDA2HS optimizerNoiseStream #-}
+{-# COMPILE AGDA2HS stoSignUpdateStream #-}
 {-# COMPILE AGDA2HS uniformForPolicy #-}
 
 
@@ -2442,9 +2469,9 @@ updateTrueOnlineTransition h key0 key1 episode stepIndex site anti
         traceNext = dutchTraceParams gammaLambda correction params currentGradient
         lossGradient = trueOnlineLossGradient
           (delta + qDifference) qDifference traceNext currentGradient
-        optimizerNoise = optimizerNoiseList key0 key1 episode stepIndex
+        optimizerNoise = optimizerNoiseStream key0 key1 episode stepIndex
           (site + 17) anti (lengthNat params)
-    in stoSignUpdateList beta2 l2Decay learningRate
+    in stoSignUpdateStream beta2 l2Decay learningRate
          traceNext lossGradient optimizerNoise)
 
 {-# COMPILE AGDA2HS sumTraceDot #-}
@@ -2663,7 +2690,8 @@ learnerBendManifest = record
       ∷ quote factorizedBiasNoise
       ∷ quote actionNoiseList
       ∷ quote modelNoiseVector
-      ∷ quote optimizerNoiseList
+      ∷ quote optimizerNoiseStream
+      ∷ quote stoSignUpdateStream
       ∷ quote sortDescDouble
       ∷ quote CotMul
       ∷ quote TapeMul
@@ -2782,6 +2810,7 @@ learnerBendManifest = record
       ∷ quote Model
       ∷ quote MinGruFrame
       ∷ quote SparseAction
+      ∷ quote NoiseStream
       ∷ quote CotIndex
       ∷ quote CotExpr
       ∷ quote CotTape
@@ -2820,6 +2849,8 @@ learnerBendManifest = record
       ∷ quote SparseNetworkMaskUnavailable
       ∷ quote SparseInitReady
       ∷ quote SparseInitMaskUnavailable
+      ∷ quote NoiseNil
+      ∷ quote NoiseCons
       ∷ quote CotIndexZero
       ∷ quote CotIndexSuc
       ∷ quote CotConst
@@ -2848,6 +2879,9 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.Ord._<_
       ∷ quote Haskell.Prelude.Ord._>_
       ∷ quote Haskell.Prelude.Ord._<=_
+      ∷ quote Haskell.Prim.Thunk.Thunk
+      ∷ quote Haskell.Prim.Thunk.delay
+      ∷ quote Haskell.Prim.Thunk.force
       ∷ quote Haskell.Prelude.iNumInt
       ∷ quote Haskell.Prelude.iNumberInt
       ∷ quote Haskell.Prelude.iEqInt
