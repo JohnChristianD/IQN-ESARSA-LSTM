@@ -988,8 +988,12 @@ word32 : Nat -> Word
 word32 value =
   fromInteger (Haskell.Prelude.Integer.pos (mod value 4294967296))
 
+-- Every call site supplies a Philox 32-bit lane, so this conversion
+-- stays below 2^32 and the Prelude Int bridge is exact.
 word32Nat : Word -> Nat
-word32Nat value = Haskell.Prim.w2n value
+word32Nat value =
+  unsafeIntToNat
+    (Haskell.Prelude.integerToInt (Haskell.Prelude.wordToInteger value))
 
 {-# COMPILE AGDA2HS word32Nat #-}
 
@@ -1021,16 +1025,14 @@ xorWord32 : Word -> Word -> Word
 xorWord32 left right =
   let (result , _) =
         foldl' xorWord32Step32
-          (0 , (word32Nat (word32 (word32Nat left)) ,
-                (word32Nat (word32 (word32Nat right)) , 1)))
+          (0 , (word32Nat left , (word32Nat right , 1)))
           (enumFromTo 0 31)
   in word32 result
 
 philoxMulHiLo32 : Word -> Word -> Word × Word
 philoxMulHiLo32 left right =
-  let product = mulWord (word32 (word32Nat left))
-                       (word32 (word32Nat right))
-      (high , low) = divMod (word32Nat product) 4294967296
+  let product = word32Nat left * word32Nat right
+      (high , low) = divMod product 4294967296
   in (word32 high , word32 low)
 
 philoxRound32 :
@@ -2806,7 +2808,7 @@ learnerBendManifest = record
       ∷ quote dupNat
       ∷ quote dupBool
       ∷ quote philoxWord32UnitDouble
-      ∷ quote Haskell.Prim.w2n
+      ∷ quote Haskell.Prelude.wordToInteger
       ∷ quote primNatToFloat
       ∷ quote primFloatTimes
       ∷ quote primFloatMinus
@@ -3166,7 +3168,7 @@ learnerBendManifest = record
       ∷ quote exp
       ∷ quote log
       ∷ quote sqrt
-      ∷ quote Haskell.Prim.w2n
+      ∷ quote Haskell.Prelude.wordToInteger
       ∷ quote primNatToFloat
       ∷ quote primFloatTimes
       ∷ quote primFloatMinus
