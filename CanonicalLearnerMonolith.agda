@@ -2,8 +2,6 @@
 --rewriting
 --confluence-check
 --no-eta-equality
---no-projection-like
---no-fast-reduce
 --erased-funext
 --erased-quotients
 --erased-propext
@@ -18,9 +16,9 @@ open import Agda.Builtin.Sigma public using (Σ) renaming (_,_ to _Σ,_)
 open import Agda.Builtin.String public using () renaming (String to ReflString)
 -- These imports provide erased function extensionality and set quotients.
 open import Agda.Builtin.Erased.Funext public
-open import Agda.Builtin.Erased.Quotient public hiding (_/_)
+open import Agda.Builtin.Erased.Quotient public
 open import Agda.Builtin.Erased.Propext public using (propext)
-open import Haskell.Prelude public
+open import Haskell.Prelude public renaming (_/_ to _÷_)
 -- Keep the runtime-relevant reflection surface explicit and collision-free.
 -- The local audit opens the complete API only inside its compile-time module.
 open import Agda.Builtin.Reflection public
@@ -98,7 +96,7 @@ postulate
 
 -- Reuse Haskell.Prelude's Fractional and Floating instances for Double.
 hsDivDouble : Double -> Double -> Double
-hsDivDouble x y = x / y
+hsDivDouble x y = x ÷ y
 
 hsExpDouble : Double -> Double
 hsExpDouble = exp
@@ -3097,7 +3095,7 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.Ord._<_
       ∷ quote Haskell.Prelude.Ord._>_
       ∷ quote Haskell.Prelude.Ord._<=_
-      ∷ quote _/_
+      ∷ quote _÷_
       ∷ quote exp
       ∷ quote log
       ∷ quote sqrt

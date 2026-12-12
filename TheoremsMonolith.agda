@@ -1,6 +1,5 @@
 {-# OPTIONS
 --no-eta-equality
---no-projection-like
 --guardedness
 --without-K
 #-}
