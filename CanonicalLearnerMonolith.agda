@@ -2779,7 +2779,6 @@ learnerBendManifest = record
       ∷ quote dupBool
       ∷ quote philoxWord32UnitDouble
       ∷ quote Agda.Builtin.Word.primWord64ToNat
-      ∷ quote Agda.Builtin.Word.primWord64ToNat
       ∷ quote primNatToFloat
       ∷ quote primFloatTimes
       ∷ quote primFloatMinus
@@ -3135,6 +3134,7 @@ learnerBendManifest = record
       ∷ quote exp
       ∷ quote log
       ∷ quote sqrt
+      ∷ quote Agda.Builtin.Word.primWord64ToNat
       ∷ quote primNatToFloat
       ∷ quote primFloatTimes
       ∷ quote primFloatMinus
