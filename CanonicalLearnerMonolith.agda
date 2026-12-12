@@ -3084,8 +3084,8 @@ learnerBendManifest = record
 
 
   ; trustedAxioms =
-      quote Haskell.Prim.Fractional.iFractionalDouble
-      ∷ quote Haskell.Prim.Floating.iFloatingDouble
+      quote Haskell.Prelude.iFractionalDouble
+      ∷ quote Haskell.Prelude.iFloatingDouble
       ∷ quote Haskell.Prelude.integerToInt
       ∷ quote unsafeIntToNat
       ∷ []
