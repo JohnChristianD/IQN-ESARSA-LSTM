@@ -987,9 +987,9 @@ split2Spec duplicate duplicateSpec x k =
 -- ============================================================================
 -- SECTION II. PHILOX4X32-10
 --
--- Pure Agda specification of Random123 Philox4x32-10. Each 32-bit lane is
--- carried by Agda2HS-supported Word64; the lane invariant is maintained by
--- word32. Missing bitwise operations remain ordinary Agda functions.
+-- Pure Agda specification of Random123 Philox4x32-10. Each lane uses
+-- Agda2HS Prelude Word; word32 maintains the low-32-bit lane invariant.
+-- Missing bitwise operations remain ordinary Agda functions.
 -- The 128-bit counter is addressed directly; RandomGen.split is not involved.
 -- ============================================================================
 
