@@ -1632,24 +1632,51 @@ networkMaxNat : Nat -> Nat -> Nat
 networkMaxNat left right =
   if natLeBool left right then right else left
 
+networkEncoderSlotsFrom : Nat -> Nat -> Nat
+networkEncoderSlotsFrom observation hiddenWidth = observation * hiddenWidth
+
+networkDecoderSlotsFrom : Nat -> Nat -> Nat
+networkDecoderSlotsFrom hiddenWidth actions = hiddenWidth * actions
+
+networkGruLayerSlotsFrom : Nat -> Nat
+networkGruLayerSlotsFrom hiddenWidth =
+  3 * hiddenWidth * hiddenWidth
+
+networkMatrixSlotsFrom : Nat -> Nat -> Nat -> Nat -> List Nat
+networkMatrixSlotsFrom observation hiddenWidth layers actions =
+  networkEncoderSlotsFrom observation hiddenWidth ∷
+  networkDecoderSlotsFrom hiddenWidth actions ∷
+  networkReplicate layers (networkGruLayerSlotsFrom hiddenWidth)
+
+networkMaskSlotsFrom : Nat -> Nat -> Nat -> Nat -> List Nat
+networkMaskSlotsFrom observation hiddenWidth layers actions =
+  networkEncoderSlotsFrom observation hiddenWidth ∷
+  networkDecoderSlotsFrom hiddenWidth actions ∷
+  networkReplicate (3 * layers) (hiddenWidth * hiddenWidth)
+
+networkMatrixFanInsFrom : Nat -> Nat -> Nat -> List Nat
+networkMatrixFanInsFrom observation hiddenWidth layers =
+  observation ∷ hiddenWidth ∷ networkReplicate layers hiddenWidth
+
 networkEncoderSlots : NetworkShape -> Nat
 networkEncoderSlots shape =
-  networkObservationDim shape * networkHiddenDim shape
+  withNetworkShape shape (λ observation hiddenWidth _ _ ->
+    networkEncoderSlotsFrom observation hiddenWidth)
 
 networkDecoderSlots : NetworkShape -> Nat
 networkDecoderSlots shape =
-  networkHiddenDim shape * networkActionCount shape
+  withNetworkShape shape (λ _ hiddenWidth _ actions ->
+    networkDecoderSlotsFrom hiddenWidth actions)
 
 networkGruLayerSlots : NetworkShape -> Nat
 networkGruLayerSlots shape =
-  3 * networkHiddenDim shape * networkHiddenDim shape
+  withNetworkShape shape (λ _ hiddenWidth _ _ ->
+    networkGruLayerSlotsFrom hiddenWidth)
 
 networkMatrixSlots : NetworkShape -> List Nat
 networkMatrixSlots shape =
-  networkEncoderSlots shape ∷
-  networkDecoderSlots shape ∷
-  networkReplicate (networkRecurrentLayers shape)
-    (networkGruLayerSlots shape)
+  withNetworkShape shape (λ observation hiddenWidth layers actions ->
+    networkMatrixSlotsFrom observation hiddenWidth layers actions)
 
 {-
   SparseInit keeps at least one connection in each logical output block:
@@ -1657,29 +1684,36 @@ networkMatrixSlots shape =
 -}
 networkMaskSlots : NetworkShape -> List Nat
 networkMaskSlots shape =
-  networkEncoderSlots shape ∷
-  networkDecoderSlots shape ∷
-  networkReplicate (3 * networkRecurrentLayers shape)
-    (networkHiddenDim shape * networkHiddenDim shape)
+  withNetworkShape shape (λ observation hiddenWidth layers actions ->
+    networkMaskSlotsFrom observation hiddenWidth layers actions)
 
 networkMatrixFanIns : NetworkShape -> List Nat
 networkMatrixFanIns shape =
-  networkObservationDim shape ∷
-  networkHiddenDim shape ∷
-  networkReplicate (networkRecurrentLayers shape)
-    (networkHiddenDim shape)
+  withNetworkShape shape (λ observation hiddenWidth layers _ ->
+    networkMatrixFanInsFrom observation hiddenWidth layers)
 
 networkWeightCount : NetworkShape -> Nat
-networkWeightCount shape = networkSumNat (networkMatrixSlots shape)
+networkWeightCount shape =
+  withNetworkShape shape (λ observation hiddenWidth layers actions ->
+    networkSumNat
+      (networkMatrixSlotsFrom observation hiddenWidth layers actions))
 
 networkDecoderOffset : NetworkShape -> Nat
 networkDecoderOffset = networkEncoderSlots
 
 networkRecurrentOffset : NetworkShape -> Nat -> Nat
 networkRecurrentOffset shape layer =
-  networkEncoderSlots shape + networkDecoderSlots shape +
-  layer * networkGruLayerSlots shape
+  withNetworkShape shape (λ observation hiddenWidth _ actions ->
+    networkEncoderSlotsFrom observation hiddenWidth +
+    networkDecoderSlotsFrom hiddenWidth actions +
+    layer * networkGruLayerSlotsFrom hiddenWidth)
 
+{-# COMPILE AGDA2HS networkEncoderSlotsFrom #-}
+{-# COMPILE AGDA2HS networkDecoderSlotsFrom #-}
+{-# COMPILE AGDA2HS networkGruLayerSlotsFrom #-}
+{-# COMPILE AGDA2HS networkMatrixSlotsFrom #-}
+{-# COMPILE AGDA2HS networkMaskSlotsFrom #-}
+{-# COMPILE AGDA2HS networkMatrixFanInsFrom #-}
 {-# COMPILE AGDA2HS networkObservationDim #-}
 {-# COMPILE AGDA2HS networkHiddenDim #-}
 {-# COMPILE AGDA2HS networkRecurrentLayers #-}
@@ -2861,8 +2895,8 @@ cotZerosExpr count = networkReplicate count (CotConst fixedZero)
 
 minGruInitialStates : NetworkShape -> List (List CotExpr)
 minGruInitialStates shape =
-  networkReplicate (networkRecurrentLayers shape)
-    (cotZerosExpr (networkHiddenDim shape))
+  withNetworkShape shape (λ _ hiddenWidth layers _ ->
+    networkReplicate layers (cotZerosExpr hiddenWidth))
 
 minGruSequenceFrom :
   List ParamState -> NetworkShape -> List (List CotExpr) ->
@@ -3389,8 +3423,10 @@ networkMeanValuesFrom _ _ _ _ = []
 
 networkMeanValues : Int -> NetworkShape -> List Int
 networkMeanValues seed shape =
-  networkMeanValuesFrom seed zero
-    (networkMatrixSlots shape) (networkMatrixFanIns shape)
+  withNetworkShape shape (λ observation hiddenWidth layers actions ->
+    networkMeanValuesFrom seed zero
+      (networkMatrixSlotsFrom observation hiddenWidth layers actions)
+      (networkMatrixFanInsFrom observation hiddenWidth layers))
 
 matrixSigmaValues : Int -> Nat -> Nat -> List Int
 matrixSigmaValues noiseScale fanIn slots =
@@ -3408,8 +3444,10 @@ networkSigmaValuesFrom _ _ _ = []
 
 networkSigmaValues : Int -> NetworkShape -> List Int
 networkSigmaValues noiseScale shape =
-  networkSigmaValuesFrom noiseScale
-    (networkMatrixSlots shape) (networkMatrixFanIns shape)
+  withNetworkShape shape (λ observation hiddenWidth layers actions ->
+    networkSigmaValuesFrom noiseScale
+      (networkMatrixSlotsFrom observation hiddenWidth layers actions)
+      (networkMatrixFanInsFrom observation hiddenWidth layers))
 
 data SparseInitResult : Set where
   SparseInitReady : Model -> SparseInitResult
@@ -3702,6 +3740,12 @@ learnerBendManifest = record
       ∷ quote withMinGruFrame
       ∷ quote NetworkShape
       ∷ quote withNetworkShape
+      ∷ quote networkEncoderSlotsFrom
+      ∷ quote networkDecoderSlotsFrom
+      ∷ quote networkGruLayerSlotsFrom
+      ∷ quote networkMatrixSlotsFrom
+      ∷ quote networkMaskSlotsFrom
+      ∷ quote networkMatrixFanInsFrom
       ∷ quote networkObservationDim
       ∷ quote networkHiddenDim
       ∷ quote networkRecurrentLayers
@@ -4059,6 +4103,12 @@ learnerBendManifest = record
       ∷ quote minGruSequenceStateExpr
       ∷ quote NetworkShape
       ∷ quote withNetworkShape
+      ∷ quote networkEncoderSlotsFrom
+      ∷ quote networkDecoderSlotsFrom
+      ∷ quote networkGruLayerSlotsFrom
+      ∷ quote networkMatrixSlotsFrom
+      ∷ quote networkMaskSlotsFrom
+      ∷ quote networkMatrixFanInsFrom
       ∷ quote networkObservationDim
       ∷ quote networkHiddenDim
       ∷ quote networkRecurrentLayers
