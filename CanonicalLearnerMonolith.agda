@@ -216,7 +216,7 @@ fixedToDouble value =
 
 fixedFromDouble : Double -> Int
 fixedFromDouble value =
-  if value >= 2147483647.0 then Haskell.Prelude.fromInteger fixedMaxInteger
+  if value >= 2147483648.0 then Haskell.Prelude.fromInteger fixedMaxInteger
   else if value <= -2147483648.0 then Haskell.Prelude.fromInteger fixedMinInteger
   else fixedSaturate
     (Haskell.Prelude.truncate (value * 4294967296.0))
