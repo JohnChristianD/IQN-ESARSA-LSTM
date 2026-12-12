@@ -101,7 +101,7 @@ jobs:
                   [Learner.MkParam 1.0 0.0 0.0]
                   [1.0]
                   (Learner.NoiseCons 0.25
-                    (error "unused optimizer noise tail was forced"))))
+                    (\_ -> error "unused optimizer noise tail was forced"))))
               [0.9]
           
             assertEqual

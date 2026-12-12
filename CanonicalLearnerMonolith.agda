@@ -1617,7 +1617,7 @@ modelNoiseVector key0 key1 episode stepIndex site shape anti =
 
 data NoiseStream (@0 i : Size) : Set where
   NoiseNil : NoiseStream i
-  NoiseCons : Double -> Thunk NoiseStream i -> NoiseStream i
+  NoiseCons : Double -> (⊤ → Thunk NoiseStream i) -> NoiseStream i
 
 {-# COMPILE AGDA2HS NoiseStream #-}
 
@@ -1638,7 +1638,7 @@ optimizerNoiseStreamFrom key0 key1 episode stepIndex site anti index count =
               key0Head key1Head episodeHead stepHead siteHead indexHead
             noise = if antiHead then 0.0 - uniform else uniform
         in NoiseCons noise
-             (λ where
+             (λ _ → λ where
                .Thunk.force →
                  optimizerNoiseStreamFrom
                    key0Tail key1Tail episodeTail stepTail siteTail antiTail
@@ -1675,7 +1675,7 @@ stoSignUpdateStream beta2 l2Decay learningRate params gradients noiseStream =
                     nextWeight = weight - step - decay
                 in MkParam nextWeight trace envelope ∷
                    stoSignUpdateStream beta2 l2Decay learningRate
-                     ps gradientsTail (force tail))
+                     ps gradientsTail (force (tail tt)))
 
 uniformForPolicy :
   Int -> Int -> Nat -> Nat -> Nat -> Bool -> Double
