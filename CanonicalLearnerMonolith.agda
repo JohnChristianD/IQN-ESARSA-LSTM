@@ -3455,8 +3455,6 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.Num._+_
       ∷ quote Haskell.Prelude.Num._-_
       ∷ quote Haskell.Prelude.Num._*_
-      ∷ quote Haskell.Prelude.Num._-_
-      ∷ quote Haskell.Prelude.Num._*_
       ∷ quote Haskell.Prelude.Eq._==_
       ∷ quote Haskell.Prelude.Ord._<_
       ∷ quote Haskell.Prelude.Ord._>_
