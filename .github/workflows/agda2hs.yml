@@ -130,6 +130,15 @@ jobs:
               (Learner.philox4x32Core 1 0 0 0 0 0)
               (0xe3e80670, (0xe50a0ebc, (0x95f222c0, 0xb615aa27)))
 
+            assertEqual
+              "factorized-noise pair reuse preserves adjacent sample sequence"
+              (Learner.factorizedNoiseFactors 0 0 0 0 0 0 2)
+              [ Learner.signedSqrtNormal
+                  (Learner.normalMarsagliaPolar 0 0 0 0 0 0)
+              , Learner.signedSqrtNormal
+                  (Learner.normalMarsagliaPolar 0 0 0 0 0 1)
+              ]
+
             let learningRate = Learner.fixedRatio 1 10
                 beta2 = Learner.fixedOne
                 noDecay = Learner.fixedL2RetentionNumerator learningRate Learner.fixedZero
