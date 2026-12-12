@@ -1301,17 +1301,17 @@ networkShapeValid shape =
     natLeBool 1 layers && natLeBool 1 actions)
 
 networkRangeFrom : Nat -> Nat -> List Nat
-networkRangeFrom _ 0 = []
-networkRangeFrom start (suc count) =
-  start ∷ networkRangeFrom (suc start) count
+networkRangeFrom start count =
+  if natLeBool 1 count
+  then enumFromTo start (start + (count - 1))
+  else []
 
 networkRange : Nat -> List Nat
 networkRange count = networkRangeFrom zero count
 
 networkReplicate : Nat -> a -> List a
-networkReplicate 0 _ = []
-networkReplicate (suc count) value =
-  value ∷ networkReplicate count value
+networkReplicate count value =
+  map (λ _ -> value) (networkRange count)
 
 networkSumNat : List Nat -> Nat
 networkSumNat [] = zero
@@ -1525,12 +1525,12 @@ signedSqrtNormal x = signAff x * hsSqrtDouble (absAff x)
 
 factorizedNoiseFactors :
   Int -> Int -> Nat -> Nat -> Nat -> Nat -> Nat -> List Double
-factorizedNoiseFactors _ _ _ _ _ _ 0 = []
-factorizedNoiseFactors key0 key1 episode stepIndex site index (suc count) =
-  signedSqrtNormal
-    (normalMarsagliaPolar key0 key1 episode stepIndex site index) ∷
-  factorizedNoiseFactors key0 key1 episode stepIndex site
-    (suc index) count
+factorizedNoiseFactors key0 key1 episode stepIndex site index count =
+  map
+    (λ sampleIndex ->
+      signedSqrtNormal
+        (normalMarsagliaPolar key0 key1 episode stepIndex site sampleIndex))
+    (networkRangeFrom index count)
 
 factorizedNoiseRow : Bool -> Double -> List Double -> List Double
 factorizedNoiseRow _ _ [] = []
@@ -1933,8 +1933,7 @@ cotMinGruSequenceStep params shape previousStates frame =
       (cotEncoderExpr params shape frame))
 
 cotZerosExpr : Nat -> List CotExpr
-cotZerosExpr 0 = []
-cotZerosExpr (suc count) = CotConst 0.0 ∷ cotZerosExpr count
+cotZerosExpr count = networkReplicate count (CotConst 0.0)
 
 minGruInitialStates : NetworkShape -> List (List CotExpr)
 minGruInitialStates shape =
@@ -2402,10 +2401,9 @@ uniformInitValue seed index fanIn =
 
 matrixMeanValuesFrom :
   Int -> Nat -> Nat -> Nat -> List Double
-matrixMeanValuesFrom _ _ _ 0 = []
-matrixMeanValuesFrom seed index fanIn (suc slots) =
-  uniformInitValue seed index fanIn ∷
-  matrixMeanValuesFrom seed (suc index) fanIn slots
+matrixMeanValuesFrom seed index fanIn slots =
+  map (λ offset -> uniformInitValue seed (index + offset) fanIn)
+    (networkRange slots)
 
 networkMeanValuesFrom :
   Int -> Nat -> List Nat -> List Nat -> List Double
@@ -2731,6 +2729,8 @@ learnerBendManifest = record
       ∷ quote networkRangeFrom
       ∷ quote networkRange
       ∷ quote networkReplicate
+      ∷ quote enumFromTo
+      ∷ quote map
       ∷ quote networkSumNat
       ∷ quote networkMaxNat
       ∷ quote networkEncoderSlots
