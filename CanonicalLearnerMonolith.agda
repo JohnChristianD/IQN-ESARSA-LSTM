@@ -3750,6 +3750,7 @@ record BendManifest : Set where
     rewriteRules : List Name
     metatheorySymbols : List Name
     copyPolicy : List (Name × Name)
+    copyCallbackPolicies : List (Name × List Bool)
     copyEliminators : List Name
 
 open BendManifest public
@@ -4556,8 +4557,24 @@ learnerBendManifest = record
       ∷ (quote split2 , quote dupWord)
       ∷ (quote split2 , quote dupUnit)
       ∷ []
+  ; copyCallbackPolicies =
+      (quote withNetworkShape , True ∷ True ∷ True ∷ True ∷ [])
+      ∷ (quote withHyper , True ∷ True ∷ True ∷ True ∷ True ∷ True ∷ True ∷ True ∷ True ∷ [])
+      ∷ (quote withParam , True ∷ True ∷ True ∷ [])
+      ∷ (quote withModel , False ∷ False ∷ False ∷ True ∷ True ∷ True ∷ True ∷ [])
+      ∷ (quote withSparseAction , True ∷ True ∷ True ∷ [])
+      ∷ (quote withSparseNetworkMaskSummary , False ∷ True ∷ True ∷ [])
+      ∷ (quote withCotTapeResult , False ∷ False ∷ True ∷ [])
+      ∷ []
   ; copyEliminators =
       quote split2
+      ∷ quote withNetworkShape
+      ∷ quote withHyper
+      ∷ quote withParam
+      ∷ quote withModel
+      ∷ quote withSparseAction
+      ∷ quote withSparseNetworkMaskSummary
+      ∷ quote withCotTapeResult
       ∷ []
 
   }
@@ -4732,6 +4749,29 @@ module ReflectionAudit where
   isContractionType : Name -> Bool
   isContractionType nm = nameMember nm (contractionWhitelist learnerBendManifest)
 
+  isContractionTypeTerm : Term -> Bool
+  isContractionTypeTerm (def nm _) = isContractionType nm
+  isContractionTypeTerm (con nm _) = isContractionType nm
+  isContractionTypeTerm _ = False
+
+  copyCallbackFlags : Name -> List (Name × List Bool) -> List Bool
+  copyCallbackFlags _ [] = []
+  copyCallbackFlags fn ((candidate , flags) ∷ policies) =
+    if primQNameEquality fn candidate then flags
+    else copyCallbackFlags fn policies
+
+  notEmpty : List Bool -> Bool
+  notEmpty [] = False
+  notEmpty (_ ∷ _) = True
+
+  collectCopyableIdxs :
+    Nat -> List (Σ ReflString (\ _ -> Arg Refl.Type)) -> List Nat
+  collectCopyableIdxs _ [] = []
+  collectCopyableIdxs idx ((_ Σ, arg info ty) ∷ ts) =
+    if isRuntimeArg info && isContractionTypeTerm ty
+      then idx ∷ collectCopyableIdxs (suc idx) ts
+      else collectCopyableIdxs (suc idx) ts
+
   trustedType : Name -> Bool
   trustedType nm =
     nameMember nm (trustedTypes learnerBendManifest) || isContractionType nm
@@ -4811,75 +4851,131 @@ module ReflectionAudit where
     allTypeLevelArgs erasedIdxs (arg _ t ∷ es) =
       isTypeLevelArg erasedIdxs t && allTypeLevelArgs erasedIdxs es
 
-    auditTermVec : List Name -> List Nat -> Bool -> Term -> (List Nat × Bool)
-    auditTermVec wl erasedIdxs _ (var x es) =
-      let (ec , ok) = auditElimsVec wl erasedIdxs False es
-      in (incAt x ec , ok)
-    auditTermVec wl erasedIdxs _ (con c es) =
-      let (ec , ok) = auditElimsVec wl erasedIdxs False es
+    auditTermVec : List Name -> List Nat -> List Nat -> Bool -> Term -> (List Nat × Bool)
+    auditTermVec wl erasedIdxs copyableIdxs _ (var x es) =
+      let (ec , ok) = auditElimsVec wl erasedIdxs copyableIdxs False es
+      in (if natMem x copyableIdxs then ec else incAt x ec , ok)
+    auditTermVec wl erasedIdxs copyableIdxs _ (con c es) =
+      let (ec , ok) = auditElimsVec wl erasedIdxs copyableIdxs False es
       in (ec , ok && nameMember c wl && isAllowedDataCon c)
-    auditTermVec wl erasedIdxs allowDup (def f es) =
+    auditTermVec wl erasedIdxs copyableIdxs _ (def f es) =
       if nameMember f (copyEliminators learnerBendManifest)
-        then (let (ec , ok) = auditCopyPairSpine wl erasedIdxs es
-              in (ec , ok && nameMember f wl))
+        then if primQNameEquality f (quote split2)
+          then (let (ec , ok) = auditCopyPairSpine wl erasedIdxs copyableIdxs es
+                in (ec , ok && nameMember f wl))
+          else (let flags = copyCallbackFlags f (copyCallbackPolicies learnerBendManifest)
+                    (ec , ok) = auditCopyCallbackSpine wl erasedIdxs copyableIdxs flags es
+                in (ec , ok && nameMember f wl && notEmpty flags))
         else if isRawDup f then ([] , False)
-        else (let (ec , ok) = auditElimsVec wl erasedIdxs False es
+        else (let (ec , ok) = auditElimsVec wl erasedIdxs copyableIdxs False es
               in (ec , ok && nameMember f wl))
-    auditTermVec wl erasedIdxs _ (lam _ (Refl.abs _ body)) =
-      popLam0 (auditTermVec wl (shiftIdxs erasedIdxs) False body)
-    auditTermVec _ _ _ (pat-lam [] _) = ([] , False)
-    auditTermVec wl erasedIdxs _ (pat-lam (c ∷ cs) es) =
-      let (ec , eok) = auditElimsVec wl erasedIdxs False es
-          (cc , cok) = auditClausesVec wl erasedIdxs False (c ∷ cs)
+    auditTermVec wl erasedIdxs copyableIdxs _ (lam _ (Refl.abs _ body)) =
+      popLam0 (auditTermVec wl (shiftIdxs erasedIdxs) (shiftIdxs copyableIdxs) False body)
+    auditTermVec _ _ _ _ (pat-lam [] _) = ([] , False)
+    auditTermVec wl erasedIdxs copyableIdxs _ (pat-lam (c ∷ cs) es) =
+      let (ec , eok) = auditElimsVec wl erasedIdxs copyableIdxs False es
+          (cc , cok) = auditClausesVec wl erasedIdxs copyableIdxs False (c ∷ cs)
       in (vecAdd ec cc , eok && cok)
-    auditTermVec _ _ _ (lit _)       = ([] , True)
-    auditTermVec _ _ _ (meta _ _)    = ([] , False)
-    auditTermVec _ _ _ unknown       = ([] , False)
-    auditTermVec _ _ _ (Refl.pi _ _)  = ([] , False)
-    auditTermVec _ _ _ (agda-sort _) = ([] , False)
+    auditTermVec _ _ _ _ (lit _)       = ([] , True)
+    auditTermVec _ _ _ _ (meta _ _)    = ([] , False)
+    auditTermVec _ _ _ _ unknown       = ([] , False)
+    auditTermVec _ _ _ _ (Refl.pi _ _)  = ([] , False)
+    auditTermVec _ _ _ _ (agda-sort _) = ([] , False)
 
-    auditCopyPairSpine : List Name -> List Nat -> List (Arg Term) -> (List Nat × Bool)
-    auditCopyPairSpine _ _ [] = ([] , False)
-    auditCopyPairSpine wl erasedIdxs (arg info term ∷ es) with isRuntimeArg info
-    ... | False = auditCopyPairSpine wl erasedIdxs es
+    auditCopyPairSpine : List Name -> List Nat -> List Nat -> List (Arg Term) -> (List Nat × Bool)
+    auditCopyPairSpine _ _ _ [] = ([] , False)
+    auditCopyPairSpine wl erasedIdxs copyableIdxs (arg info term ∷ es) with isRuntimeArg info
+    ... | False = auditCopyPairSpine wl erasedIdxs copyableIdxs es
     ... | True with isVisibleArg info
     ...   | False =
       if isTypeLevelArg erasedIdxs term
-        then auditCopyPairSpine wl erasedIdxs es
+        then auditCopyPairSpine wl erasedIdxs copyableIdxs es
         else ([] , False)
     ...   | True =
-      let (c1 , ok1) = auditCopyArgument wl erasedIdxs term
-          (c2 , ok2) = auditElimsVec wl erasedIdxs False es
+      let (c1 , ok1) = auditCopyArgument wl erasedIdxs copyableIdxs term
+          (c2 , ok2) = auditElimsVec wl erasedIdxs copyableIdxs False es
       in (vecAdd c1 c2 , ok1 && ok2)
 
-    auditCopyArgument : List Name -> List Nat -> Term -> (List Nat × Bool)
-    auditCopyArgument wl erasedIdxs (def f es) =
-      let (ec , ok) = auditElimsVec wl erasedIdxs False es
+    auditCopyArgument : List Name -> List Nat -> List Nat -> Term -> (List Nat × Bool)
+    auditCopyArgument wl erasedIdxs copyableIdxs (def f es) =
+      let (ec , ok) = auditElimsVec wl erasedIdxs copyableIdxs False es
       in (ec , ok && nameMember f wl && isRawDup f)
-    auditCopyArgument _ _ _ = ([] , False)
+    auditCopyArgument _ _ _ _ = ([] , False)
 
-    auditElimsVec : List Name -> List Nat -> Bool -> List (Arg Term) -> (List Nat × Bool)
-    auditElimsVec _ _ _ [] = ([] , True)
-    auditElimsVec wl erasedIdxs allowDup (arg info t ∷ es) with isRuntimeArg info
-    ... | False = auditElimsVec wl erasedIdxs allowDup es
+    hasRuntimeArg : List (Arg Term) -> Bool
+    hasRuntimeArg [] = False
+    hasRuntimeArg (arg info _ ∷ es) = isRuntimeArg info || hasRuntimeArg es
+
+    popLamUnrestricted : List Nat × Bool -> List Nat × Bool
+    popLamUnrestricted ([] , ok) = ([] , ok)
+    popLamUnrestricted (_ ∷ cs , ok) = (cs , ok)
+
+    auditCopyCallbackTerm :
+      List Name -> List Nat -> List Nat -> List Bool -> Term ->
+      (List Nat × Bool)
+    auditCopyCallbackTerm wl erasedIdxs copyableIdxs [] term =
+      auditTermVec wl erasedIdxs copyableIdxs False term
+    auditCopyCallbackTerm wl erasedIdxs copyableIdxs (copyable ∷ flags)
+      (lam _ (Refl.abs _ body)) =
+      let shiftedCopyable = shiftIdxs copyableIdxs
+          innerCopyable =
+            if copyable then zero ∷ shiftedCopyable else shiftedCopyable
+          result = auditCopyCallbackTerm wl (shiftIdxs erasedIdxs)
+            innerCopyable flags body
+      in if copyable then popLamUnrestricted result else popLam0 result
+    auditCopyCallbackTerm _ _ _ (_ ∷ _) _ = ([] , False)
+
+    auditCopyCallbackSpine :
+      List Name -> List Nat -> List Nat -> List Bool -> List (Arg Term) ->
+      (List Nat × Bool)
+    auditCopyCallbackSpine _ _ _ _ [] = ([] , False)
+    auditCopyCallbackSpine wl erasedIdxs copyableIdxs flags
+      (arg info term ∷ es) with isRuntimeArg info
+    ... | False = auditCopyCallbackSpine wl erasedIdxs copyableIdxs flags es
+    ... | True with hasRuntimeArg es
+    ...   | True =
+      let (c1 , ok1) = auditTermVec wl erasedIdxs copyableIdxs False term
+          (c2 , ok2) = auditCopyCallbackSpine wl erasedIdxs copyableIdxs flags es
+      in (vecAdd c1 c2 , ok1 && ok2)
+    ...   | False =
+      let (c1 , ok1) = auditCopyCallbackTerm wl erasedIdxs copyableIdxs flags term
+          (c2 , ok2) = auditElimsVec wl erasedIdxs copyableIdxs False es
+      in (vecAdd c1 c2 , ok1 && ok2 && isVisibleArg info)
+
+    auditElimsVec :
+      List Name -> List Nat -> List Nat -> Bool -> List (Arg Term) ->
+      (List Nat × Bool)
+    auditElimsVec _ _ _ _ [] = ([] , True)
+    auditElimsVec wl erasedIdxs copyableIdxs allowDup (arg info t ∷ es)
+      with isRuntimeArg info
+    ... | False = auditElimsVec wl erasedIdxs copyableIdxs allowDup es
     ... | True  =
       if (not (isVisibleArg info)) && isTypeLevelArg erasedIdxs t
-        then auditElimsVec wl erasedIdxs allowDup es
-        else (let (c1 , ok1) = auditTermVec wl erasedIdxs allowDup t
-                  (c2 , ok2) = auditElimsVec wl erasedIdxs allowDup es
+        then auditElimsVec wl erasedIdxs copyableIdxs allowDup es
+        else (let (c1 , ok1) = auditTermVec wl erasedIdxs copyableIdxs allowDup t
+                  (c2 , ok2) = auditElimsVec wl erasedIdxs copyableIdxs allowDup es
               in (vecAdd c1 c2 , ok1 && ok2))
 
-    auditClausesVec : List Name -> List Nat -> Bool -> List Clause -> (List Nat × Bool)
-    auditClausesVec _ _ _ [] = ([] , True)
-    auditClausesVec _ _ _ (absurd-clause _ _ ∷ _) = ([] , False)
-    auditClausesVec wl outerErased allowDup (clause tel ps body ∷ cs) =
-      let pok                    = auditPatterns wl ps
-          revTel                 = reverseList tel
-          innerErased            = appendNats (collectErasedIdxs zero revTel) (shiftNIdxs (listLen tel) outerErased)
-          (bcs , bok)            = auditTermVec wl innerErased allowDup body
+    auditClausesVec :
+      List Name -> List Nat -> List Nat -> Bool -> List Clause ->
+      (List Nat × Bool)
+    auditClausesVec _ _ _ _ [] = ([] , True)
+    auditClausesVec _ _ _ _ (absurd-clause _ _ ∷ _) = ([] , False)
+    auditClausesVec wl outerErased outerCopyable allowDup
+      (clause tel ps body ∷ cs) =
+      let revTel = reverseList tel
+          innerErased =
+            appendNats (collectErasedIdxs zero revTel)
+              (shiftNIdxs (listLen tel) outerErased)
+          innerCopyable =
+            appendNats (collectCopyableIdxs zero revTel)
+              (shiftNIdxs (listLen tel) outerCopyable)
+          (bcs , bok) =
+            auditTermVec wl innerErased innerCopyable allowDup body
           (_ , (inOk , outerCs)) = peelTel revTel bcs
-          (ccs , cok)            = auditClausesVec wl outerErased allowDup cs
-      in (vecMax outerCs ccs , pok && bok && inOk && cok)
+          (ccs , cok) =
+            auditClausesVec wl outerErased outerCopyable allowDup cs
+      in (vecMax outerCs ccs , auditPatterns wl ps && bok && inOk && cok)
 
   mergeOcc : Occur -> Occur -> Occur
   mergeOcc □ □ = □
@@ -4890,20 +4986,27 @@ module ReflectionAudit where
   lubOccsFlex xs       []       = xs
   lubOccsFlex (x ∷ xs) (y ∷ ys) = mergeOcc x y ∷ lubOccsFlex xs ys
 
-  auditClauseBody : List Name -> Bool -> List (Σ ReflString (\ _ -> Arg Refl.Type)) -> List (Arg Refl.Pattern) -> Term -> (List Occur × Bool)
-  auditClauseBody wl allowDup tel ps body =
-    let pok                    = auditPatterns wl ps
-        revTel                 = reverseList tel
-        erasedIdxs             = collectErasedIdxs zero revTel
-        (bcs , bok)            = auditTermVec wl erasedIdxs allowDup body
+  auditClauseBody :
+    List Name -> Bool -> List Nat ->
+    List (Σ ReflString (\ _ -> Arg Refl.Type)) ->
+    List (Arg Refl.Pattern) -> Term -> (List Occur × Bool)
+  auditClauseBody wl allowDup outerCopyable tel ps body =
+    let revTel = reverseList tel
+        erasedIdxs = collectErasedIdxs zero revTel
+        copyableIdxs =
+          appendNats (collectCopyableIdxs zero revTel)
+            (shiftNIdxs (listLen tel) outerCopyable)
+        (bcs , bok) = auditTermVec wl erasedIdxs copyableIdxs allowDup body
         (occs , (inOk , remCs)) = peelTel revTel bcs
-    in (reverseList occs , pok && bok && inOk && allZeroCounts remCs)
+    in (reverseList occs ,
+        auditPatterns wl ps && bok && inOk && allZeroCounts remCs)
 
-  auditTopClausesAcc : List Name -> Bool -> List Occur -> List Clause -> (List Occur × Bool)
+  auditTopClausesAcc :
+    List Name -> Bool -> List Occur -> List Clause -> (List Occur × Bool)
   auditTopClausesAcc _ _ acc [] = (acc , True)
   auditTopClausesAcc _ _ _ (absurd-clause _ _ ∷ _) = ([] , False)
   auditTopClausesAcc wl allowDup acc (clause tel ps body ∷ cs) =
-    let (o1 , ok1)  = auditClauseBody wl allowDup tel ps body
+    let (o1 , ok1)  = auditClauseBody wl allowDup [] tel ps body
         (res , okR) = auditTopClausesAcc wl allowDup (lubOccsFlex acc o1) cs
     in (res , ok1 && okR)
 
@@ -4911,9 +5014,46 @@ module ReflectionAudit where
   auditTopClauses _ _ [] = ([] , False)
   auditTopClauses _ _ (absurd-clause _ _ ∷ _) = ([] , False)
   auditTopClauses wl allowDup (clause tel ps body ∷ cs) =
-    let (o1 , ok1)  = auditClauseBody wl allowDup tel ps body
+    let (o1 , ok1)  = auditClauseBody wl allowDup [] tel ps body
         (res , okR) = auditTopClausesAcc wl allowDup o1 cs
     in (res , ok1 && okR)
+
+  data ReflectedTypeOption : Set where
+    missingReflectedType : ReflectedTypeOption
+    foundReflectedType : Refl.Type -> ReflectedTypeOption
+
+  callbackArgAt : Nat -> Refl.Type -> ReflectedTypeOption
+  callbackArgAt _ (Refl.pi (arg info dom) (Refl.abs _ cod))
+    with isErasedDomain (arg info dom)
+  ... | True = callbackArgAt _ cod
+  ... | False = foundReflectedType dom
+  callbackArgAt _ _ = missingReflectedType
+
+  callbackDomainsMatch : List Bool -> Refl.Type -> Bool
+  callbackDomainsMatch [] (Refl.pi _ _) = False
+  callbackDomainsMatch [] _ = True
+  callbackDomainsMatch (copyable ∷ flags)
+    (Refl.pi (arg info dom) (Refl.abs _ cod)) =
+      isRuntimeArg info &&
+      (not copyable || isContractionTypeTerm dom) &&
+      callbackDomainsMatch flags cod
+  callbackDomainsMatch (_ ∷ _) _ = False
+
+  checkCopyCallbackPolicies : List (Name × List Bool) -> TC ⊤
+  checkCopyCallbackPolicies [] = returnTC tt
+  checkCopyCallbackPolicies ((fn , flags) ∷ policies) =
+    Refl.withReconstructed True (getType fn) >>=TC \ ty ->
+      case callbackArgAt zero ty of λ where
+        (foundReflectedType callbackTy) ->
+          if callbackDomainsMatch flags callbackTy
+            then checkCopyCallbackPolicies policies
+            else typeError
+              (strErr "Primitive-copy callback signature mismatch: " ∷
+               strErr (primShowQName fn) ∷ [])
+        missingReflectedType ->
+          typeError
+            (strErr "Missing primitive-copy callback argument: " ∷
+             strErr (primShowQName fn) ∷ [])
 
   mutual
     refsTerm : Term -> List Name
@@ -4993,8 +5133,27 @@ module ReflectionAudit where
   unapprovedCopyAdapterRejected = refl
 
   @0 rawCopyOutsideSplit2Rejected :
-    auditTermVec (quote dupInt ∷ []) [] False (def (quote dupInt) []) ≡ ([] , False)
+    auditTermVec (quote dupInt ∷ []) [] [] False
+      (def (quote dupInt) []) ≡ ([] , False)
   rawCopyOutsideSplit2Rejected = refl
+
+  @0 primitiveCallbackMayCopyScalar :
+    auditCopyCallbackTerm (quote primFloatTimes ∷ []) [] [] (True ∷ [])
+      (lam visible (Refl.abs "x"
+        (def (quote primFloatTimes)
+          (arg (arg-info visible (modality relevant quantity-ω)) (var zero []) ∷
+           arg (arg-info visible (modality relevant quantity-ω)) (var zero []) ∷ []))))
+      ≡ ([] , True)
+  primitiveCallbackMayCopyScalar = refl
+
+  @0 structuredCallbackRemainsAffine :
+    auditCopyCallbackTerm (quote primFloatTimes ∷ []) [] [] (False ∷ [])
+      (lam visible (Refl.abs "x"
+        (def (quote primFloatTimes)
+          (arg (arg-info visible (modality relevant quantity-ω)) (var zero []) ∷
+           arg (arg-info visible (modality relevant quantity-ω)) (var zero []) ∷ []))))
+      ≡ ([] , False)
+  structuredCallbackRemainsAffine = refl
 
 
 
@@ -5244,6 +5403,7 @@ module ReflectionAudit where
   macro
     deriveBend : Term -> TC ⊤
     deriveBend hole =
+      checkCopyCallbackPolicies (copyCallbackPolicies learnerBendManifest) >>TC
       checkRewriteList (rewriteRules learnerBendManifest) >>TC
       checkSmnDdcList (metatheorySymbols learnerBendManifest) >>TC
       collectAndCheck 4096 (runtimeWhitelist learnerBendManifest) []
