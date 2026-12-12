@@ -18,10 +18,10 @@ open import Agda.Builtin.Sigma using (Σ) renaming (_,_ to _Σ,_)
 open import Agda.Builtin.String using () renaming (String to ReflString)
 -- These imports provide erased function extensionality and set quotients.
 open import Agda.Builtin.Erased.Funext public
-open import Agda.Builtin.Erased.Quotient public
+open import Agda.Builtin.Erased.Quotient public hiding (_/_)
 open import Agda.Builtin.Erased.Propext public using (propext)
-open import Haskell.Prelude hiding (_/_)
-open import Agda.Builtin.Word using (primWord64ToNat)
+open import Haskell.Prelude public
+
 -- Keep the runtime-relevant reflection surface explicit and collision-free.
 -- The local audit opens the complete API only inside its compile-time module.
 open import Agda.Builtin.Reflection public
@@ -1190,6 +1190,13 @@ word32 : Nat -> Word
 word32 value =
   fromInteger (Haskell.Prelude.Integer.pos (mod value 4294967296))
 
+word32Nat : Word -> Nat
+word32Nat value with Haskell.Prelude.wordToInteger value
+... | Haskell.Prelude.Integer.pos natural = natural
+... | Haskell.Prelude.Integer.negsuc _ = zero
+
+{-# COMPILE AGDA2HS word32Nat #-}
+
 word32Half : Nat -> Nat
 word32Half value = div value 2
 
@@ -1218,16 +1225,16 @@ xorWord32 : Word -> Word -> Word
 xorWord32 left right =
   let (result , _) =
         foldl' xorWord32Step32
-          (0 , (primWord64ToNat (word32 (primWord64ToNat left)) ,
-                (primWord64ToNat (word32 (primWord64ToNat right)) , 1)))
+          (0 , (word32Nat (word32 (word32Nat left)) ,
+                (word32Nat (word32 (word32Nat right)) , 1)))
           (enumFromTo 0 31)
   in word32 result
 
 philoxMulHiLo32 : Word -> Word -> Word × Word
 philoxMulHiLo32 left right =
-  let product = mulWord (word32 (primWord64ToNat left))
-                       (word32 (primWord64ToNat right))
-      (high , low) = divMod (primWord64ToNat product) 4294967296
+  let product = mulWord (word32 (word32Nat left))
+                       (word32 (word32Nat right))
+      (high , low) = divMod (word32Nat product) 4294967296
   in (word32 high , word32 low)
 
 philoxRound32 :
@@ -1236,8 +1243,8 @@ philoxRound32 :
   Word × (Word × (Word × Word))
 philoxRound32 key0 key1 round (c0 , (c1 , (c2 , c3))) =
   split2 dupNat round (\ round0 round1 ->
-    let roundKey0 = word32 (primWord64ToNat key0 + 2654435769 * round0)
-        roundKey1 = word32 (primWord64ToNat key1 + 3144134277 * round1)
+    let roundKey0 = word32 (word32Nat key0 + 2654435769 * round0)
+        roundKey1 = word32 (word32Nat key1 + 3144134277 * round1)
     in withPair (philoxMulHiLo32 c0 (word32 3528531795)) (\ hi0 lo0 ->
        withPair (philoxMulHiLo32 c2 (word32 3449720151)) (\ hi1 lo1 ->
          (xorWord32 (xorWord32 hi1 c1) roundKey0 ,
@@ -1267,11 +1274,11 @@ philox4x32Core :
   Word × (Word × (Word × Word))
 philox4x32Core key0 key1 c0 c1 c2 c3 =
   philoxRounds32 10
-    (word32 (primWord64ToNat key0))
-    (word32 (primWord64ToNat key1)) 0
-    (word32 (primWord64ToNat c0) ,
-      (word32 (primWord64ToNat c1) ,
-        (word32 (primWord64ToNat c2) , word32 (primWord64ToNat c3))))
+    (word32 (word32Nat key0))
+    (word32 (word32Nat key1)) 0
+    (word32 (word32Nat c0) ,
+      (word32 (word32Nat c1) ,
+        (word32 (word32Nat c2) , word32 (word32Nat c3))))
 
 {-# COMPILE AGDA2HS word32 #-}
 {-# COMPILE AGDA2HS word32Half #-}
@@ -1293,7 +1300,7 @@ intToWord32 value = word32 (unsafeIntToNat value)
 philoxWord32ToInt : Word -> Int
 philoxWord32ToInt value =
   Haskell.Prelude.integerToInt
-    (Haskell.Prelude.Integer.pos (primWord64ToNat value))
+    (Haskell.Prelude.Integer.pos (word32Nat value))
 
 philoxWordsToInt :
   Word × (Word × (Word × Word)) ->
@@ -1327,13 +1334,13 @@ philox4x32Ten key0 key1 c0 c1 c2 c3 =
 -- on [-1,1). Conversion to Double is exact for all 32-bit lane values.
 philoxWord32UnitDouble : Word -> Double
 philoxWord32UnitDouble value =
-  primFloatTimes (primNatToFloat (primWord64ToNat value))
+  primFloatTimes (primNatToFloat (word32Nat value))
     2.3283064365386962890625e-10
 
 philoxWord32CenteredDouble : Word -> Double
 philoxWord32CenteredDouble value =
   primFloatMinus
-    (primFloatTimes (primNatToFloat (primWord64ToNat value))
+    (primFloatTimes (primNatToFloat (word32Nat value))
       4.656612873077392578125e-10)
     1.0
 
