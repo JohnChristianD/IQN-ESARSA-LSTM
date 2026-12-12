@@ -102,6 +102,23 @@ jobs:
               (Learner.kellyLogGrowth Learner.fixedOne Learner.fixedOne)
               2977044471
 
+            let pufferCotangent primal =
+                  Learner.iterativeCotangentsQ32Approx
+                    (Learner.CotPufferCandidate
+                      (Learner.CotVar Learner.CotIndexZero primal))
+                    [0] Learner.fixedOne
+                negativePrimal = negate Learner.fixedOne
+                negativeSlope = Learner.sigmoidSlopeAff negativePrimal
+            assertEqual "PufferCandidate uses sigmoid branch below zero"
+              (pufferCotangent negativePrimal)
+              [Learner.fixedMul Learner.fixedOne negativeSlope]
+            assertEqual "PufferCandidate uses right branch at zero"
+              (pufferCotangent Learner.fixedZero)
+              [Learner.fixedOne]
+            assertEqual "PufferCandidate uses unit slope above zero"
+              (pufferCotangent Learner.fixedOne)
+              [Learner.fixedOne]
+
             assertEqual
               "Philox4x32-10 zero counter/key"
               (Learner.philox4x32Core 0 0 0 0 0 0)
