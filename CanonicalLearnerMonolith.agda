@@ -1654,7 +1654,7 @@ uniformForPolicy key0 key1 episode stepIndex site anti =
 {-# COMPILE AGDA2HS normalMarsagliaPolar #-}
 {-# COMPILE AGDA2HS signedSqrtNormal #-}
 {-# COMPILE AGDA2HS modelNoiseVector #-}
-{-# COMPILE AGDA2HS optimizerNoiseStream #-}
+
 {-# COMPILE AGDA2HS stoSignUpdateStream #-}
 {-# COMPILE AGDA2HS uniformForPolicy #-}
 
