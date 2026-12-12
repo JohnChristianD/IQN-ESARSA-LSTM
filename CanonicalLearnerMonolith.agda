@@ -1301,7 +1301,7 @@ networkShapeValid shape =
     natLeBool 1 layers && natLeBool 1 actions)
 
 networkRangeFrom : Nat -> Nat -> List Nat
-networkRangeFrom _ zero = []
+networkRangeFrom _ 0 = []
 networkRangeFrom start (suc count) =
   start ∷ networkRangeFrom (suc start) count
 
@@ -1309,7 +1309,7 @@ networkRange : Nat -> List Nat
 networkRange count = networkRangeFrom zero count
 
 networkReplicate : Nat -> a -> List a
-networkReplicate zero _ = []
+networkReplicate 0 _ = []
 networkReplicate (suc count) value =
   value ∷ networkReplicate count value
 
@@ -1525,7 +1525,7 @@ signedSqrtNormal x = signAff x * hsSqrtDouble (absAff x)
 
 factorizedNoiseFactors :
   Int -> Int -> Nat -> Nat -> Nat -> Nat -> Nat -> List Double
-factorizedNoiseFactors _ _ _ _ _ _ zero = []
+factorizedNoiseFactors _ _ _ _ _ _ 0 = []
 factorizedNoiseFactors key0 key1 episode stepIndex site index (suc count) =
   signedSqrtNormal
     (normalMarsagliaPolar key0 key1 episode stepIndex site index) ∷
@@ -1933,7 +1933,7 @@ cotMinGruSequenceStep params shape previousStates frame =
       (cotEncoderExpr params shape frame))
 
 cotZerosExpr : Nat -> List CotExpr
-cotZerosExpr zero = []
+cotZerosExpr 0 = []
 cotZerosExpr (suc count) = CotConst 0.0 ∷ cotZerosExpr count
 
 minGruInitialStates : NetworkShape -> List (List CotExpr)
@@ -2402,7 +2402,7 @@ uniformInitValue seed index fanIn =
 
 matrixMeanValuesFrom :
   Int -> Nat -> Nat -> Nat -> List Double
-matrixMeanValuesFrom _ _ _ zero = []
+matrixMeanValuesFrom _ _ _ 0 = []
 matrixMeanValuesFrom seed index fanIn (suc slots) =
   uniformInitValue seed index fanIn ∷
   matrixMeanValuesFrom seed (suc index) fanIn slots
