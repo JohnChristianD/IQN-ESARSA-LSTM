@@ -1321,15 +1321,6 @@ philoxFirstCentered key0 key1 episode stepIndex site block =
         (word32 episode) (word32 stepIndex)
         (word32 site) (word32 block)))
 
-philoxFirstTwoCentered :
-  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Double × Double
-philoxFirstTwoCentered key0 key1 episode stepIndex site block =
-  let words = philox4x32Core
-        (intToWord32 key0) (intToWord32 key1)
-        (word32 episode) (word32 stepIndex)
-        (word32 site) (word32 block)
-  in (philoxWord32CenteredDouble (philoxFirstWord words) ,
-      philoxWord32CenteredDouble (philoxSecondWord words))
 
 {-# COMPILE AGDA2HS philoxWord32UnitDouble #-}
 {-# COMPILE AGDA2HS philoxWord32CenteredDouble #-}
@@ -3150,7 +3141,6 @@ learnerBendManifest = record
       ∷ quote philoxSecondWord
       ∷ quote philoxFirstUnit
       ∷ quote philoxFirstCentered
-      ∷ quote philoxFirstTwoCentered
       ∷ quote hsDivDouble
       ∷ quote hsExpDouble
       ∷ quote hsLogDouble
