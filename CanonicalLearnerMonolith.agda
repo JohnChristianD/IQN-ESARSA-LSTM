@@ -1079,8 +1079,8 @@ module ReflectedRewrite where
         (tryResp index hole)
         (trySymResp index hole))
 
-  reverseRefl.Telescope : Refl.Telescope -> Refl.Telescope
-  reverseRefl.Telescope telescope = reverseAcc telescope []
+  reverseTelescope : Refl.Telescope -> Refl.Telescope
+  reverseTelescope telescope = reverseAcc telescope []
     where
       reverseAcc : Refl.Telescope -> Refl.Telescope -> Refl.Telescope
       reverseAcc [] acc = acc
@@ -1101,7 +1101,7 @@ module ReflectedRewrite where
       Refl.workOnTypes
         (withReconstructed True
           (Refl.getContext >>=R λ context ->
-            searchContext zero (reverseRefl.Telescope context) hole))
+            searchContext zero (reverseTelescope context) hole))
 
 open ReflectedRewrite public
 
