@@ -1506,14 +1506,13 @@ optimizerNoiseStream key0 key1 episode stepIndex site anti count =
 {-# COMPILE AGDA2HS optimizerNoiseStream #-}
 
 stoSignUpdateStream :
-  ∀ {@0 i : Size} ->
   Double -> Double -> Double ->
-  List ParamState -> List Double -> NoiseStream i -> List ParamState
+  List ParamState -> List Double -> NoiseStream ∞ -> List ParamState
 stoSignUpdateStream _ _ _ [] _ _ = []
 stoSignUpdateStream _ _ _ (_ ∷ _) [] _ = []
 stoSignUpdateStream _ _ _ (_ ∷ _) (_ ∷ _) NoiseNil = []
-stoSignUpdateStream {i} beta2 l2Decay learningRate
-  (p ∷ ps) (gradient ∷ gradients) (NoiseCons {i = i} noise tail) =
+stoSignUpdateStream beta2 l2Decay learningRate
+  (p ∷ ps) (gradient ∷ gradients) (NoiseCons noise tail) =
   withParam p (λ weight trace oldEnvelope ->
     let envelope = maxDouble (beta2 * oldEnvelope) (absAff gradient)
         direction = gradient + envelope * noise
