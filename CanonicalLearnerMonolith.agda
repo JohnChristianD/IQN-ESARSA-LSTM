@@ -1657,20 +1657,25 @@ optimizerNoiseStream key0 key1 episode stepIndex site anti count =
 stoSignUpdateStream :
   Double -> Double -> Double ->
   List ParamState -> List Double -> NoiseStream ∞ -> List ParamState
-stoSignUpdateStream _ _ _ [] _ _ = []
-stoSignUpdateStream _ _ _ (_ ∷ _) [] _ = []
-stoSignUpdateStream _ _ _ (_ ∷ _) (_ ∷ _) NoiseNil = []
-stoSignUpdateStream beta2 l2Decay learningRate
-  (p ∷ ps) (gradient ∷ gradients) (NoiseCons noise tail) =
-  withParam p (λ weight trace oldEnvelope ->
-    let envelope = maxDouble (beta2 * oldEnvelope) (absAff gradient)
-        direction = gradient + envelope * noise
-        step = learningRate * signAff direction
-        decay = learningRate * (l2Decay * weight)
-        nextWeight = weight - step - decay
-    in MkParam nextWeight trace envelope ∷
-       stoSignUpdateStream beta2 l2Decay learningRate
-         ps gradients (force tail))
+stoSignUpdateStream beta2 l2Decay learningRate params gradients noiseStream =
+  case params of λ where
+    [] → []
+    p ∷ ps →
+      case gradients of λ where
+        [] → []
+        gradient ∷ gradientsTail →
+          case noiseStream of λ where
+            NoiseNil → []
+            NoiseCons noise tail →
+              withParam p (λ weight trace oldEnvelope →
+                let envelope = maxDouble (beta2 * oldEnvelope) (absAff gradient)
+                    direction = gradient + envelope * noise
+                    step = learningRate * signAff direction
+                    decay = learningRate * (l2Decay * weight)
+                    nextWeight = weight - step - decay
+                in MkParam nextWeight trace envelope ∷
+                   stoSignUpdateStream beta2 l2Decay learningRate
+                     ps gradientsTail (force tail))
 
 uniformForPolicy :
   Int -> Int -> Nat -> Nat -> Nat -> Bool -> Double
