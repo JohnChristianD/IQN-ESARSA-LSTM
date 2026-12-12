@@ -206,6 +206,13 @@ fixedLog1pFallback : Int -> Int
 fixedLog1pFallback value =
   fixedFromDouble (hsLogDouble (1.0 + fixedToDouble value))
 
+{-# COMPILE AGDA2HS fixedScale #-}
+{-# COMPILE AGDA2HS fixedScaleSquared #-}
+{-# COMPILE AGDA2HS fixedMaxInteger #-}
+{-# COMPILE AGDA2HS fixedMinInteger #-}
+{-# COMPILE AGDA2HS fixedZero #-}
+{-# COMPILE AGDA2HS fixedOne #-}
+{-# COMPILE AGDA2HS fixedToInteger #-}
 {-# COMPILE AGDA2HS fixedSaturate #-}
 {-# COMPILE AGDA2HS fixedFromInteger #-}
 {-# COMPILE AGDA2HS fixedRatio #-}
