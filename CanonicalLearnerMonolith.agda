@@ -3580,7 +3580,7 @@ networkMeanValues seed shape =
         split2 dupNat layers (λ slotsLayers fanLayers ->
           networkMeanValuesFrom seed zero
             (networkMatrixSlotsFrom slotsObservation slotsWidth slotsLayers actions)
-            (networkMatrixFanInsFrom fanObservation fanWidth fanLayers))))
+            (networkMatrixFanInsFrom fanObservation fanWidth fanLayers)))))
 
 matrixSigmaValues : Int -> Nat -> Nat -> List Int
 matrixSigmaValues noiseScale fanIn slots =
@@ -3605,7 +3605,7 @@ networkSigmaValues noiseScale shape =
         split2 dupNat layers (λ slotsLayers fanLayers ->
           networkSigmaValuesFrom noiseScale
             (networkMatrixSlotsFrom slotsObservation slotsWidth slotsLayers actions)
-            (networkMatrixFanInsFrom fanObservation fanWidth fanLayers))))
+            (networkMatrixFanInsFrom fanObservation fanWidth fanLayers)))))
 
 data SparseInitResult : Set where
   SparseInitReady : Model -> SparseInitResult
