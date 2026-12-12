@@ -1244,7 +1244,7 @@ philoxRounds32 rounds key0 key1 round counter =
   if rounds == 0 then counter
   else
     snd (foldl' (philoxRoundStep32 key0 key1)
-      (round , counter) (enumFromTo 0 (rounds - 1)))
+      (round , counter) (enumFromTo 1 rounds))
 
 philox4x32Core :
   Nat -> Nat -> Nat -> Nat -> Nat -> Nat ->
