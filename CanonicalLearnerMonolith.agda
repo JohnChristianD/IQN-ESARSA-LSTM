@@ -1148,7 +1148,7 @@ philox4x32Ten key0 key1 c0 c1 c2 c3 =
 -- The first Philox lane is uniform on [0,1); its centered form is uniform
 -- on [-1,1). Conversion to Double is exact for all 32-bit lane values.
 natToDouble : Nat -> Double
-natToDouble value = natToDouble value
+natToDouble value = primNatToFloat value
 {-# COMPILE AGDA2HS natToDouble existing #-}
 
 philoxWord32UnitDouble : Word -> Double
