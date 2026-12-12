@@ -54,6 +54,8 @@ jobs:
             agda2hs CanonicalLearnerMonolith.agda -o build/agda2hs
             ghc -fforce-recomp -i./build/agda2hs -odir build/ghc -hidir build/ghc test/PhiloxVectors.hs -o build/philox-vectors
             ./build/philox-vectors
+            ghc -fforce-recomp -i./build/agda2hs -odir build/ghc -hidir build/ghc test/NetworkDimensions.hs -o build/network-dimensions
+            ./build/network-dimensions
           '
 
       - name: Save Nix store (final step)

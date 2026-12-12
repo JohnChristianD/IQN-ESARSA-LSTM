@@ -1,6 +1,6 @@
-# Scalar MinGRU True-Online q-Munchausen SARSA
+# Dimension-configurable PufferLib MinGRU True-Online q-Munchausen SARSA
 
-Agda2HS implementation of an action-count-agnostic scalar-action-value learner. The runtime combines a linear observation encoder, a one-unit PufferLib-style MinGRU/highway cell, a list-valued action head, sparsemax policy sampling, factorized parameter noise, and true-online SARSA(\(\lambda\)).
+Agda2HS implementation of a dimension-configurable, discrete-action learner. `NetworkShape` records observation width D, hidden width H, recurrent layer count L, and action count A. The runtime uses a bias-free D→H encoder, L stacked PufferLib 5.0 MinGRU/highway layers, and a bias-free H→A scalar-Q head. Sparsemax, factorized parameter noise, true-online SARSA(\(\lambda\)), q=2 Munchausen correction, Kelly log-growth, and StoSignSGD remain learner-specific choices.
 
 This is a specific on-policy SARSA adaptation of q-Munchausen and NoisyNet components; it is not an exact reproduction of the original q-Munchausen-DQN or NoisyNet-DQN training pipeline.
 
@@ -20,19 +20,30 @@ Philox uses four 32-bit counter lanes. Each `Nat` coordinate is reduced modulo \
 
 The reflected contraction whitelist is exactly `Bool`, `Nat`, `Int`, and `Integer`. `Double` remains a primitive scalar type but is not in the Data contraction policy. One generic `split2` receives an explicit duplicator for one of the four approved types. The reflected audit rejects raw duplicators outside the first runtime argument of `split2`.
 
-## PufferLib MinGRU/highway cell
+## PufferLib MinGRU/highway architecture
 
-The recurrent cell follows PufferLib 5.0's MinGRU kernel:
-- candidate transform: `x + 0.5` for nonnegative preactivation, sigmoid for negative preactivation;
-- update gate: sigmoid;
-- recurrent state: `h' = h + z * (candidate - h)`;
-- highway output: `s * h' + (1 - s) * encodedInput`.
+The recurrent implementation follows PufferLib 5.0's `src/puffercpu.c` MinGRU and standard PufferNet path:
 
-This is the kernel recurrence, with a narrower one-unit implementation and explicit linear projections. It is not a claim that the whole learner architecture is identical to PufferNet.
+1. A bias-free linear encoder maps each D-value observation to H features.
+2. Each of L recurrent layers owns an independent H-value state and one bias-free H→3H projection.
+3. The projection is split into candidate, update-gate, and highway-gate vectors. The layer output feeds the next layer.
+4. A bias-free H→A linear head produces one scalar Q value per discrete action.
+
+For layer input x and previous carry h, the projection yields (u,v,q), each in R^H:
+
+    candidate = where(u < 0, sigmoid(u), u + 0.5)
+    z = sigmoid(v)
+    h' = h + z * (candidate - h)
+    s = sigmoid(q)
+    y = s * h' + (1 - s) * x
+
+The layer stores h' as its next carry and emits y. These are the PufferLib cell equations, applied elementwise across H. The encoder and decoder are also bias-free, matching PufferLib's `Linear` implementation. The learner keeps its own SARSA/Q-learning target, sparsemax action selection, return objective, optimizer, and regularization; this is not a port of PufferLib's PPO training algorithm or its Gaussian action head.
+
+`NetworkShape` makes D, H, L, and A explicit. `stepModelRaw` accepts `List Double` observations and returns `ModelStepObservationSizeMismatch expected actual` when a nonterminal observation has the wrong length. Structured observations still need an environment-specific feature encoder that produces D numeric features.
 
 ## True-Online SARSA(lambda)
 
-The learner is sampled on-policy scalar SARSA. It stores the pending action, Q estimate, and q=2 Munchausen action-gap correction; the next sampled action supplies the bootstrap value. Terminal transitions bootstrap from zero and clear Dutch traces.
+The learner is sampled on-policy SARSA with one scalar Q estimate per discrete action. It stores the pending action, Q estimate, and q=2 Munchausen action-gap correction; the next sampled action supplies the bootstrap value. Terminal transitions bootstrap from zero and clear Dutch traces.
 
 For each observation, let \(\pi_{\tau,2}(a\mid s)=\operatorname{sparsemax}(Q(s,\cdot)/\tau)_a\), and let \(V_{\tau,2}(s)=\sum_b\pi_{\tau,2}(b\mid s)Q(s,b)\). For selected action \(a_t\), the Munchausen correction is \(m_t=\alpha_M(Q_t-V_{\tau,2}(s_t))\). Then:
 
@@ -55,14 +66,15 @@ This is an MVI(q=2)-style action-gap correction adapted to sampled on-policy SAR
 
 ## Factorized NoisyNet parameters
 
-The layer uses Fortunato-style factorized Gaussian noise:
-- \(f(x)=\operatorname{sign}(x)\sqrt{|x|}\);
-- weight perturbation \(\epsilon^w_{ij}=f(\epsilon_i)f(\epsilon_j)\);
-- bias perturbation \(\epsilon^b_j=f(\epsilon_j)\).
+Each encoder, Q-head, and recurrent matrix receives factorized Gaussian parameter noise:
 
-The factorization uses an input-noise term and output-noise term per layer. A counter-addressed perturbation vector is keyed by episode and held fixed across all recurrent frames in that episode, so the recurrent policy sees one coherent noisy parameterization rather than frame-wise resampling. This is a recurrent exploration adaptation of the factorized NoisyNet parameterization, not an exact reproduction of every NoisyNet-DQN training detail. Repeated keys and coordinates reproduce the same sample. The Gaussian pair is generated by bounded-rejection Marsaglia polar sampling with a finite 64-attempt bound and deterministic zero fallback; finite-grid Philox values make the resulting normal sample an approximation.
+- \(\epsilon^w_{ij}=f(\epsilon_i)f(\epsilon_j)\), with \(f(x)=\operatorname{sign}(x)\sqrt{|x|}\).
+- The input-side and output-side noise vectors have lengths equal to that matrix's input and output widths.
+- The same episode-keyed perturbation is reused across recurrent frames in an episode.
 
-Sparse initialization retains zero bias means. Bias noise scales remain active, so biases are perturbed around zero; this is a deliberate SparseInit hybrid, not Fortunato's exact default bias-mean initialization. The 5% target is rounded down from total weight slots, with a minimum of five connections to preserve one connection in the encoder, candidate, update gate, highway gate, and action head. For tiny networks this connectivity floor can exceed 5% density. The layer-aware mask is applied at initialization only; all retained model parameters remain trainable.
+There are no bias parameters or bias-noise terms in this PufferLib-compatible network layout. Matrix noise scales are initialized using each matrix's fan-in. The bounded-rejection Marsaglia polar sampler keeps its finite 64-attempt limit and deterministic zero fallback; finite-grid Philox values make the resulting normal sample an approximation.
+
+Sparse initialization builds one mask for the encoder, one for the Q head, and one for each candidate, update-gate, and highway output block in every recurrent layer. Each mask targets \(\lfloor 0.05\,n\rfloor\) retained entries, with a one-entry minimum for each nonempty block. Small networks can therefore exceed 5% overall density. The mask is applied at initialization only; all retained mean and noise-scale parameters remain trainable.
 
 ## StoSignSGD-v2 and decoupled L2
 
