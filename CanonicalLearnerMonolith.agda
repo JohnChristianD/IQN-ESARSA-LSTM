@@ -2665,7 +2665,6 @@ stepModelConnectedCRN = stepModelConnected
 
 
 record BendManifest : Set where
-record BendManifest : Set where
   no-eta-equality
   constructor mkBendManifest
   field
