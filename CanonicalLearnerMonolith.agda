@@ -1269,6 +1269,8 @@ philox4x32Core key0 key1 c0 c1 c2 c3 =
 intToWord32 : Int -> Nat
 intToWord32 value = word32 (unsafeIntToNat value)
 
+{-# COMPILE AGDA2HS intToWord32 #-}
+
 philoxWord32ToInt : Nat -> Int
 philoxWord32ToInt value = Haskell.Prelude.integerToInt (Haskell.Prelude.Integer.pos (word32 value))
 
