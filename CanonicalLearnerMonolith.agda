@@ -984,6 +984,23 @@ split2Spec duplicate duplicateSpec x k =
 -- The 128-bit counter is addressed directly; RandomGen.split is not involved.
 -- ============================================================================
 
+{-# FOREIGN AGDA2HS
+word32 :: Natural -> Word
+word32 value = fromIntegral (value `mod` 4294967296)
+
+word32Nat :: Word -> Natural
+word32Nat = fromIntegral
+
+intToWord32 :: Int -> Word
+intToWord32 value = fromIntegral (value `mod` 4294967296)
+
+philoxWord32ToInt :: Word -> Int
+philoxWord32ToInt = fromIntegral
+
+natToDouble :: Natural -> Double
+natToDouble = fromIntegral
+#-}
+
 word32 : Nat -> Word
 word32 value =
   fromInteger (Haskell.Prelude.Integer.pos (mod value 4294967296))
@@ -995,7 +1012,7 @@ word32Nat value =
   unsafeIntToNat
     (Haskell.Prelude.integerToInt (Haskell.Prelude.wordToInteger value))
 
-{-# COMPILE AGDA2HS word32Nat #-}
+{-# COMPILE AGDA2HS word32Nat existing #-}
 
 word32Half : Nat -> Nat
 word32Half value = div value 2
@@ -1078,7 +1095,7 @@ philox4x32Core key0 key1 c0 c1 c2 c3 =
       (word32 (word32Nat c1) ,
         (word32 (word32Nat c2) , word32 (word32Nat c3))))
 
-{-# COMPILE AGDA2HS word32 #-}
+{-# COMPILE AGDA2HS word32 existing #-}
 {-# COMPILE AGDA2HS word32Half #-}
 {-# COMPILE AGDA2HS word32Odd #-}
 {-# COMPILE AGDA2HS xorBit32 #-}
@@ -1093,7 +1110,7 @@ philox4x32Core key0 key1 c0 c1 c2 c3 =
 intToWord32 : Int -> Word
 intToWord32 value = word32 (unsafeIntToNat value)
 
-{-# COMPILE AGDA2HS intToWord32 #-}
+{-# COMPILE AGDA2HS intToWord32 existing #-}
 
 philoxWord32ToInt : Word -> Int
 philoxWord32ToInt value =
@@ -1117,7 +1134,7 @@ philox4x32Ten key0 key1 c0 c1 c2 c3 =
       (intToWord32 key0) (intToWord32 key1)
       (word32 c0) (word32 c1) (word32 c2) (word32 c3))
 
-{-# COMPILE AGDA2HS philoxWord32ToInt #-}
+{-# COMPILE AGDA2HS philoxWord32ToInt existing #-}
 {-# COMPILE AGDA2HS philoxWordsToInt #-}
 {-# COMPILE AGDA2HS philox4x32Ten #-}
 
@@ -1130,17 +1147,17 @@ philox4x32Ten key0 key1 c0 c1 c2 c3 =
 
 -- The first Philox lane is uniform on [0,1); its centered form is uniform
 -- on [-1,1). Conversion to Double is exact for all 32-bit lane values.
+natToDouble : Nat -> Double
+natToDouble value = natToDouble value
+{-# COMPILE AGDA2HS natToDouble existing #-}
+
 philoxWord32UnitDouble : Word -> Double
 philoxWord32UnitDouble value =
-  primFloatTimes (primNatToFloat (word32Nat value))
-    2.3283064365386962890625e-10
+  natToDouble (word32Nat value) * 2.3283064365386962890625e-10
 
 philoxWord32CenteredDouble : Word -> Double
 philoxWord32CenteredDouble value =
-  primFloatMinus
-    (primFloatTimes (primNatToFloat (word32Nat value))
-      4.656612873077392578125e-10)
-    1.0
+  natToDouble (word32Nat value) * 4.656612873077392578125e-10 - 1.0
 
 philoxFirstWord : Word × (Word × (Word × Word)) -> Word
 philoxFirstWord (first , _) = first
@@ -1303,9 +1320,20 @@ networkShapeValid shape =
     natLeBool 1 observation && natLeBool 1 hiddenWidth &&
     natLeBool 1 layers && natLeBool 1 actions)
 
+listLengthNat : List a -> Nat
+listLengthNat [] = 0
+listLengthNat (_ ∷ xs) = 1 + listLengthNat xs
+{-# COMPILE AGDA2HS listLengthNat #-}
+
+takeNatCompat : Nat -> List a -> List a
+takeNatCompat _ [] = []
+takeNatCompat count (x ∷ xs) =
+  if count == 0 then [] else x ∷ takeNatCompat (count - 1) xs
+{-# COMPILE AGDA2HS takeNatCompat #-}
+
 networkRangeFrom : Nat -> Nat -> List Nat
 networkRangeFrom start count =
-  takeNat count (enumFromTo start (start + count))
+  takeNatCompat count (enumFromTo start (start + count))
 
 networkRange : Nat -> List Nat
 networkRange count = networkRangeFrom zero count
@@ -1785,7 +1813,7 @@ cotangentWorklist (CotFuelSuc fuel) acc arena
 cotangentWorklist (CotFuelSuc fuel) acc arena
   ((TapeNeg child , ref) ∷ work) =
     let value = 0.0 - listAtDouble ref 0.0 arena
-        nextRef = lengthNat arena
+        nextRef = listLengthNat arena
     in cotangentWorklist fuel acc (appendList arena (value ∷ []))
          ((child , nextRef) ∷ work)
 cotangentWorklist (CotFuelSuc fuel) acc arena
@@ -1793,7 +1821,7 @@ cotangentWorklist (CotFuelSuc fuel) acc arena
     withPair
       (mulCotangentPair (listAtDouble ref 0.0 arena) lv rv)
       (λ leftCot rightCot ->
-        let leftRef = lengthNat arena
+        let leftRef = listLengthNat arena
             rightRef = suc leftRef
             nextArena = appendList arena (leftCot ∷ rightCot ∷ [])
         in cotangentWorklist fuel acc nextArena
@@ -1801,13 +1829,13 @@ cotangentWorklist (CotFuelSuc fuel) acc arena
 cotangentWorklist (CotFuelSuc fuel) acc arena
   ((TapeSigmoid child slope , ref) ∷ work) =
     let value = listAtDouble ref 0.0 arena * slope
-        nextRef = lengthNat arena
+        nextRef = listLengthNat arena
     in cotangentWorklist fuel acc (appendList arena (value ∷ []))
          ((child , nextRef) ∷ work)
 cotangentWorklist (CotFuelSuc fuel) acc arena
   ((TapePufferCandidate child slope , ref) ∷ work) =
     let value = listAtDouble ref 0.0 arena * slope
-        nextRef = lengthNat arena
+        nextRef = listLengthNat arena
     in cotangentWorklist fuel acc (appendList arena (value ∷ []))
          ((child , nextRef) ∷ work)
 
@@ -2071,7 +2099,7 @@ minGruSequenceCotangents :
 minGruSequenceCotangents params shape frames action =
   iterativeCotangents
     (minGruSequenceQExpr params shape frames action)
-    (listZerosDouble (lengthNat params))
+    (listZerosDouble (listLengthNat params))
     1.0
 
 {-# COMPILE AGDA2HS minGruSequenceQValue #-}
@@ -2102,15 +2130,15 @@ sortDescDouble (x ∷ xs) = sortInsertDesc x (sortDescDouble xs)
 sparseThresholdDesc : Double -> Nat -> List Double -> Double
 sparseThresholdDesc total support [] =
   if natLeBool 1 support then
-    hsDivDouble (total - 1.0) (primNatToFloat support)
+    hsDivDouble (total - 1.0) (natToDouble support)
   else 0.0
 sparseThresholdDesc total support (x ∷ xs) =
   let candidate =
-        hsDivDouble (total + x - 1.0) (primNatToFloat (suc support))
+        hsDivDouble (total + x - 1.0) (natToDouble (suc support))
   in if x > candidate
        then sparseThresholdDesc (total + x) (suc support) xs
        else if natLeBool 1 support then
-              hsDivDouble (total - 1.0) (primNatToFloat support)
+              hsDivDouble (total - 1.0) (natToDouble support)
             else 0.0
 
 {-# COMPILE AGDA2HS sparseThresholdDesc #-}
@@ -2142,7 +2170,7 @@ normalizeSparseProbs [] = []
 normalizeSparseProbs (first ∷ rest) =
   let raw = first ∷ rest
       total = first + listSumDouble rest
-  in if total <= 0.0 then 1.0 ∷ listZerosDouble (lengthNat rest)
+  in if total <= 0.0 then 1.0 ∷ listZerosDouble (listLengthNat rest)
      else
        let scaled = scaleSparseProbs total raw
            residual = 1.0 - listSumDouble scaled
@@ -2258,7 +2286,7 @@ sparseMaskBitCount (True ∷ bits) = suc (sparseMaskBitCount bits)
 
 @0 sparseMaskLength :
   (mask : SparseMask) ->
-  lengthNat (sparseMaskBits mask) ≡ sparseMaskSlots mask
+  listLengthNat (sparseMaskBits mask) ≡ sparseMaskSlots mask
 sparseMaskLength SparseMaskNil = refl
 sparseMaskLength (SparseMaskDrop mask)
   rewrite sparseMaskLength mask = refl
@@ -2297,7 +2325,7 @@ sparseMaskKeepNext seed layer index slots selected =
   let randomUnit =
         philoxFirstUnit seed (seed + 2654435769) layer zero zero index
       threshold =
-        hsDivDouble (primNatToFloat selected) (primNatToFloat slots)
+        hsDivDouble (natToDouble selected) (natToDouble slots)
   in randomUnit < threshold
 
 {-# COMPILE AGDA2HS sparseMaskKeepNext #-}
@@ -2315,7 +2343,7 @@ sparseMaskBuild seed layer index (_ ∷ slots) [] =
     (sparseMaskBuild seed layer (index + 1) slots [])
 sparseMaskBuild seed layer index (_ ∷ slots) (_ ∷ selected) =
   if sparseMaskKeepNext seed layer index
-       (suc (lengthNat slots)) (suc (lengthNat selected))
+       (suc (listLengthNat slots)) (suc (listLengthNat selected))
   then
     sparseMaskKeepResult
       (sparseMaskBuild seed layer (index + 1) slots selected)
@@ -2443,7 +2471,7 @@ uniformInitValue seed index fanIn =
         philoxFirstCentered seed (seed + 2654435769) zero zero 701 index
       safeFanIn = if natLeBool 1 fanIn then fanIn else 1
       scale =
-        hsSqrtDouble (hsDivDouble 3.0 (primNatToFloat safeFanIn))
+        hsSqrtDouble (hsDivDouble 3.0 (natToDouble safeFanIn))
   in centered * scale
 
 matrixMeanValuesFrom :
@@ -2469,7 +2497,7 @@ matrixSigmaValues : Double -> Nat -> Nat -> List Double
 matrixSigmaValues noiseScale fanIn slots =
   networkReplicate slots
     (hsDivDouble noiseScale
-      (hsSqrtDouble (primNatToFloat (networkMaxNat 1 fanIn))))
+      (hsSqrtDouble (natToDouble (networkMaxNat 1 fanIn))))
 
 networkSigmaValuesFrom :
   Double -> List Nat -> List Nat -> List Double
@@ -2585,7 +2613,7 @@ updateTrueOnlineTransition h key0 key1 episode stepIndex site anti
         lossGradient = trueOnlineLossGradient
           (delta + qDifference) qDifference traceNext currentGradient
         optimizerNoise = optimizerNoiseStream key0 key1 episode stepIndex
-          (site + 17) anti (lengthNat params)
+          (site + 17) anti (listLengthNat params)
     in stoSignUpdateStream beta2 l2Decay learningRate
          traceNext lossGradient optimizerNoise)
 
@@ -2612,7 +2640,7 @@ stepModelRaw h model key0 key1 episode stepIndex noiseSite
            currentGradient =
              if hasPending
                then minGruSequenceCotangents params shape history previousAction
-               else listZerosDouble (lengthNat params)
+               else listZerosDouble (listLengthNat params)
            paramsUpdated =
              if hasPending
                then updateTrueOnlineTransition h key0 key1 episode stepIndex
@@ -2622,7 +2650,7 @@ stepModelRaw h model key0 key1 episode stepIndex noiseSite
        in ModelStepReady
             (MkModel shape (clearDutchTraces paramsUpdated) []
               0.0 0.0 False 0))
-    else if lengthNat observation == networkObservationDim shape then
+    else if listLengthNat observation == networkObservationDim shape then
       withHyper h (λ _ _ tau _ _ _ _ _ ->
         let noiseVector =
               modelNoiseVector key0 key1 episode zero noiseSite shape anti
@@ -2647,7 +2675,7 @@ stepModelRaw h model key0 key1 episode stepIndex noiseSite
                  previousGradient =
                    if hasPending
                      then minGruSequenceCotangents params shape history previousAction
-                     else listZerosDouble (lengthNat params)
+                     else listZerosDouble (listLengthNat params)
                  paramsNext =
                    if hasPending
                      then updateTrueOnlineTransition h key0 key1 episode
@@ -2661,7 +2689,7 @@ stepModelRaw h model key0 key1 episode stepIndex noiseSite
                     True action)))
     else
       ModelStepObservationSizeMismatch
-        (networkObservationDim shape) (lengthNat observation))
+        (networkObservationDim shape) (listLengthNat observation))
 
 {-# COMPILE AGDA2HS stepModelRaw #-}
 
@@ -2759,7 +2787,7 @@ learnerBendManifest = record
       ∷ quote networkRange
       ∷ quote networkReplicate
       ∷ quote enumFromTo
-      ∷ quote takeNat
+      ∷ quote takeNatCompat
       ∷ quote map
       ∷ quote networkSumNat
       ∷ quote networkMaxNat
@@ -2809,7 +2837,7 @@ learnerBendManifest = record
       ∷ quote dupBool
       ∷ quote philoxWord32UnitDouble
       ∷ quote Haskell.Prelude.wordToInteger
-      ∷ quote primNatToFloat
+      ∷ quote natToDouble
       ∷ quote primFloatTimes
       ∷ quote primFloatMinus
       ∷ quote philoxWord32CenteredDouble
@@ -2845,7 +2873,7 @@ learnerBendManifest = record
       ∷ quote sortDescDouble
       ∷ quote CotMul
       ∷ quote TapeMul
-      ∷ quote Haskell.Prelude.lengthNat
+      ∷ quote listLengthNat
       ∷ quote philox4x32Ten
       ∷ quote philoxWordsToInt
       ∷ quote philoxWord32ToInt
@@ -3169,7 +3197,7 @@ learnerBendManifest = record
       ∷ quote log
       ∷ quote sqrt
       ∷ quote Haskell.Prelude.wordToInteger
-      ∷ quote primNatToFloat
+      ∷ quote natToDouble
       ∷ quote primFloatTimes
       ∷ quote primFloatMinus
       ∷ []
