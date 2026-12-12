@@ -5034,15 +5034,18 @@ module ReflectionAudit where
     auditCopyCallbackSpine wl erasedIdxs copyableIdxs flags
       (arg info term ∷ es) with isRuntimeArg info
     ... | False = auditCopyCallbackSpine wl erasedIdxs copyableIdxs flags es
-    ... | True with hasRuntimeArg es
-    ...   | True =
-      let (c1 , ok1) = auditTermVec wl erasedIdxs copyableIdxs False term
-          (c2 , ok2) = auditCopyCallbackSpine wl erasedIdxs copyableIdxs flags es
-      in (vecAdd c1 c2 , ok1 && ok2)
-    ...   | False =
-      let (c1 , ok1) = auditCopyCallbackTerm wl erasedIdxs copyableIdxs flags term
-          (c2 , ok2) = auditElimsVec wl erasedIdxs copyableIdxs False es
-      in (vecAdd c1 c2 , ok1 && ok2 && isVisibleArg info)
+    ... | True =
+      if (not (isVisibleArg info)) && isTypeLevelArg erasedIdxs term
+        then auditCopyCallbackSpine wl erasedIdxs copyableIdxs flags es
+      else if hasRuntimeArg es
+        then
+          let (c1 , ok1) = auditTermVec wl erasedIdxs copyableIdxs False term
+              (c2 , ok2) = auditCopyCallbackSpine wl erasedIdxs copyableIdxs flags es
+          in (vecAdd c1 c2 , ok1 && ok2)
+        else
+          let (c1 , ok1) = auditCopyCallbackTerm wl erasedIdxs copyableIdxs flags term
+              (c2 , ok2) = auditElimsVec wl erasedIdxs copyableIdxs False es
+          in (vecAdd c1 c2 , ok1 && ok2 && isVisibleArg info)
 
     auditElimsVec :
       List Name -> List Nat -> List Nat -> Bool -> List (Arg Term) ->
