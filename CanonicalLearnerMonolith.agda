@@ -2177,6 +2177,17 @@ cotFuelAdd (CotFuelSuc a) b = CotFuelSuc (cotFuelAdd a b)
 
 {-# COMPILE AGDA2HS cotFuelAdd #-}
 
+cotTapeFuel : CotTape -> CotFuel
+cotTapeFuel TapeConst = CotFuelSuc CotFuelZero
+cotTapeFuel (TapeVar _) = CotFuelSuc CotFuelZero
+cotTapeFuel (TapeAdd left right) =
+  CotFuelSuc (cotFuelAdd (cotTapeFuel left) (cotTapeFuel right))
+cotTapeFuel (TapeNeg child) = CotFuelSuc (cotTapeFuel child)
+cotTapeFuel (TapeMul left right _ _) =
+  CotFuelSuc (cotFuelAdd (cotTapeFuel left) (cotTapeFuel right))
+cotTapeFuel (TapeSigmoid child _) = CotFuelSuc (cotTapeFuel child)
+cotTapeFuel (TapePufferCandidate child _) = CotFuelSuc (cotTapeFuel child)
+
 data CotTapeResult : Set where
   MkCotTapeResult : CotTape -> CotFuel -> Int -> CotTapeResult
 
@@ -2212,11 +2223,34 @@ cotTape (CotSigmoid expr) =
         (CotFuelSuc fuel) probability))
 cotTape (CotPufferCandidate expr) =
   withCotTapeResult (cotTape expr) (λ tape fuel value ->
-    withPair (pufferCandidateJet value) (λ candidate slope ->
-      MkCotTapeResult (TapePufferCandidate tape slope)
+    withPair (pufferCandidateJet value) (λ candidate _ ->
+      MkCotTapeResult (TapePufferCandidate tape value)
         (CotFuelSuc fuel) candidate))
 
 {-# COMPILE AGDA2HS cotTape #-}
+
+@0 cotTapeFuelExact :
+  (expression : CotExpr) ->
+  withCotTapeResult (cotTape expression)
+    (λ tape fuel _ -> fuel ≡ cotTapeFuel tape)
+cotTapeFuelExact (CotConst _) = refl
+cotTapeFuelExact (CotVar _ _) = refl
+cotTapeFuelExact (CotAdd left right)
+  with cotTape left | cotTape right
+... | MkCotTapeResult leftTape leftFuel _ | MkCotTapeResult rightTape rightFuel _ = refl
+cotTapeFuelExact (CotNeg expression)
+  with cotTape expression
+... | MkCotTapeResult tape fuel _ = refl
+cotTapeFuelExact (CotMul left right)
+  with cotTape left | cotTape right
+... | MkCotTapeResult leftTape leftFuel _ | MkCotTapeResult rightTape rightFuel _ = refl
+cotTapeFuelExact (CotSigmoid expression)
+  with cotTape expression
+... | MkCotTapeResult tape fuel _ = refl
+cotTapeFuelExact (CotPufferCandidate expression)
+  with cotTape expression
+... | MkCotTapeResult tape fuel _ = refl
+
 
 {-
   Literature-level reverse semantics. Cotangent accumulation is a
@@ -2471,44 +2505,44 @@ cotZeros (_ ∷ xs) = fixedZero ∷ cotZeros xs
 
 {-# COMPILE AGDA2HS cotZeros #-}
 
-cotangentAccumulate : CotIndex -> Int -> List Int -> List Int
-cotangentAccumulate _ _ [] = []
-cotangentAccumulate CotIndexZero dy (x ∷ xs) = fixedAdd x dy ∷ xs
-cotangentAccumulate (CotIndexSuc index) dy (x ∷ xs) =
-  x ∷ cotangentAccumulate index dy xs
+cotangentAccumulateQ32Approx : CotIndex -> Int -> List Int -> List Int
+cotangentAccumulateQ32Approx _ _ [] = []
+cotangentAccumulateQ32Approx CotIndexZero dy (x ∷ xs) = fixedAdd x dy ∷ xs
+cotangentAccumulateQ32Approx (CotIndexSuc index) dy (x ∷ xs) =
+  x ∷ cotangentAccumulateQ32Approx index dy xs
 
-{-# COMPILE AGDA2HS cotangentAccumulate #-}
+{-# COMPILE AGDA2HS cotangentAccumulateQ32Approx #-}
 
 {-
   Cotangent scalar arena: each Int is inserted once and addressed by Nat.
   Add fan-out shares the arena index; multiplication inserts two distinct
   cotangents, then sends only their Nat handles to downstream work items.
 -}
-cotangentWorklist :
+cotangentWorklistQ32Approx :
   CotFuel -> List Int -> List Int ->
   List (CotTape × Nat) -> List Int
-cotangentWorklist CotFuelZero acc _ _ = acc
-cotangentWorklist (CotFuelSuc _) acc _ [] = acc
-cotangentWorklist (CotFuelSuc fuel) acc arena
+cotangentWorklistQ32Approx CotFuelZero acc _ _ = acc
+cotangentWorklistQ32Approx (CotFuelSuc _) acc _ [] = acc
+cotangentWorklistQ32Approx (CotFuelSuc fuel) acc arena
   ((TapeConst , _) ∷ work) =
-    cotangentWorklist fuel acc arena work
-cotangentWorklist (CotFuelSuc fuel) acc arena
+    cotangentWorklistQ32Approx fuel acc arena work
+cotangentWorklistQ32Approx (CotFuelSuc fuel) acc arena
   ((TapeVar index , ref) ∷ work) =
-    cotangentWorklist fuel
-      (cotangentAccumulate index (listAtFixed ref fixedZero arena) acc)
+    cotangentWorklistQ32Approx fuel
+      (cotangentAccumulateQ32Approx index (listAtFixed ref fixedZero arena) acc)
       arena work
-cotangentWorklist (CotFuelSuc fuel) acc arena
+cotangentWorklistQ32Approx (CotFuelSuc fuel) acc arena
   ((TapeAdd left right , ref) ∷ work) =
     split2 dupNat ref (λ leftRef rightRef ->
-      cotangentWorklist fuel acc arena
+      cotangentWorklistQ32Approx fuel acc arena
         ((left , leftRef) ∷ (right , rightRef) ∷ work))
-cotangentWorklist (CotFuelSuc fuel) acc arena
+cotangentWorklistQ32Approx (CotFuelSuc fuel) acc arena
   ((TapeNeg child , ref) ∷ work) =
     let value = fixedSub fixedZero (listAtFixed ref fixedZero arena)
         nextRef = listLengthNat arena
-    in cotangentWorklist fuel acc (appendList arena (value ∷ []))
+    in cotangentWorklistQ32Approx fuel acc (appendList arena (value ∷ []))
          ((child , nextRef) ∷ work)
-cotangentWorklist (CotFuelSuc fuel) acc arena
+cotangentWorklistQ32Approx (CotFuelSuc fuel) acc arena
   ((TapeMul left right lv rv , ref) ∷ work) =
     withPair
       (mulCotangentPair (listAtFixed ref fixedZero arena) lv rv)
@@ -2516,30 +2550,32 @@ cotangentWorklist (CotFuelSuc fuel) acc arena
         let leftRef = listLengthNat arena
             rightRef = suc leftRef
             nextArena = appendList arena (leftCot ∷ rightCot ∷ [])
-        in cotangentWorklist fuel acc nextArena
+        in cotangentWorklistQ32Approx fuel acc nextArena
              ((left , leftRef) ∷ (right , rightRef) ∷ work))
-cotangentWorklist (CotFuelSuc fuel) acc arena
+cotangentWorklistQ32Approx (CotFuelSuc fuel) acc arena
   ((TapeSigmoid child slope , ref) ∷ work) =
     let value = fixedMul (listAtFixed ref fixedZero arena) slope
         nextRef = listLengthNat arena
-    in cotangentWorklist fuel acc (appendList arena (value ∷ []))
+    in cotangentWorklistQ32Approx fuel acc (appendList arena (value ∷ []))
          ((child , nextRef) ∷ work)
-cotangentWorklist (CotFuelSuc fuel) acc arena
-  ((TapePufferCandidate child slope , ref) ∷ work) =
-    let value = fixedMul (listAtFixed ref fixedZero arena) slope
+cotangentWorklistQ32Approx (CotFuelSuc fuel) acc arena
+  ((TapePufferCandidate child primal , ref) ∷ work) =
+    let slope =
+          if primal < fixedZero then sigmoidSlopeAff primal else fixedOne
+        value = fixedMul (listAtFixed ref fixedZero arena) slope
         nextRef = listLengthNat arena
-    in cotangentWorklist fuel acc (appendList arena (value ∷ []))
+    in cotangentWorklistQ32Approx fuel acc (appendList arena (value ∷ []))
          ((child , nextRef) ∷ work)
 
-{-# COMPILE AGDA2HS cotangentWorklist #-}
+{-# COMPILE AGDA2HS cotangentWorklistQ32Approx #-}
 
-iterativeCotangents : CotExpr -> List Int -> Int -> List Int
-iterativeCotangents expression zeroShape seed =
+iterativeCotangentsQ32Approx : CotExpr -> List Int -> Int -> List Int
+iterativeCotangentsQ32Approx expression zeroShape seed =
   withCotTapeResult (cotTape expression) (λ tape fuel _ ->
-    cotangentWorklist fuel (cotZeros zeroShape) (seed ∷ [])
+    cotangentWorklistQ32Approx fuel (cotZeros zeroShape) (seed ∷ [])
       ((tape , zero) ∷ []))
 
-{-# COMPILE AGDA2HS iterativeCotangents #-}
+{-# COMPILE AGDA2HS iterativeCotangentsQ32Approx #-}
 
 
 
@@ -2789,7 +2825,7 @@ minGruSequenceQValues params shape frames (action ∷ actions) =
 minGruSequenceCotangents :
   List ParamState -> NetworkShape -> List MinGruFrame -> Nat -> List Int
 minGruSequenceCotangents params shape frames action =
-  iterativeCotangents
+  iterativeCotangentsQ32Approx
     (minGruSequenceQExpr params shape frames action)
     (listZerosFixed (listLengthNat params))
     fixedOne
@@ -3652,9 +3688,9 @@ learnerBendManifest = record
       ∷ quote pufferCandidateJet
       ∷ quote mulCotangentPair
       ∷ quote cotZeros
-      ∷ quote cotangentAccumulate
-      ∷ quote cotangentWorklist
-      ∷ quote iterativeCotangents
+      ∷ quote cotangentAccumulateQ32Approx
+      ∷ quote cotangentWorklistQ32Approx
+      ∷ quote iterativeCotangentsQ32Approx
       ∷ quote cotIndexAtParam
       ∷ quote cotIndexOfNat
       ∷ quote cotParamValue
@@ -3862,9 +3898,9 @@ learnerBendManifest = record
       ∷ quote cotFuelAdd
       ∷ quote withCotTapeResult
       ∷ quote cotZeros
-      ∷ quote cotangentAccumulate
-      ∷ quote cotangentWorklist
-      ∷ quote iterativeCotangents
+      ∷ quote cotangentAccumulateQ32Approx
+      ∷ quote cotangentWorklistQ32Approx
+      ∷ quote iterativeCotangentsQ32Approx
       ∷ quote CotIndex
       ∷ quote CotExpr
       ∷ quote CotTape
