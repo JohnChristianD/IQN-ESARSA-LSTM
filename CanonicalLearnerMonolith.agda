@@ -2264,20 +2264,20 @@ cotTapeFuelExact (CotAdd left right)
 cotTapeFuelExact (CotNeg expression)
   with cotTape expression
 ... | MkCotTapeResult tape fuel _ =
-  cong CotFuelSuc (cotTapeFuelExact expression)
+  cotFuelSucCong (cotTapeFuelExact expression)
 cotTapeFuelExact (CotMul left right)
   with cotTape left | cotTape right
 ... | MkCotTapeResult leftTape leftFuel _ | MkCotTapeResult rightTape rightFuel _ =
-  cong CotFuelSuc
+  cotFuelSucCong
     (cotFuelAddCong (cotTapeFuelExact left) (cotTapeFuelExact right))
 cotTapeFuelExact (CotSigmoid expression)
   with cotTape expression
 ... | MkCotTapeResult tape fuel _ =
-  cong CotFuelSuc (cotTapeFuelExact expression)
+  cotFuelSucCong (cotTapeFuelExact expression)
 cotTapeFuelExact (CotPufferCandidate expression)
   with cotTape expression
 ... | MkCotTapeResult tape fuel _ =
-  cong CotFuelSuc (cotTapeFuelExact expression)
+  cotFuelSucCong (cotTapeFuelExact expression)
 
 
 {-
