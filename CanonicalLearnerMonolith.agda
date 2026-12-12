@@ -20,7 +20,7 @@ open import Agda.Builtin.String using () renaming (String to ReflString)
 open import Agda.Builtin.Erased.Funext public
 open import Agda.Builtin.Erased.Quotient public
 open import Agda.Builtin.Erased.Propext public using (propext)
-open import Haskell.Prelude public renaming (_/_ to _÷_)
+open import Haskell.Prelude public
 -- Keep the runtime-relevant reflection surface explicit and collision-free.
 -- The local audit opens the complete API only inside its compile-time module.
 open import Agda.Builtin.Reflection public
@@ -36,7 +36,6 @@ open import Agda.Builtin.Reflection public
     ; strErr
     ; TC; bindTC; returnTC; unify; typeError; quoteTC; getDefinition; getType
     )
-  renaming (Type to ReflType; abs to reflAbs; pi to reflPi)
 import Agda.Builtin.Reflection as Refl
 
 -- ============================================================================
@@ -98,7 +97,7 @@ dupBoolSpec x = refl
 
 -- Reuse Haskell.Prelude's Fractional and Floating instances for Double.
 hsDivDouble : Double -> Double -> Double
-hsDivDouble x y = x ÷ y
+hsDivDouble x y = Haskell.Prelude._/_ x y
 
 hsExpDouble : Double -> Double
 hsExpDouble = exp
@@ -965,9 +964,6 @@ module ReflectedRewrite where
       iIsStringRefl .IsString.Constraint _ = ⊤
       iIsStringRefl .IsString.fromString s = s
 
-  open import Agda.Builtin.Reflection
-    renaming (Type to ReflType; abs to reflAbs; pi to reflPi)
-
   infixl 1 _>>=R_
   _>>=R_ :
     ∀ {a b : Level} {A : Set a} {B : Set b} ->
@@ -998,12 +994,12 @@ module ReflectedRewrite where
   isVisible (arg-info hidden _) = False
   isVisible (arg-info instance′ _) = False
 
-  applyExplicit : Name -> List Term -> ReflType -> Term
+  applyExplicit : Name -> List Term -> Refl.Type -> Term
   applyExplicit fn explicitArgs ty = def fn (collect ty explicitArgs [])
     where
       collect :
-        ReflType -> List Term -> List (Arg Term) -> List (Arg Term)
-      collect (reflPi (arg info _) (reflAbs _ codomain)) supplied revArgs
+        Refl.Type -> List Term -> List (Arg Term) -> List (Arg Term)
+      collect (Refl.pi (arg info _) (Refl.abs _ codomain)) supplied revArgs
         with isVisible info | supplied
       ... | True  | [] =
         collect codomain [] (arg info unknown ∷ revArgs)
@@ -3136,7 +3132,7 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.Ord._<_
       ∷ quote Haskell.Prelude.Ord._>_
       ∷ quote Haskell.Prelude.Ord._<=_
-      ∷ quote _÷_
+      ∷ quote Haskell.Prelude._/_
       ∷ quote exp
       ∷ quote log
       ∷ quote sqrt
@@ -3414,7 +3410,7 @@ module ReflectionAudit where
   isSortOrLevel (def nm [])   = primQNameEquality nm (quote Agda.Primitive.Level)
   isSortOrLevel _             = False
 
-  isErasedDomain : Arg ReflType -> Bool
+  isErasedDomain : Arg Refl.Type -> Bool
   isErasedDomain (arg (arg-info _ (modality _ q)) ty) =
     not (isQuantityRuntime q) || isSortOrLevel ty
 
@@ -3489,7 +3485,7 @@ module ReflectionAudit where
   reverseList : ∀ {A : Set} -> List A -> List A
   reverseList xs = revAcc [] xs
 
-  collectErasedIdxs : Nat -> List (Σ ReflString (\ _ -> Arg ReflType)) -> List Nat
+  collectErasedIdxs : Nat -> List (Σ ReflString (\ _ -> Arg Refl.Type)) -> List Nat
   collectErasedIdxs _ [] = []
   collectErasedIdxs idx ((_ Σ, dom) ∷ ts) =
     if isErasedDomain dom
@@ -3500,7 +3496,7 @@ module ReflectionAudit where
   popLam0 ([]      , ok) = ([] , ok)
   popLam0 (c0 ∷ cs , ok) = (cs , ok && natLe c0 (suc zero))
 
-  peelTel : List (Σ ReflString (\ _ -> Arg ReflType)) -> List Nat -> (List Occur × (Bool × List Nat))
+  peelTel : List (Σ ReflString (\ _ -> Arg Refl.Type)) -> List Nat -> (List Occur × (Bool × List Nat))
   peelTel [] bcs = ([] , (True , bcs))
   peelTel ((_ Σ, dom) ∷ ts) [] with peelTel ts []
   ... | (occs , (ok , remCs)) = (□ ∷ occs , (ok , remCs))
@@ -3589,7 +3585,7 @@ module ReflectionAudit where
     isTypeLevelArg : List Nat -> Term -> Bool
     isTypeLevelArg erasedIdxs (var k [])    = natMem k erasedIdxs
     isTypeLevelArg _          (agda-sort _) = True
-    isTypeLevelArg erasedIdxs (reflPi (arg _ d) (reflAbs _ c)) =
+    isTypeLevelArg erasedIdxs (Refl.pi (arg _ d) (Refl.abs _ c)) =
       isTypeLevelArg erasedIdxs d &&
       isTypeLevelArg (if isSortOrLevel d then zero ∷ shiftIdxs erasedIdxs else shiftIdxs erasedIdxs) c
     isTypeLevelArg erasedIdxs (def nm es) =
@@ -3615,7 +3611,7 @@ module ReflectionAudit where
         else if isRawDup f then ([] , False)
         else (let (ec , ok) = auditElimsVec wl erasedIdxs False es
               in (ec , ok && nameMember f wl))
-    auditTermVec wl erasedIdxs _ (lam _ (reflAbs _ body)) =
+    auditTermVec wl erasedIdxs _ (lam _ (Refl.abs _ body)) =
       popLam0 (auditTermVec wl (shiftIdxs erasedIdxs) False body)
     auditTermVec _ _ _ (pat-lam [] _) = ([] , False)
     auditTermVec wl erasedIdxs _ (pat-lam (c ∷ cs) es) =
@@ -3625,7 +3621,7 @@ module ReflectionAudit where
     auditTermVec _ _ _ (lit _)       = ([] , True)
     auditTermVec _ _ _ (meta _ _)    = ([] , False)
     auditTermVec _ _ _ unknown       = ([] , False)
-    auditTermVec _ _ _ (reflPi _ _)  = ([] , False)
+    auditTermVec _ _ _ (Refl.pi _ _)  = ([] , False)
     auditTermVec _ _ _ (agda-sort _) = ([] , False)
 
     auditCopyPairSpine : List Name -> List Nat -> List (Arg Term) -> (List Nat × Bool)
@@ -3680,7 +3676,7 @@ module ReflectionAudit where
   lubOccsFlex xs       []       = xs
   lubOccsFlex (x ∷ xs) (y ∷ ys) = mergeOcc x y ∷ lubOccsFlex xs ys
 
-  auditClauseBody : List Name -> Bool -> List (Σ ReflString (\ _ -> Arg ReflType)) -> List (Arg Refl.Pattern) -> Term -> (List Occur × Bool)
+  auditClauseBody : List Name -> Bool -> List (Σ ReflString (\ _ -> Arg Refl.Type)) -> List (Arg Refl.Pattern) -> Term -> (List Occur × Bool)
   auditClauseBody wl allowDup tel ps body =
     let pok                    = auditPatterns wl ps
         revTel                 = reverseList tel
@@ -3710,7 +3706,7 @@ module ReflectionAudit where
     refsTerm (var _ es) = refsElims es
     refsTerm (con c es) = c ∷ refsElims es
     refsTerm (def f es) = f ∷ refsElims es
-    refsTerm (lam _ (reflAbs _ body)) = refsTerm body
+    refsTerm (lam _ (Refl.abs _ body)) = refsTerm body
     refsTerm (pat-lam cs es) = appendNames (refsElims es) (refsClauses cs)
     refsTerm (meta _ es) = refsElims es
     refsTerm _ = []
@@ -3774,8 +3770,8 @@ module ReflectionAudit where
     noOccIn d (var _ es) = noOccInArgs d es
     noOccIn d (con c es) = not (primQNameEquality d c) && noOccInArgs d es
     noOccIn d (def f es) = not (primQNameEquality d f) && noOccInArgs d es
-    noOccIn d (lam _ (reflAbs _ b)) = noOccIn d b
-    noOccIn d (reflPi (arg _ a) (reflAbs _ b)) = noOccIn d a && noOccIn d b
+    noOccIn d (lam _ (Refl.abs _ b)) = noOccIn d b
+    noOccIn d (Refl.pi (arg _ a) (Refl.abs _ b)) = noOccIn d a && noOccIn d b
     noOccIn _ (lit _) = True
     noOccIn _ (agda-sort _) = True
     noOccIn _ _ = False
@@ -3786,14 +3782,14 @@ module ReflectionAudit where
       if isRuntimeArg info then noOccIn d t && noOccInArgs d es else noOccInArgs d es
 
     posField : Name -> Term -> Bool
-    posField d (reflPi (arg info dom) (reflAbs _ cod)) =
+    posField d (Refl.pi (arg info dom) (Refl.abs _ cod)) =
       if isErasedDomain (arg info dom)
         then posField d cod
         else noOccIn d dom && posField d cod
     posField _ t = auditValType t
 
-    auditStrictlyPositive : Name -> ReflType -> Bool
-    auditStrictlyPositive d (reflPi (arg info dom) (reflAbs _ cod)) =
+    auditStrictlyPositive : Name -> Refl.Type -> Bool
+    auditStrictlyPositive d (Refl.pi (arg info dom) (Refl.abs _ cod)) =
       if isErasedDomain (arg info dom)
         then auditStrictlyPositive d cod
         else posField d dom && auditStrictlyPositive d cod
@@ -3804,7 +3800,7 @@ module ReflectionAudit where
     auditValType (def d es) = isAllowedRuntimeData d && auditValTypeArgs es
     auditValType (con c es) = isAllowedDataCon c && auditValTypeArgs es
     auditValType (lit _)    = True
-    auditValType (reflPi (arg info d) (reflAbs _ c)) with isErasedDomain (arg info d)
+    auditValType (Refl.pi (arg info d) (Refl.abs _ c)) with isErasedDomain (arg info d)
     ... | True  = auditValType c
     ... | False = auditValType d && auditValType c
     auditValType _ = False
@@ -3820,7 +3816,7 @@ module ReflectionAudit where
     refsValType (var _ es) = refsTypeArgs es
     refsValType (def d es) = d ∷ refsTypeArgs es
     refsValType (con c es) = c ∷ refsTypeArgs es
-    refsValType (reflPi (arg info d) (reflAbs _ c)) with isErasedDomain (arg info d)
+    refsValType (Refl.pi (arg info d) (Refl.abs _ c)) with isErasedDomain (arg info d)
     ... | True  = refsValType c
     ... | False = appendNames (refsValType d) (refsValType c)
     refsValType _ = []
@@ -3830,8 +3826,8 @@ module ReflectionAudit where
     refsTypeArgs (arg info t ∷ es) =
       if isRuntimeArg info then appendNames (refsValType t) (refsTypeArgs es) else refsTypeArgs es
 
-    refsPolType : ReflType -> List Name
-    refsPolType (reflPi (arg info d) (reflAbs _ c)) with isErasedDomain (arg info d)
+    refsPolType : Refl.Type -> List Name
+    refsPolType (Refl.pi (arg info d) (Refl.abs _ c)) with isErasedDomain (arg info d)
     ... | True  = refsPolType c
     ... | False = appendNames (refsValType d) (refsPolType c)
     refsPolType (var _ es) = refsTypeArgs es
@@ -3839,14 +3835,14 @@ module ReflectionAudit where
     refsPolType (con c es) = c ∷ refsTypeArgs es
     refsPolType _          = []
 
-  isSet0DataSig : ReflType -> Bool
+  isSet0DataSig : Refl.Type -> Bool
   isSet0DataSig (agda-sort s) = isZeroSort s
-  isSet0DataSig (reflPi (arg _ dom) (reflAbs _ cod)) =
+  isSet0DataSig (Refl.pi (arg _ dom) (Refl.abs _ cod)) =
     (isSet0Sort dom || auditValType dom) && isSet0DataSig cod
   isSet0DataSig _ = False
 
-  auditPolType : ReflType -> Bool
-  auditPolType (reflPi (arg info d) (reflAbs _ c)) with isErasedDomain (arg info d)
+  auditPolType : Refl.Type -> Bool
+  auditPolType (Refl.pi (arg info d) (Refl.abs _ c)) with isErasedDomain (arg info d)
   ... | True  = auditPolType c
   ... | False = auditValType d && auditPolType c
   auditPolType (var _ es) = auditValTypeArgs es
