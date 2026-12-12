@@ -44,17 +44,120 @@ jobs:
       - name: Prepare compiler outputs
         run: mkdir -p build/agda2hs build/ghc
 
-      - name: Typecheck proofs, extract, and compile generated Haskell
+      - name: Typecheck, extract, and verify generated Haskell
         env:
           XDG_CACHE_HOME: ${{ github.workspace }}/.cache
         run: |
-          nix develop -L .#agda-ci -c bash -e -u -o pipefail -c '
-            agda2hs --disable-backend TheoremsMonolith.agda
-            agda2hs --disable-backend CanonicalLearnerTheorems.agda
-            agda2hs CanonicalLearnerMonolith.agda -o build/agda2hs
-            ghc -fforce-recomp -i./build/agda2hs -odir build/ghc -hidir build/ghc test/PhiloxVectors.hs -o build/philox-vectors
-            ./build/philox-vectors
-          '
+          nix develop -L .#agda-ci -c bash -e -u -o pipefail <<'BASH'
+          agda2hs --disable-backend TheoremsMonolith.agda
+          agda2hs --disable-backend CanonicalLearnerTheorems.agda
+          agda2hs CanonicalLearnerMonolith.agda -o build/agda2hs
+          runtime_source="$RUNNER_TEMP/agda2hs-runtime-checks"
+          cat > "$runtime_source" <<'HS'
+          module Main where
+          
+          import qualified CanonicalLearnerMonolith as Learner
+          
+          assertEqual :: (Eq a, Show a) => String -> a -> a -> IO ()
+          assertEqual label actual expected
+            | actual == expected = pure ()
+            | otherwise = error
+                (label ++ ": expected " ++ show expected ++ ", received " ++ show actual)
+          
+          main :: IO ()
+          main = do
+            assertEqual
+              "Philox4x32-10 zero counter/key"
+              (Learner.philox4x32Core 0 0 0 0 0 0)
+              (0x6627e8d5, (0xe169c58d, (0xbc57ac4c, 0x9b00dbd8)))
+          
+            assertEqual
+              "Philox4x32-10 all-ones counter/key"
+              (Learner.philox4x32Core 0xffffffff 0xffffffff 0xffffffff 0xffffffff 0xffffffff 0xffffffff)
+              (0x408f276d, (0x41c83b0e, (0xa20bc7c6, 0x6d5451fd)))
+          
+            assertEqual
+              "Philox4x32-10 pi-digit counter/key"
+              (Learner.philox4x32Core
+                0xa4093822 0x299f31d0
+                0x243f6a88 0x85a308d3 0x13198a2e 0x03707344)
+              (0xd16cfe09, (0x94fdcceb, (0x5001e420, 0x24126ea1)))
+          
+            assertEqual
+              "Philox4x32-10 counter variation"
+              (Learner.philox4x32Core 0 0 1 0 0 0)
+              (0xf8e4cca4, (0x5cb200db, (0xb1a574eb, 0x097eff67)))
+          
+            assertEqual
+              "Philox4x32-10 key variation"
+              (Learner.philox4x32Core 1 0 0 0 0 0)
+              (0xe3e80670, (0xe50a0ebc, (0x95f222c0, 0xb615aa27)))
+          
+            assertEqual
+              "optimizer update leaves unused lazy noise tail unforced"
+              (map Learner.pWeight
+                (Learner.stoSignUpdateStream
+                  0.5 0.0 0.1
+                  [Learner.MkParam 1.0 0.0 0.0]
+                  [1.0]
+                  (Learner.NoiseCons 0.25
+                    (error "unused optimizer noise tail was forced"))))
+              [0.9]
+          
+            assertEqual
+              "lazy optimizer stream preserves ascending Philox block order"
+              (map Learner.pWeight
+                (Learner.stoSignUpdateStream
+                  1.0 0.0 0.1
+                  [ Learner.MkParam 1.0 0.0 1.0
+                  , Learner.MkParam 1.0 0.0 1.0
+                  , Learner.MkParam 1.0 0.0 1.0
+                  ]
+                  [0.0, 0.0, 0.0]
+                  (Learner.optimizerNoiseStream 0 0 0 0 0 False 3)))
+              [1.1, 1.1, 0.9]
+          
+            let shape = Learner.MkNetworkShape 3 2 2 4
+            assertEqual "D=3,H=2,L=2,A=4 matrix weight count"
+              (Learner.networkWeightCount shape) 38
+          
+            case Learner.initModel shape Learner.champHyper 123 of
+              Learner.SparseInitReady model -> do
+                case Learner.stepModelRaw Learner.champHyper model
+                  7 11 0 0 0 [0.25, -0.5, 0.75] 0.1 False False of
+                  Learner.ModelStepReady afterFirst -> do
+                    assertEqual "first action is in configured range"
+                      (Learner.modelAction afterFirst < 4) True
+                    case Learner.stepModelRaw Learner.champHyper afterFirst
+                      7 11 0 1 0 [-0.75, 0.5, 0.125] 0.2 False False of
+                      Learner.ModelStepReady afterSecond ->
+                        assertEqual "second action is in configured range"
+                          (Learner.modelAction afterSecond < 4) True
+                      Learner.ModelStepObservationSizeMismatch expected actual ->
+                        error ("second frame size mismatch: " ++ show expected ++ "/" ++ show actual)
+                  Learner.ModelStepObservationSizeMismatch expected actual ->
+                    error ("first frame size mismatch: " ++ show expected ++ "/" ++ show actual)
+          
+                case Learner.stepModelRaw Learner.champHyper model
+                  7 11 0 0 0 [0.0] 0.1 False False of
+                  Learner.ModelStepObservationSizeMismatch expected actual -> do
+                    assertEqual "reported expected observation width" expected 3
+                    assertEqual "reported actual observation width" actual 1
+                  Learner.ModelStepReady _ ->
+                    error "wrong-width observation was accepted"
+          
+              Learner.SparseInitInvalidShape ->
+                error "positive network shape was rejected"
+              Learner.SparseInitMaskUnavailable total retained ->
+                error ("SparseInit mask unavailable: " ++ show total ++ "/" ++ show retained)
+          
+            putStrLn "Philox, lazy-noise, and dimension-generic MinGRU checks passed."
+          
+          HS
+          ghc -fforce-recomp -i./build/agda2hs -odir build/ghc -hidir build/ghc -x hs "$runtime_source" -o build/runtime-checks
+          rm -f "$runtime_source"
+          ./build/runtime-checks
+          BASH
 
       - name: Save Nix store (final step)
         if: always() && steps.nix-store-cache.outcome == 'success' && steps.nix-store-cache.outputs.hit-primary-key != 'true'
