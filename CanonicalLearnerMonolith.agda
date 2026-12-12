@@ -18,7 +18,7 @@ open import Agda.Builtin.Sigma public using (Σ) renaming (_,_ to _Σ,_)
 open import Agda.Builtin.String public using () renaming (String to ReflString)
 -- These imports provide erased function extensionality and set quotients.
 open import Agda.Builtin.Erased.Funext public
-open import Agda.Builtin.Erased.Quotient public
+open import Agda.Builtin.Erased.Quotient public hiding (_/_)
 open import Agda.Builtin.Erased.Propext public using (propext)
 open import Haskell.Prelude public
 -- Keep the runtime-relevant reflection surface explicit and collision-free.
@@ -66,8 +66,6 @@ ensureNonEmpty tokens = tokens
 {-# COMPILE AGDA2HS natLeBool #-}
 
 {-# FOREIGN AGDA2HS
-import qualified Prelude as RawPrelude
-
 dupInt :: Int -> (Int, Int)
 dupInt x = (x, x)
 dupInteger :: Integer -> (Integer, Integer)
@@ -76,16 +74,6 @@ dupNat :: Natural -> (Natural, Natural)
 dupNat x = (x, x)
 dupBool :: Bool -> (Bool, Bool)
 dupBool x = (x, x)
-
-hsDivDouble :: Double -> Double -> Double
-hsDivDouble = (RawPrelude./)
-hsExpDouble :: Double -> Double
-hsExpDouble = RawPrelude.exp
-hsLogDouble :: Double -> Double
-hsLogDouble = RawPrelude.log
-hsSqrtDouble :: Double -> Double
-hsSqrtDouble = RawPrelude.sqrt
-
 #-}
 
 -- ============================================================================
@@ -97,10 +85,6 @@ postulate
   dupInteger : Integer -> (Integer × Integer)
   dupNat : Nat -> (Nat × Nat)
   dupBool : Bool -> (Bool × Bool)
-  hsDivDouble : Double -> Double -> Double
-  hsExpDouble : Double -> Double
-  hsLogDouble : Double -> Double
-  hsSqrtDouble : Double -> Double
 
   @0 dupIntSpec : ∀ x -> dupInt x ≡ (x , x)
   @0 dupIntegerSpec : ∀ x -> dupInteger x ≡ (x , x)
@@ -111,10 +95,24 @@ postulate
 {-# COMPILE AGDA2HS dupInteger existing-class #-}
 {-# COMPILE AGDA2HS dupNat existing-class #-}
 {-# COMPILE AGDA2HS dupBool existing-class #-}
-{-# COMPILE AGDA2HS hsDivDouble existing-class #-}
-{-# COMPILE AGDA2HS hsExpDouble existing-class #-}
-{-# COMPILE AGDA2HS hsLogDouble existing-class #-}
-{-# COMPILE AGDA2HS hsSqrtDouble existing-class #-}
+
+-- Reuse Haskell.Prelude's Fractional and Floating instances for Double.
+hsDivDouble : Double -> Double -> Double
+hsDivDouble x y = x / y
+
+hsExpDouble : Double -> Double
+hsExpDouble = exp
+
+hsLogDouble : Double -> Double
+hsLogDouble = log
+
+hsSqrtDouble : Double -> Double
+hsSqrtDouble = sqrt
+
+{-# COMPILE AGDA2HS hsDivDouble #-}
+{-# COMPILE AGDA2HS hsExpDouble #-}
+{-# COMPILE AGDA2HS hsLogDouble #-}
+{-# COMPILE AGDA2HS hsSqrtDouble #-}
 
 
 
@@ -3076,6 +3074,8 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.iOrdNat
       ∷ quote Haskell.Prelude.iNumDouble
       ∷ quote Haskell.Prelude.iNumberDouble
+      ∷ quote Haskell.Prim.Fractional.iFractionalDouble
+      ∷ quote Haskell.Prim.Floating.iFloatingDouble
       ∷ quote Haskell.Prelude.iEqDouble
       ∷ quote Haskell.Prelude.iOrdDouble
       ∷ quote Haskell.Prelude.iNumInt
@@ -3084,12 +3084,10 @@ learnerBendManifest = record
 
 
   ; trustedAxioms =
-      quote hsDivDouble
+      quote Haskell.Prim.Fractional.iFractionalDouble
+      ∷ quote Haskell.Prim.Floating.iFloatingDouble
       ∷ quote Haskell.Prelude.integerToInt
       ∷ quote unsafeIntToNat
-      ∷ quote hsExpDouble
-      ∷ quote hsLogDouble
-      ∷ quote hsSqrtDouble
       ∷ []
   ; trustedPrimitives =
       quote Haskell.Prelude.Num._+_
@@ -3099,6 +3097,10 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.Ord._<_
       ∷ quote Haskell.Prelude.Ord._>_
       ∷ quote Haskell.Prelude.Ord._<=_
+      ∷ quote Haskell.Prim.Fractional._/_
+      ∷ quote Haskell.Prim.Floating.exp
+      ∷ quote Haskell.Prim.Floating.log
+      ∷ quote Haskell.Prim.Floating.sqrt
       ∷ quote primNatToFloat
       ∷ quote primFloatTimes
       ∷ quote primFloatMinus
