@@ -151,12 +151,6 @@ fixedZero = 0
 fixedOne : Int
 fixedOne = 4294967296
 
-fixedFromInteger : Integer -> Int
-fixedFromInteger value = fixedSaturate (value * fixedScale)
-
-fixedToInteger : Int -> Integer
-fixedToInteger value = toInteger value
-
 fixedRatio : Int -> Int -> Int
 fixedRatio numerator denominator =
   fixedSaturate
@@ -275,9 +269,7 @@ fixedL2WeightUpdate retentionNumerator learningRate direction weight =
 {-# COMPILE AGDA2HS fixedMinInteger #-}
 {-# COMPILE AGDA2HS fixedZero #-}
 {-# COMPILE AGDA2HS fixedOne #-}
-{-# COMPILE AGDA2HS fixedToInteger #-}
 {-# COMPILE AGDA2HS fixedSaturate #-}
-{-# COMPILE AGDA2HS fixedFromInteger #-}
 {-# COMPILE AGDA2HS fixedRatio #-}
 {-# COMPILE AGDA2HS fixedMul #-}
 {-# COMPILE AGDA2HS fixedDiv #-}
@@ -3189,8 +3181,6 @@ learnerBendManifest = record
       ∷ quote fixedZero
       ∷ quote fixedOne
       ∷ quote fixedSaturate
-      ∷ quote fixedFromInteger
-      ∷ quote fixedToInteger
       ∷ quote fixedRatio
       ∷ quote fixedMul
       ∷ quote fixedDiv
