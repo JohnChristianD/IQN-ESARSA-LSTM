@@ -15,7 +15,7 @@ module CanonicalLearnerMonolith where
 open import Agda.Primitive using (Level ; lzero ; lsuc ; _⊔_ ; Prop) public
 open import Agda.Builtin.Equality.Rewrite public
 open import Agda.Builtin.Sigma using (Σ) renaming (_,_ to _Σ,_)
-open import Agda.Builtin.String public using () renaming (String to ReflString)
+open import Agda.Builtin.String using () renaming (String to ReflString)
 -- These imports provide erased function extensionality and set quotients.
 open import Agda.Builtin.Erased.Funext public
 open import Agda.Builtin.Erased.Quotient public
