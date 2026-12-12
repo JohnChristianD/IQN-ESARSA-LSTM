@@ -207,7 +207,8 @@ fixedSqrtRatio numerator denominator =
     let radicand =
           quot (toInteger numerator * fixedScaleSquared)
                (toInteger denominator)
-    in fixedSaturate
+    in if radicand == 0 then fixedZero
+       else fixedSaturate
          (fixedIntegerSqrt (natTokens 128) radicand radicand)
 
 fixedToDouble : Int -> Double
@@ -223,9 +224,7 @@ fixedFromDouble value =
 
 fixedExp : Int -> Int
 fixedExp value =
-  if value >= fixedRatio 2148 100 then Haskell.Prelude.fromInteger fixedMaxInteger
-  else if value < fixedRatio (-24) 1 then fixedZero
-  else fixedFromDouble (hsExpDouble (fixedToDouble value))
+  fixedFromDouble (hsExpDouble (fixedToDouble value))
 
 fixedLog1pFallback : Int -> Int
 fixedLog1pFallback value =
