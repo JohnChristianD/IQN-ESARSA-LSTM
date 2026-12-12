@@ -1640,23 +1640,47 @@ networkDecoderSlotsFrom hiddenWidth actions = hiddenWidth * actions
 
 networkGruLayerSlotsFrom : Nat -> Nat
 networkGruLayerSlotsFrom hiddenWidth =
-  3 * hiddenWidth * hiddenWidth
+  split2 dupNat hiddenWidth (λ left right ->
+    3 * left * right)
+
+withThreeNetworkShapes :
+  Nat -> Nat -> Nat -> Nat ->
+  (NetworkShape -> NetworkShape -> NetworkShape -> a) -> a
+withThreeNetworkShapes observation hiddenWidth layers actions k =
+  split2 dupNat observation (λ observationOne observationRest ->
+    split2 dupNat observationRest (λ observationTwo observationThree ->
+      split2 dupNat hiddenWidth (λ hiddenOne hiddenRest ->
+        split2 dupNat hiddenRest (λ hiddenTwo hiddenThree ->
+          split2 dupNat layers (λ layersOne layersRest ->
+            split2 dupNat layersRest (λ layersTwo layersThree ->
+              split2 dupNat actions (λ actionsOne actionsRest ->
+                split2 dupNat actionsRest (λ actionsTwo actionsThree ->
+                  k
+                    (MkNetworkShape observationOne hiddenOne layersOne actionsOne)
+                    (MkNetworkShape observationTwo hiddenTwo layersTwo actionsTwo)
+                    (MkNetworkShape observationThree hiddenThree layersThree actionsThree))))))))
 
 networkMatrixSlotsFrom : Nat -> Nat -> Nat -> Nat -> List Nat
 networkMatrixSlotsFrom observation hiddenWidth layers actions =
-  networkEncoderSlotsFrom observation hiddenWidth ∷
-  networkDecoderSlotsFrom hiddenWidth actions ∷
-  networkReplicate layers (networkGruLayerSlotsFrom hiddenWidth)
+  split2 dupNat hiddenWidth (λ encoderWidth rest ->
+    split2 dupNat rest (λ decoderWidth gruWidth ->
+      networkEncoderSlotsFrom observation encoderWidth ∷
+      networkDecoderSlotsFrom decoderWidth actions ∷
+      networkReplicate layers (networkGruLayerSlotsFrom gruWidth)))
 
 networkMaskSlotsFrom : Nat -> Nat -> Nat -> Nat -> List Nat
 networkMaskSlotsFrom observation hiddenWidth layers actions =
-  networkEncoderSlotsFrom observation hiddenWidth ∷
-  networkDecoderSlotsFrom hiddenWidth actions ∷
-  networkReplicate (3 * layers) (hiddenWidth * hiddenWidth)
+  split2 dupNat hiddenWidth (λ encoderWidth rest ->
+    split2 dupNat rest (λ decoderWidth maskWidth ->
+      networkEncoderSlotsFrom observation encoderWidth ∷
+      networkDecoderSlotsFrom decoderWidth actions ∷
+      networkReplicate (3 * layers) (maskWidth * maskWidth)))
 
 networkMatrixFanInsFrom : Nat -> Nat -> Nat -> List Nat
 networkMatrixFanInsFrom observation hiddenWidth layers =
-  observation ∷ hiddenWidth ∷ networkReplicate layers hiddenWidth
+  split2 dupNat hiddenWidth (λ firstWidth rest ->
+    split2 dupNat rest (λ secondWidth repeatedWidth ->
+      observation ∷ firstWidth ∷ networkReplicate layers repeatedWidth))
 
 networkEncoderSlots : NetworkShape -> Nat
 networkEncoderSlots shape =
@@ -1704,10 +1728,13 @@ networkDecoderOffset = networkEncoderSlots
 networkRecurrentOffset : NetworkShape -> Nat -> Nat
 networkRecurrentOffset shape layer =
   withNetworkShape shape (λ observation hiddenWidth _ actions ->
-    networkEncoderSlotsFrom observation hiddenWidth +
-    networkDecoderSlotsFrom hiddenWidth actions +
-    layer * networkGruLayerSlotsFrom hiddenWidth)
+    split2 dupNat hiddenWidth (λ encoderWidth rest ->
+      split2 dupNat rest (λ decoderWidth gruWidth ->
+        networkEncoderSlotsFrom observation encoderWidth +
+        networkDecoderSlotsFrom decoderWidth actions +
+        layer * networkGruLayerSlotsFrom gruWidth)))
 
+{-# COMPILE AGDA2HS withThreeNetworkShapes #-}
 {-# COMPILE AGDA2HS networkEncoderSlotsFrom #-}
 {-# COMPILE AGDA2HS networkDecoderSlotsFrom #-}
 {-# COMPILE AGDA2HS networkGruLayerSlotsFrom #-}
@@ -3424,9 +3451,12 @@ networkMeanValuesFrom _ _ _ _ = []
 networkMeanValues : Int -> NetworkShape -> List Int
 networkMeanValues seed shape =
   withNetworkShape shape (λ observation hiddenWidth layers actions ->
-    networkMeanValuesFrom seed zero
-      (networkMatrixSlotsFrom observation hiddenWidth layers actions)
-      (networkMatrixFanInsFrom observation hiddenWidth layers))
+    split2 dupNat observation (λ slotsObservation fanObservation ->
+      split2 dupNat hiddenWidth (λ slotsWidth fanWidth ->
+        split2 dupNat layers (λ slotsLayers fanLayers ->
+          networkMeanValuesFrom seed zero
+            (networkMatrixSlotsFrom slotsObservation slotsWidth slotsLayers actions)
+            (networkMatrixFanInsFrom fanObservation fanWidth fanLayers))))
 
 matrixSigmaValues : Int -> Nat -> Nat -> List Int
 matrixSigmaValues noiseScale fanIn slots =
@@ -3445,9 +3475,12 @@ networkSigmaValuesFrom _ _ _ = []
 networkSigmaValues : Int -> NetworkShape -> List Int
 networkSigmaValues noiseScale shape =
   withNetworkShape shape (λ observation hiddenWidth layers actions ->
-    networkSigmaValuesFrom noiseScale
-      (networkMatrixSlotsFrom observation hiddenWidth layers actions)
-      (networkMatrixFanInsFrom observation hiddenWidth layers))
+    split2 dupNat observation (λ slotsObservation fanObservation ->
+      split2 dupNat hiddenWidth (λ slotsWidth fanWidth ->
+        split2 dupNat layers (λ slotsLayers fanLayers ->
+          networkSigmaValuesFrom noiseScale
+            (networkMatrixSlotsFrom slotsObservation slotsWidth slotsLayers actions)
+            (networkMatrixFanInsFrom fanObservation fanWidth fanLayers))))
 
 data SparseInitResult : Set where
   SparseInitReady : Model -> SparseInitResult
@@ -3469,16 +3502,15 @@ finishSparseInit observation hiddenWidth layers actions h seed total retained
       then if retainedCount == retained
            then withPair (duplicateBoolList maskBits) (λ meanMask sigmaMask ->
              withHyper h (λ _ _ _ _ _ _ _ noiseScale _ ->
-               let shapeForMeans = MkNetworkShape observation hiddenWidth layers actions
-                   shapeForSigmas = MkNetworkShape observation hiddenWidth layers actions
-                   shapeForModel = MkNetworkShape observation hiddenWidth layers actions
-                   means = applySparseMask meanMask
-                     (networkMeanValues seed shapeForMeans)
-                   sigmas = applySparseMask sigmaMask
-                     (networkSigmaValues noiseScale shapeForSigmas)
-                   params = initialParamStates means sigmas
-               in SparseInitReady
-                    (MkModel shapeForModel params [] fixedZero fixedZero False 0)))
+               withThreeNetworkShapes observation hiddenWidth layers actions
+                 (λ shapeForMeans shapeForSigmas shapeForModel ->
+                   let means = applySparseMask meanMask
+                         (networkMeanValues seed shapeForMeans)
+                       sigmas = applySparseMask sigmaMask
+                         (networkSigmaValues noiseScale shapeForSigmas)
+                       params = initialParamStates means sigmas
+                   in SparseInitReady
+                        (MkModel shapeForModel params [] fixedZero fixedZero False 0))))
            else SparseInitMaskUnavailable total retained
       else SparseInitMaskUnavailable total retained)
 
@@ -3487,17 +3519,20 @@ finishSparseInit observation hiddenWidth layers actions h seed total retained
 initModel : NetworkShape -> Hyper -> Int -> SparseInitResult
 initModel shape h seed =
   withNetworkShape shape (λ observation hiddenWidth layers actions ->
-    if natLeBool 1 observation && natLeBool 1 hiddenWidth &&
-       natLeBool 1 layers && natLeBool 1 actions
-    then finishSparseInit observation hiddenWidth layers actions h seed
-           (networkWeightCount
-             (MkNetworkShape observation hiddenWidth layers actions))
-           (networkBudgetRetainedCount
-             (networkMaskBudgets
-               (MkNetworkShape observation hiddenWidth layers actions)))
-           (sparseNetworkMaskBuild seed
-             (MkNetworkShape observation hiddenWidth layers actions))
-    else SparseInitInvalidShape)
+    split2 dupNat observation (λ checkObservation shapeObservation ->
+      split2 dupNat hiddenWidth (λ checkWidth shapeWidth ->
+        split2 dupNat layers (λ checkLayers shapeLayers ->
+          split2 dupNat actions (λ checkActions shapeActions ->
+            if natLeBool 1 checkObservation && natLeBool 1 checkWidth &&
+               natLeBool 1 checkLayers && natLeBool 1 checkActions
+            then withThreeNetworkShapes shapeObservation shapeWidth shapeLayers shapeActions
+              (λ weightShape budgetShape maskShape ->
+                split2 dupInt seed (λ initSeed maskSeed ->
+                  finishSparseInit observation hiddenWidth layers actions h initSeed
+                    (networkWeightCount weightShape)
+                    (networkBudgetRetainedCount (networkMaskBudgets budgetShape))
+                    (sparseNetworkMaskBuild maskSeed maskShape)))
+            else SparseInitInvalidShape))))
 
 {-# COMPILE AGDA2HS matrixMeanValuesFrom #-}
 {-# COMPILE AGDA2HS networkMeanValuesFrom #-}
@@ -3740,6 +3775,7 @@ learnerBendManifest = record
       ∷ quote withMinGruFrame
       ∷ quote NetworkShape
       ∷ quote withNetworkShape
+      ∷ quote withThreeNetworkShapes
       ∷ quote networkEncoderSlotsFrom
       ∷ quote networkDecoderSlotsFrom
       ∷ quote networkGruLayerSlotsFrom
