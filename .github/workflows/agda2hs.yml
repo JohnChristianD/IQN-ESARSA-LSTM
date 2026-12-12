@@ -73,6 +73,32 @@ jobs:
               12884901888
             assertEqual "Q32.32 fixed square root"
               (Learner.fixedSqrt (Learner.fixedRatio 4 1)) 8589934592
+            assertEqual "Q32.32 zero square root"
+              (Learner.fixedSqrt 0) 0
+            assertEqual "Q32.32 negative square root"
+              (Learner.fixedSqrt (-1)) 0
+            assertEqual "Q32.32 wide multiply saturates"
+              (Learner.fixedMul 9223372036854775807 9223372036854775807)
+              9223372036854775807
+            let lr = Learner.fixedRatio 1 4
+                wd = Learner.fixedRatio 1 2
+                retention = Learner.fixedL2RetentionNumerator lr wd
+            assertEqual "fused fixed-point L2 positive direction"
+              (Learner.fixedL2WeightUpdate retention lr 1 Learner.fixedOne)
+              2684354560
+            assertEqual "fused fixed-point L2 negative direction"
+              (Learner.fixedL2WeightUpdate retention lr (-1) Learner.fixedOne)
+              4831838208
+            assertEqual "fused fixed-point L2 zero direction"
+              (Learner.fixedL2WeightUpdate retention lr 0 Learner.fixedOne)
+              3758096384
+            assertEqual "fused fixed-point L2 structural traversal"
+              (Learner.fixedL2Weights retention lr
+                [Learner.fixedOne, Learner.fixedOne]
+                [1, -1])
+              [2684354560, 4831838208]
+            assertEqual "Kelly fraction is centralized in Hyper"
+              (Learner.kellyFraction Learner.champHyper) 1.0
             assertEqual
               "Philox4x32-10 zero counter/key"
               (Learner.philox4x32Core 0 0 0 0 0 0)
