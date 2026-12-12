@@ -2427,23 +2427,6 @@ trueOnlineLossGradient scale qDiff (p ∷ ps) (g ∷ gs) =
     (qDiff * g - scale * trace) ∷
       trueOnlineLossGradient scale qDiff ps gs)
 
-stoSignUpdateList :
-  Double -> Double -> Double -> List ParamState ->
-  List Double -> List Double -> List ParamState
-stoSignUpdateList _ _ _ [] _ _ = []
-stoSignUpdateList _ _ _ (_ ∷ _) [] _ = []
-stoSignUpdateList _ _ _ (_ ∷ _) (_ ∷ _) [] = []
-stoSignUpdateList beta2 l2Decay learningRate
-  (p ∷ ps) (gradient ∷ gradients) (noise ∷ noises) =
-  withParam p (λ weight trace oldEnvelope ->
-    let envelope = maxDouble (beta2 * oldEnvelope) (absAff gradient)
-        direction = gradient + envelope * noise
-        step = learningRate * signAff direction
-        decay = learningRate * (l2Decay * weight)
-        nextWeight = weight - step - decay
-    in MkParam nextWeight trace envelope ∷
-       stoSignUpdateList beta2 l2Decay learningRate ps gradients noises)
-
 clearDutchTraces : List ParamState -> List ParamState
 clearDutchTraces [] = []
 clearDutchTraces (p ∷ ps) =
@@ -2477,7 +2460,6 @@ updateTrueOnlineTransition h key0 key1 episode stepIndex site anti
 {-# COMPILE AGDA2HS sumTraceDot #-}
 {-# COMPILE AGDA2HS dutchTraceParams #-}
 {-# COMPILE AGDA2HS trueOnlineLossGradient #-}
-{-# COMPILE AGDA2HS stoSignUpdateList #-}
 {-# COMPILE AGDA2HS clearDutchTraces #-}
 {-# COMPILE AGDA2HS updateTrueOnlineTransition #-}
 
@@ -2800,7 +2782,6 @@ learnerBendManifest = record
       ∷ quote sumTraceDot
       ∷ quote dutchTraceParams
       ∷ quote trueOnlineLossGradient
-      ∷ quote stoSignUpdateList
       ∷ quote clearDutchTraces
       ∷ quote updateTrueOnlineTransition
       ∷ quote minGruQActionCount
