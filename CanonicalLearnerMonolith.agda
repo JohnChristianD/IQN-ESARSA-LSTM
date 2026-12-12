@@ -987,15 +987,8 @@ word32 : Nat -> Word
 word32 value =
   fromInteger (Haskell.Prelude.Integer.pos (mod value 4294967296))
 
-word32NatFromInteger : Integer -> Nat
-word32NatFromInteger (Haskell.Prelude.Integer.pos natural) = natural
-word32NatFromInteger (Haskell.Prelude.Integer.negsuc _) = zero
-
-{-# COMPILE AGDA2HS word32NatFromInteger #-}
-
 word32Nat : Word -> Nat
-word32Nat value =
-  word32NatFromInteger (Haskell.Prelude.wordToInteger value)
+word32Nat value = Agda.Builtin.Word.primWord64ToNat value
 
 {-# COMPILE AGDA2HS word32Nat #-}
 
@@ -2785,6 +2778,8 @@ learnerBendManifest = record
       ∷ quote dupNat
       ∷ quote dupBool
       ∷ quote philoxWord32UnitDouble
+      ∷ quote Agda.Builtin.Word.primWord64ToNat
+      ∷ quote Agda.Builtin.Word.primWord64ToNat
       ∷ quote primNatToFloat
       ∷ quote primFloatTimes
       ∷ quote primFloatMinus
@@ -2825,7 +2820,6 @@ learnerBendManifest = record
       ∷ quote philoxWord32ToInt
       ∷ quote Haskell.Prelude.integerToInt
       ∷ quote Haskell.Prelude.Integer.pos
-      ∷ quote Haskell.Prelude.Integer.negsuc
       ∷ quote intToWord32
       ∷ quote unsafeIntToNat
       ∷ quote philox4x32Core
@@ -2838,7 +2832,6 @@ learnerBendManifest = record
       ∷ quote xorBit32
       ∷ quote word32
       ∷ quote word32Nat
-      ∷ quote word32NatFromInteger
       ∷ quote word32Odd
       ∷ quote word32Half
       ∷ quote appendList
@@ -3158,7 +3151,6 @@ learnerBendManifest = record
       quote List
       ∷ quote _×_
       ∷ quote Double
-      ∷ quote Integer
       ∷ quote Agda.Primitive.Level
       ∷ quote IsTrue
       ∷ quote IsFalse
@@ -3186,7 +3178,6 @@ learnerBendManifest = record
   ; dataConstructors =
       quote True
       ∷ quote Haskell.Prelude.Integer.pos
-      ∷ quote Haskell.Prelude.Integer.negsuc
       ∷ quote False
       ∷ quote zero
       ∷ quote suc
