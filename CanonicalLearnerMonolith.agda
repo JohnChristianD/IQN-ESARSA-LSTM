@@ -1657,25 +1657,37 @@ optimizerNoiseStream key0 key1 episode stepIndex site anti count =
 stoSignUpdateStream :
   Double -> Double -> Double ->
   List ParamState -> List Double -> NoiseStream ∞ -> List ParamState
-stoSignUpdateStream beta2 l2Decay learningRate params gradients noiseStream =
-  case params of λ where
-    [] → []
-    p ∷ ps →
-      case gradients of λ where
-        [] → []
-        gradient ∷ gradientsTail →
-          case noiseStream of λ where
-            NoiseNil → []
-            NoiseCons noise tail →
-              withParam p (λ weight trace oldEnvelope →
-                let envelope = maxDouble (beta2 * oldEnvelope) (absAff gradient)
-                    direction = gradient + envelope * noise
-                    step = learningRate * signAff direction
-                    decay = learningRate * (l2Decay * weight)
-                    nextWeight = weight - step - decay
-                in MkParam nextWeight trace envelope ∷
-                   stoSignUpdateStream beta2 l2Decay learningRate
-                     ps gradientsTail (force (tail tt)))
+stoSignUpdateStream _ _ _ [] _ _ = []
+stoSignUpdateStream beta2 l2Decay learningRate (p ∷ ps) gradients noiseStream =
+  stoSignUpdateAfterParam
+    beta2 l2Decay learningRate p ps gradients noiseStream
+
+stoSignUpdateAfterParam :
+  Double -> Double -> Double ->
+  ParamState -> List ParamState -> List Double ->
+  NoiseStream ∞ -> List ParamState
+stoSignUpdateAfterParam _ _ _ _ _ [] _ = []
+stoSignUpdateAfterParam beta2 l2Decay learningRate p ps
+  (gradient ∷ gradients) noiseStream =
+    stoSignUpdateAfterGradient
+      beta2 l2Decay learningRate p ps gradient gradients noiseStream
+
+stoSignUpdateAfterGradient :
+  Double -> Double -> Double ->
+  ParamState -> List ParamState -> Double -> List Double ->
+  NoiseStream ∞ -> List ParamState
+stoSignUpdateAfterGradient _ _ _ _ _ _ _ NoiseNil = []
+stoSignUpdateAfterGradient beta2 l2Decay learningRate p ps
+  gradient gradients (NoiseCons noise tail) =
+    withParam p (λ weight trace oldEnvelope →
+      let envelope = maxDouble (beta2 * oldEnvelope) (absAff gradient)
+          direction = gradient + envelope * noise
+          step = learningRate * signAff direction
+          decay = learningRate * (l2Decay * weight)
+          nextWeight = weight - step - decay
+      in MkParam nextWeight trace envelope ∷
+         stoSignUpdateStream beta2 l2Decay learningRate
+           ps gradients (force (tail tt)))
 
 uniformForPolicy :
   Int -> Int -> Nat -> Nat -> Nat -> Bool -> Double
@@ -1690,6 +1702,8 @@ uniformForPolicy key0 key1 episode stepIndex site anti =
 {-# COMPILE AGDA2HS modelNoiseVector #-}
 
 {-# COMPILE AGDA2HS stoSignUpdateStream #-}
+{-# COMPILE AGDA2HS stoSignUpdateAfterParam #-}
+{-# COMPILE AGDA2HS stoSignUpdateAfterGradient #-}
 {-# COMPILE AGDA2HS uniformForPolicy #-}
 
 
@@ -2876,6 +2890,8 @@ learnerBendManifest = record
       ∷ quote optimizerNoiseStream
       ∷ quote optimizerNoiseStreamFrom
       ∷ quote stoSignUpdateStream
+      ∷ quote stoSignUpdateAfterParam
+      ∷ quote stoSignUpdateAfterGradient
       ∷ quote sortDescDouble
       ∷ quote CotMul
       ∷ quote TapeMul
