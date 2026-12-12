@@ -1512,8 +1512,8 @@ stoSignUpdateStream :
 stoSignUpdateStream _ _ _ [] _ _ = []
 stoSignUpdateStream _ _ _ (_ ∷ _) [] _ = []
 stoSignUpdateStream _ _ _ (_ ∷ _) (_ ∷ _) NoiseNil = []
-stoSignUpdateStream beta2 l2Decay learningRate
-  (p ∷ ps) (gradient ∷ gradients) (NoiseCons noise tail) =
+stoSignUpdateStream {i} beta2 l2Decay learningRate
+  (p ∷ ps) (gradient ∷ gradients) (NoiseCons {i = i} noise tail) =
   withParam p (λ weight trace oldEnvelope ->
     let envelope = maxDouble (beta2 * oldEnvelope) (absAff gradient)
         direction = gradient + envelope * noise
