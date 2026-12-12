@@ -1794,15 +1794,17 @@ factorizedNoiseFactorsFrom key0 key1 episode stepIndex site
     (normalMarsagliaPolarPair key0 key1 episode stepIndex site
       (word32Half sampleIndex))
     (λ first second ->
-      if not (word32Odd sampleIndex) &&
-         nextIndex == suc sampleIndex
+      if word32Odd sampleIndex
+      then
+        signedSqrtNormal second ∷
+          factorizedNoiseFactorsFrom key0 key1 episode stepIndex site
+            (nextIndex ∷ samples)
+      else if nextIndex == suc sampleIndex
       then
         signedSqrtNormal first ∷ signedSqrtNormal second ∷
           factorizedNoiseFactorsFrom key0 key1 episode stepIndex site samples
       else
-        (if word32Odd sampleIndex
-         then signedSqrtNormal second
-         else signedSqrtNormal first) ∷
+        signedSqrtNormal first ∷
           factorizedNoiseFactorsFrom key0 key1 episode stepIndex site
             (nextIndex ∷ samples))
 
