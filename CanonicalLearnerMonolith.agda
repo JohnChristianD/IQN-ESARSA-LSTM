@@ -1408,29 +1408,6 @@ listAtDouble index fallback values =
 {-# COMPILE AGDA2HS dropFour #-}
 {-# COMPILE AGDA2HS dropNine #-}
 {-# COMPILE AGDA2HS ensureNonEmpty #-}
-{-# COMPILE AGDA2HS cotFuelAdd #-}
-{-# COMPILE AGDA2HS cotZeros #-}
-{-# COMPILE AGDA2HS cotIndexOfNat #-}
-{-# COMPILE AGDA2HS paramWeights #-}
-{-# COMPILE AGDA2HS cotIndexAtParam #-}
-{-# COMPILE AGDA2HS cotParamValue #-}
-{-# COMPILE AGDA2HS cotNoisyWeight #-}
-{-# COMPILE AGDA2HS cotFrameNoise #-}
-{-# COMPILE AGDA2HS cotEncoderExpr #-}
-{-# COMPILE AGDA2HS cotMinGruStateStepExpr #-}
-{-# COMPILE AGDA2HS minGruSequenceStateFrom #-}
-{-# COMPILE AGDA2HS splitLastMinGruFrame #-}
-{-# COMPILE AGDA2HS evalCotExpr #-}
-{-# COMPILE AGDA2HS sparseThresholdDesc #-}
-{-# COMPILE AGDA2HS sparseRawProbs #-}
-{-# COMPILE AGDA2HS scaleSparseProbs #-}
-{-# COMPILE AGDA2HS addSparseResidual #-}
-{-# COMPILE AGDA2HS normalizeSparseProbs #-}
-{-# COMPILE AGDA2HS sampleSparseGo #-}
-{-# COMPILE AGDA2HS paramPairCount #-}
-{-# COMPILE AGDA2HS scaleSparseScores #-}
-{-# COMPILE AGDA2HS initialParamStates #-}
-{-# COMPILE AGDA2HS divMod20 #-}
 
 record Hyper : Set where
   no-eta-equality; pattern
@@ -1697,6 +1674,8 @@ cotIndexOfNat : Nat -> CotIndex
 cotIndexOfNat n =
   foldl' (λ index _ -> CotIndexSuc index) CotIndexZero (enumFromTo 1 n)
 
+{-# COMPILE AGDA2HS cotIndexOfNat #-}
+
 data CotExpr : Set where
   CotConst : Double -> CotExpr
   CotVar : CotIndex -> Double -> CotExpr
@@ -1728,6 +1707,8 @@ data CotFuel : Set where
 cotFuelAdd : CotFuel -> CotFuel -> CotFuel
 cotFuelAdd CotFuelZero b = b
 cotFuelAdd (CotFuelSuc a) b = CotFuelSuc (cotFuelAdd a b)
+
+{-# COMPILE AGDA2HS cotFuelAdd #-}
 
 data CotTapeResult : Set where
   MkCotTapeResult : CotTape -> CotFuel -> Double -> CotTapeResult
@@ -1773,6 +1754,8 @@ cotTape (CotPufferCandidate expr) =
 cotZeros : List Double -> List Double
 cotZeros [] = []
 cotZeros (_ ∷ xs) = 0.0 ∷ cotZeros xs
+
+{-# COMPILE AGDA2HS cotZeros #-}
 
 cotangentAccumulate : CotIndex -> Double -> List Double -> List Double
 cotangentAccumulate _ _ [] = []
@@ -1851,12 +1834,18 @@ paramWeights (mu ∷ sigma ∷ rest) =
     withParam sigma (λ wSigma _ _ -> wMu ∷ wSigma ∷ paramWeights rest))
 paramWeights _ = []
 
+{-# COMPILE AGDA2HS paramWeights #-}
+
 cotIndexAtParam : Nat -> CotIndex
 cotIndexAtParam n = cotIndexOfNat n
+
+{-# COMPILE AGDA2HS cotIndexAtParam #-}
 
 cotParamValue : Nat -> List ParamState -> Double
 cotParamValue index params =
   listAtDouble index 0.0 (paramWeights params)
+
+{-# COMPILE AGDA2HS cotParamValue #-}
 
 cotNoisyWeight : Nat -> Double -> List ParamState -> CotExpr
 cotNoisyWeight index noise params =
@@ -1869,8 +1858,12 @@ cotNoisyWeight index noise params =
        (CotMul (CotVar (cotIndexAtParam sigmaIndex) sigmaValue)
          (CotConst noise))
 
+{-# COMPILE AGDA2HS cotNoisyWeight #-}
+
 cotFrameNoise : Nat -> List Double -> Double
 cotFrameNoise index noise = listAtDouble index 0.0 noise
+
+{-# COMPILE AGDA2HS cotFrameNoise #-}
 
 cotEncoderExpr :
   List ParamState -> MinGruFrame -> CotExpr
@@ -1883,6 +1876,8 @@ cotEncoderExpr params frame =
         (CotMul (cotNoisyWeight 1 (cotFrameNoise 1 noise) params)
           (CotConst x1)))
       (cotNoisyWeight 2 (cotFrameNoise 2 noise) params))
+
+{-# COMPILE AGDA2HS cotEncoderExpr #-}
 
 cotMinGruStateStepExpr :
   List ParamState -> MinGruFrame -> CotExpr -> CotExpr
@@ -1904,12 +1899,16 @@ cotMinGruStateStepExpr params frame previous =
     in CotAdd previous
          (CotMul gate (CotAdd candidate (CotNeg previous))))
 
+{-# COMPILE AGDA2HS cotMinGruStateStepExpr #-}
+
 minGruSequenceStateFrom :
   List ParamState -> CotExpr -> List MinGruFrame -> CotExpr
 minGruSequenceStateFrom _ state [] = state
 minGruSequenceStateFrom params state (frame ∷ frames) =
   minGruSequenceStateFrom params
     (cotMinGruStateStepExpr params frame state) frames
+
+{-# COMPILE AGDA2HS minGruSequenceStateFrom #-}
 
 minGruSequenceStateExpr :
   List ParamState -> List MinGruFrame -> CotExpr
@@ -1923,6 +1922,8 @@ splitLastMinGruFrame (frame ∷ []) = ([] , frame)
 splitLastMinGruFrame (frame ∷ frames) =
   withPair (splitLastMinGruFrame frames) (λ prefix last ->
     (frame ∷ prefix , last))
+
+{-# COMPILE AGDA2HS splitLastMinGruFrame #-}
 
 minGruSequenceOutputExpr :
   List ParamState -> List MinGruFrame -> CotExpr
@@ -1972,6 +1973,8 @@ minGruSequenceQExpr params frames action =
 evalCotExpr : CotExpr -> Double
 evalCotExpr expression =
   withCotTapeResult (cotTape expression) (λ _ _ value -> value)
+
+{-# COMPILE AGDA2HS evalCotExpr #-}
 
 minGruSequenceQValue :
   List ParamState -> List MinGruFrame -> Nat -> Double
@@ -2037,21 +2040,29 @@ sparseThresholdDesc total support (x ∷ xs) =
               hsDivDouble (total - 1.0) (primNatToFloat support)
             else 0.0
 
+{-# COMPILE AGDA2HS sparseThresholdDesc #-}
+
 sparseRawProbs : Double -> List Double -> List Double
 sparseRawProbs _ [] = []
 sparseRawProbs tau (q ∷ qs) =
   maxDouble 0.0 (q - tau) ∷ sparseRawProbs tau qs
+
+{-# COMPILE AGDA2HS sparseRawProbs #-}
 
 scaleSparseProbs : Double -> List Double -> List Double
 scaleSparseProbs _ [] = []
 scaleSparseProbs total (p ∷ ps) =
   hsDivDouble p total ∷ scaleSparseProbs total ps
 
+{-# COMPILE AGDA2HS scaleSparseProbs #-}
+
 addSparseResidual : Double -> List Double -> List Double
 addSparseResidual _ [] = []
 addSparseResidual residual (p ∷ ps) =
   if p > 0.0 then (p + residual) ∷ ps
   else p ∷ addSparseResidual residual ps
+
+{-# COMPILE AGDA2HS addSparseResidual #-}
 
 normalizeSparseProbs : List Double -> List Double
 normalizeSparseProbs [] = []
@@ -2063,6 +2074,8 @@ normalizeSparseProbs (first ∷ rest) =
        let scaled = scaleSparseProbs total raw
            residual = 1.0 - listSumDouble scaled
        in addSparseResidual residual scaled
+
+{-# COMPILE AGDA2HS normalizeSparseProbs #-}
 
 sparsemaxProbsAff : List Double -> List Double
 sparsemaxProbsAff [] = []
@@ -2089,6 +2102,8 @@ sampleSparseGo (score ∷ scores) (prob ∷ probs)
 sampleSparseGo _ _ action _ _ lastScore lastProb =
   MkSparseAction action lastScore lastProb
 
+{-# COMPILE AGDA2HS sampleSparseGo #-}
+
 sampleSparsemaxAff :
   Double -> List Double -> List Double -> SparseAction
 sampleSparsemaxAff uniform scores probabilities =
@@ -2101,10 +2116,14 @@ paramPairCount [] = zero
 paramPairCount (_ ∷ _ ∷ rest) = suc (paramPairCount rest)
 paramPairCount _ = zero
 
+{-# COMPILE AGDA2HS paramPairCount #-}
+
 scaleSparseScores : Double -> List Double -> List Double
 scaleSparseScores _ [] = []
 scaleSparseScores tau (q ∷ qs) =
   hsDivDouble q tau ∷ scaleSparseScores tau qs
+
+{-# COMPILE AGDA2HS scaleSparseScores #-}
 
 sparseExpectedActionValue : List Double -> List Double -> Double
 sparseExpectedActionValue [] _ = 0.0
@@ -2124,6 +2143,8 @@ initialParamStates _ _ = []
 
 
 
+{-# COMPILE AGDA2HS initialParamStates #-}
+
 -- A single pass computes exact quotient and remainder by twenty.
 divMod20 : Nat -> Nat × Nat
 divMod20 n = foldl advance (zero , zero) (natTokens n)
@@ -2133,6 +2154,8 @@ divMod20 n = foldl advance (zero , zero) (natTokens n)
       if remainder == 19
         then (quotient + 1 , zero)
         else (quotient , remainder + 1)
+
+{-# COMPILE AGDA2HS divMod20 #-}
 
 data SparseMask : Nat -> Nat -> Set where
   sparseMaskNil : SparseMask zero zero
