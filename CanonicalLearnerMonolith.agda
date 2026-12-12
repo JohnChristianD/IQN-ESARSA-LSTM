@@ -1073,35 +1073,35 @@ module ReflectedRewrite where
 
   tryCandidate : Nat -> Term -> TC ⊤
   tryCandidate index hole =
-    catchTC
+    Refl.catchTC
       (tryExact index hole)
-      (catchTC
+      (Refl.catchTC
         (tryResp index hole)
         (trySymResp index hole))
 
-  reverseTelescope : Telescope -> Telescope
-  reverseTelescope telescope = reverseAcc telescope []
+  reverseRefl.Telescope : Refl.Telescope -> Refl.Telescope
+  reverseRefl.Telescope telescope = reverseAcc telescope []
     where
-      reverseAcc : Telescope -> Telescope -> Telescope
+      reverseAcc : Refl.Telescope -> Refl.Telescope -> Refl.Telescope
       reverseAcc [] acc = acc
       reverseAcc (entry ∷ rest) acc = reverseAcc rest (entry ∷ acc)
 
-  searchContext : Nat -> Telescope -> Term -> TC ⊤
+  searchContext : Nat -> Refl.Telescope -> Term -> TC ⊤
   searchContext _ [] _ =
     typeError
       (strErr "reflectedRewrite: no local equality or quotient relation witness matches this goal" ∷ [])
   searchContext index (_ ∷ rest) hole =
-    catchTC
+    Refl.catchTC
       (tryCandidate index hole)
       (searchContext (suc index) rest hole)
 
   macro
     reflectedRewrite : Term -> TC ⊤
     reflectedRewrite hole =
-      workOnTypes
+      Refl.workOnTypes
         (withReconstructed True
           (Refl.getContext >>=R λ context ->
-            searchContext zero (reverseTelescope context) hole))
+            searchContext zero (reverseRefl.Telescope context) hole))
 
 open ReflectedRewrite public
 
