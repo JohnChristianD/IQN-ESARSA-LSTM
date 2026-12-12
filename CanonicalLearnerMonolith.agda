@@ -2203,6 +2203,80 @@ cotFuelAddCong refl refl = refl
   before ≡ after -> CotFuelSuc before ≡ CotFuelSuc after
 cotFuelSucCong refl = refl
 
+@0 cotFuelAddAssoc :
+  (left right rest : CotFuel) ->
+  cotFuelAdd (cotFuelAdd left right) rest ≡
+  cotFuelAdd left (cotFuelAdd right rest)
+cotFuelAddAssoc CotFuelZero right rest = refl
+cotFuelAddAssoc (CotFuelSuc left) right rest =
+  cotFuelSucCong (cotFuelAddAssoc left right rest)
+
+cotTapeQueueFuel : List CotTape -> CotFuel
+cotTapeQueueFuel [] = CotFuelZero
+cotTapeQueueFuel (tape ∷ queue) =
+  cotFuelAdd (cotTapeFuel tape) (cotTapeQueueFuel queue)
+
+cotTapeQueueStep : List CotTape -> List CotTape
+cotTapeQueueStep [] = []
+cotTapeQueueStep (TapeConst ∷ queue) = queue
+cotTapeQueueStep (TapeVar _ ∷ queue) = queue
+cotTapeQueueStep (TapeAdd left right ∷ queue) =
+  left ∷ right ∷ queue
+cotTapeQueueStep (TapeNeg child ∷ queue) = child ∷ queue
+cotTapeQueueStep (TapeMul left right _ _ ∷ queue) =
+  left ∷ right ∷ queue
+cotTapeQueueStep (TapeSigmoid child _ ∷ queue) = child ∷ queue
+cotTapeQueueStep (TapePufferCandidate child _ ∷ queue) = child ∷ queue
+
+@0 cotTapeQueueStepFuel :
+  (head : CotTape) (queue : List CotTape) ->
+  cotTapeQueueFuel (head ∷ queue) ≡
+  CotFuelSuc (cotTapeQueueFuel (cotTapeQueueStep (head ∷ queue)))
+cotTapeQueueStepFuel TapeConst queue = refl
+cotTapeQueueStepFuel (TapeVar _) queue = refl
+cotTapeQueueStepFuel (TapeAdd left right) queue =
+  cotFuelSucCong
+    (cotFuelAddAssoc (cotTapeFuel left) (cotTapeFuel right)
+      (cotTapeQueueFuel queue))
+cotTapeQueueStepFuel (TapeNeg child) queue = refl
+cotTapeQueueStepFuel (TapeMul left right _ _) queue =
+  cotFuelSucCong
+    (cotFuelAddAssoc (cotTapeFuel left) (cotTapeFuel right)
+      (cotTapeQueueFuel queue))
+cotTapeQueueStepFuel (TapeSigmoid child _) queue = refl
+cotTapeQueueStepFuel (TapePufferCandidate child _) queue = refl
+
+cotTapeQueueDrain : CotFuel -> List CotTape -> List CotTape
+cotTapeQueueDrain CotFuelZero queue = queue
+cotTapeQueueDrain (CotFuelSuc _) [] = []
+cotTapeQueueDrain (CotFuelSuc fuel) (head ∷ queue) =
+  cotTapeQueueDrain fuel (cotTapeQueueStep (head ∷ queue))
+
+@0 cotFuelSucInjective :
+  ∀ {before after : CotFuel} ->
+  CotFuelSuc before ≡ CotFuelSuc after -> before ≡ after
+cotFuelSucInjective refl = refl
+
+@0 cotTapeQueueDrainComplete :
+  (fuel : CotFuel) (queue : List CotTape) ->
+  @0 (fuel ≡ cotTapeQueueFuel queue) ->
+  cotTapeQueueDrain fuel queue ≡ []
+cotTapeQueueDrainComplete CotFuelZero [] refl = refl
+cotTapeQueueDrainComplete CotFuelZero (TapeConst ∷ queue) ()
+cotTapeQueueDrainComplete CotFuelZero (TapeVar _ ∷ queue) ()
+cotTapeQueueDrainComplete CotFuelZero (TapeAdd _ _ ∷ queue) ()
+cotTapeQueueDrainComplete CotFuelZero (TapeNeg _ ∷ queue) ()
+cotTapeQueueDrainComplete CotFuelZero (TapeMul _ _ _ _ ∷ queue) ()
+cotTapeQueueDrainComplete CotFuelZero (TapeSigmoid _ _ ∷ queue) ()
+cotTapeQueueDrainComplete CotFuelZero (TapePufferCandidate _ _ ∷ queue) ()
+cotTapeQueueDrainComplete (CotFuelSuc _) [] ()
+cotTapeQueueDrainComplete (CotFuelSuc fuel) (head ∷ queue) equality
+  with cotTapeQueueStepFuel head queue
+... | stepFuel =
+  cotTapeQueueDrainComplete fuel
+    (cotTapeQueueStep (head ∷ queue))
+    (cotFuelSucInjective (Metatheory.eqTrans equality stepFuel))
+
 record CotTapeResult : Set where
   no-eta-equality
   constructor MkCotTapeResult
