@@ -2,25 +2,30 @@
 --rewriting
 --confluence-check
 --no-eta-equality
---no-projection-like
---no-fast-reduce
 --erased-funext
 --erased-quotients
 --erased-propext
 --prop
+--no-projection-like
+--no-fast-reduce
+--sized-types
 #-}
 
 module CanonicalLearnerMonolith where
 
 open import Agda.Primitive using (Level ; lzero ; lsuc ; _⊔_ ; Prop) public
 open import Agda.Builtin.Equality.Rewrite public
-open import Agda.Builtin.Sigma public using (Σ) renaming (_,_ to _Σ,_)
-open import Agda.Builtin.String public using () renaming (String to ReflString)
+open import Agda.Builtin.Sigma using (Σ) renaming (_,_ to _Σ,_)
+open import Agda.Builtin.String using () renaming (String to ReflString)
 -- These imports provide erased function extensionality and set quotients.
 open import Agda.Builtin.Erased.Funext public
-open import Agda.Builtin.Erased.Quotient public
+import Agda.Builtin.Erased.Quotient
+import CanonicalLearnerQuotients
 open import Agda.Builtin.Erased.Propext public using (propext)
 open import Haskell.Prelude public
+open import Haskell.Prim.Thunk public hiding (↑_)
+import Agda.Builtin.Word
+
 -- Keep the runtime-relevant reflection surface explicit and collision-free.
 -- The local audit opens the complete API only inside its compile-time module.
 open import Agda.Builtin.Reflection public
@@ -34,10 +39,25 @@ open import Agda.Builtin.Reflection public
     ; Clause; clause; absurd-clause
     ; Definition; function; data-type; record-type; data-cons; axiom; prim-fun
     ; strErr
-    ; TC; bindTC; returnTC; unify; typeError; quoteTC; getDefinition; getType
+    ; TC; bindTC; returnTC; unify; typeError; quoteTC; getDefinition; getType; withReconstructed
     )
-  renaming (Type to ReflType; abs to reflAbs; pi to reflPi)
-import Agda.Builtin.Reflection as Refl
+module Refl = Agda.Builtin.Reflection
+
+-- Every directly used library is re-exported in full under a public module
+-- name. The unqualified imports below retain only collision-free conveniences;
+-- no library API is hidden: colliding names remain available qualified here.
+module PublicAgdaPrimitive = Agda.Primitive
+module PublicEqualityRewrite = Agda.Builtin.Equality.Rewrite
+module PublicBuiltinSigma = Agda.Builtin.Sigma
+module PublicBuiltinString = Agda.Builtin.String
+module PublicErasedFunext = Agda.Builtin.Erased.Funext
+module PublicErasedQuotient = Agda.Builtin.Erased.Quotient
+module PublicCanonicalLearnerQuotients = CanonicalLearnerQuotients
+module PublicErasedPropext = Agda.Builtin.Erased.Propext
+module PublicHaskellPrelude = Haskell.Prelude
+module PublicThunk = Haskell.Prim.Thunk
+module PublicBuiltinWord = Agda.Builtin.Word
+
 
 -- ============================================================================
 -- SECTION I. METATHEORY + METAPROGRAMMING (FOUNDATIONS)
@@ -65,56 +85,54 @@ ensureNonEmpty tokens = tokens
 
 {-# COMPILE AGDA2HS natLeBool #-}
 
-{-# FOREIGN AGDA2HS
-import qualified Prelude as RawPrelude
+-- Explicit duplicators for the scalar types admitted by the affine
+-- runtime. Their semantics are defined here, once, and extracted directly.
+dupInt : Int -> (Int × Int)
+dupInt x = x , x
 
-dupInt :: Int -> (Int, Int)
-dupInt x = (x, x)
-dupInteger :: Integer -> (Integer, Integer)
-dupInteger x = (x, x)
-dupNat :: Natural -> (Natural, Natural)
-dupNat x = (x, x)
-dupBool :: Bool -> (Bool, Bool)
-dupBool x = (x, x)
+dupInteger : Integer -> (Integer × Integer)
+dupInteger x = x , x
 
-hsDivDouble :: Double -> Double -> Double
-hsDivDouble = (RawPrelude./)
-hsExpDouble :: Double -> Double
-hsExpDouble = RawPrelude.exp
-hsLogDouble :: Double -> Double
-hsLogDouble = RawPrelude.log
-hsSqrtDouble :: Double -> Double
-hsSqrtDouble = RawPrelude.sqrt
+dupNat : Nat -> (Nat × Nat)
+dupNat x = x , x
 
-#-}
+dupBool : Bool -> (Bool × Bool)
+dupBool x = x , x
 
--- ============================================================================
--- SHARED AGDA2HS HOST PRELUDE (narrow primitive boundary; not a domain section)
--- ============================================================================
+@0 dupIntSpec : ∀ x -> dupInt x ≡ (x , x)
+dupIntSpec x = refl
 
-postulate
-  dupInt : Int -> (Int × Int)
-  dupInteger : Integer -> (Integer × Integer)
-  dupNat : Nat -> (Nat × Nat)
-  dupBool : Bool -> (Bool × Bool)
-  hsDivDouble : Double -> Double -> Double
-  hsExpDouble : Double -> Double
-  hsLogDouble : Double -> Double
-  hsSqrtDouble : Double -> Double
+@0 dupIntegerSpec : ∀ x -> dupInteger x ≡ (x , x)
+dupIntegerSpec x = refl
 
-  @0 dupIntSpec : ∀ x -> dupInt x ≡ (x , x)
-  @0 dupIntegerSpec : ∀ x -> dupInteger x ≡ (x , x)
-  @0 dupNatSpec : ∀ x -> dupNat x ≡ (x , x)
-  @0 dupBoolSpec : ∀ x -> dupBool x ≡ (x , x)
+@0 dupNatSpec : ∀ x -> dupNat x ≡ (x , x)
+dupNatSpec x = refl
 
-{-# COMPILE AGDA2HS dupInt existing-class #-}
-{-# COMPILE AGDA2HS dupInteger existing-class #-}
-{-# COMPILE AGDA2HS dupNat existing-class #-}
-{-# COMPILE AGDA2HS dupBool existing-class #-}
-{-# COMPILE AGDA2HS hsDivDouble existing-class #-}
-{-# COMPILE AGDA2HS hsExpDouble existing-class #-}
-{-# COMPILE AGDA2HS hsLogDouble existing-class #-}
-{-# COMPILE AGDA2HS hsSqrtDouble existing-class #-}
+@0 dupBoolSpec : ∀ x -> dupBool x ≡ (x , x)
+dupBoolSpec x = refl
+
+{-# COMPILE AGDA2HS dupInt #-}
+{-# COMPILE AGDA2HS dupInteger #-}
+{-# COMPILE AGDA2HS dupNat #-}
+{-# COMPILE AGDA2HS dupBool #-}
+
+-- Reuse Haskell.Prelude's Fractional and Floating instances for Double.
+hsDivDouble : Double -> Double -> Double
+hsDivDouble x y = Haskell.Prelude._/_ x y
+
+hsExpDouble : Double -> Double
+hsExpDouble = exp
+
+hsLogDouble : Double -> Double
+hsLogDouble = log
+
+hsSqrtDouble : Double -> Double
+hsSqrtDouble = sqrt
+
+{-# COMPILE AGDA2HS hsDivDouble #-}
+{-# COMPILE AGDA2HS hsExpDouble #-}
+{-# COMPILE AGDA2HS hsLogDouble #-}
+{-# COMPILE AGDA2HS hsSqrtDouble #-}
 
 
 
@@ -909,206 +927,6 @@ inductiveInvariantDC inv stepFn x0 initOk stepOk seqFn eq0 eqStep (suc n) =
     (stepOk (seqFn n)
       (inductiveInvariantDC inv stepFn x0 initOk stepOk seqFn eq0 eqStep n))
 
--- Lift a representative-level function once. qrec discharges every later
--- representative-independence proof from this single respectfulness premise.
-@0 quotientConstantTransport :
-  ∀ {a b : Level} {A : Set a} {B : Set b} {x y : A} ->
-  (p : x ≡ y) -> (v : B) ->
-  subst (λ _ -> B) p v ≡ v
-quotientConstantTransport refl _ = refl
-
-@0 quotientEqTrans :
-  ∀ {b : Level} {B : Set b} {x y z : B} ->
-  x ≡ y -> y ≡ z -> x ≡ z
-quotientEqTrans refl yz = yz
-
-@0 quotientLift :
-  ∀ {a r b : Level} {A : Set a} {@0 R : A -> A -> Set r} {B : Set b} ->
-  (f : A -> B) ->
-  @0 Is-set B ->
-  @0 (∀ {x y} -> R x y -> f x ≡ f y) ->
-  A / R -> B
-quotientLift f setB respects =
-  qrec (λ _ -> _) f
-    (λ {x} {y} rel ->
-      quotientEqTrans (quotientConstantTransport (resp rel) (f x)) (respects rel))
-    (λ _ -> setB)
-
-@0 quotientLiftPoint :
-  ∀ {a r b : Level} {A : Set a} {@0 R : A -> A -> Set r} {B : Set b} ->
-  (f : A -> B) -> (@0 setB : Is-set B) ->
-  (@0 respects : ∀ {x y} -> R x y -> f x ≡ f y) ->
-  (x : A) -> quotientLift f setB respects [ x ] ≡ f x
-quotientLiftPoint f setB respects x = refl
-
-
-
--- Equality symmetry remains an erased proof-level operation.
-@0 quotientEqSym :
-  ∀ {b : Level} {B : Set b} {x y : B} ->
-  x ≡ y -> y ≡ x
-quotientEqSym refl = refl
-
--- Reflected representative rewriting.
---
--- The macro searches the local telescope for either:
---   * a proof of the requested equality itself;
---   * a representative relation proof r, yielding resp r; or
---   * the reverse of resp r.
---
--- Every candidate is checked against the actual goal by Agda's kernel.
--- Reflection only builds candidates; it does not trust syntactic matching
--- or introduce a new equality principle.
-module ReflectedRewrite where
-
-  private
-    instance
-      iIsStringRefl : IsString ReflString
-      iIsStringRefl .IsString.Constraint _ = ⊤
-      iIsStringRefl .IsString.fromString s = s
-
-  open import Agda.Builtin.Reflection
-    renaming (Type to ReflType; abs to reflAbs; pi to reflPi)
-
-  infixl 1 _>>=R_
-  _>>=R_ :
-    ∀ {a b : Level} {A : Set a} {B : Set b} ->
-    TC A -> (A -> TC B) -> TC B
-  _>>=R_ = bindTC
-
-  -- Make the erased quotient relation explicit in the reflected spine.
-  -- This avoids asking Agda to infer an erased relation parameter from
-  -- quotient equality, where that information is intentionally irrelevant.
-  @0 quotientRespExplicit :
-    ∀ {a r : Level} {A : Set a} ->
-    (@0 R : A -> A -> Set r) -> (x y : A) ->
-    R x y -> [ x ] ≡ [ y ]
-  quotientRespExplicit {A = A} R x y relation =
-    resp {A = A} {R = R} {x = x} {y = y} relation
-
-  reverseArgs : List (Arg Term) -> List (Arg Term)
-  reverseArgs args = reverseAcc args []
-    where
-      reverseAcc :
-        List (Arg Term) -> List (Arg Term) -> List (Arg Term)
-      reverseAcc [] acc = acc
-      reverseAcc (arg info term ∷ rest) acc =
-        reverseAcc rest (arg info term ∷ acc)
-
-  isVisible : ArgInfo -> Bool
-  isVisible (arg-info visible _) = True
-  isVisible (arg-info hidden _) = False
-  isVisible (arg-info instance′ _) = False
-
-  applyExplicit : Name -> List Term -> ReflType -> Term
-  applyExplicit fn explicitArgs ty = def fn (collect ty explicitArgs [])
-    where
-      collect :
-        ReflType -> List Term -> List (Arg Term) -> List (Arg Term)
-      collect (reflPi (arg info _) (reflAbs _ codomain)) supplied revArgs
-        with isVisible info | supplied
-      ... | True  | [] =
-        collect codomain [] (arg info unknown ∷ revArgs)
-      ... | True  | term ∷ terms =
-        collect codomain terms (arg info term ∷ revArgs)
-      ... | False | _ =
-        collect codomain supplied (arg info unknown ∷ revArgs)
-      collect _ _ revArgs = reverseArgs revArgs
-
-  applyByName : Name -> List Term -> TC Term
-  applyByName fn args =
-    withReconstructed True (getType fn) >>=R λ ty ->
-      returnTC (applyExplicit fn args ty)
-
-  respTermFromType : Nat -> Term -> TC Term
-  respTermFromType index (var relationIndex (arg _ x ∷ arg _ y ∷ [])) =
-    applyByName (quote quotientRespExplicit)
-      (var relationIndex [] ∷ x ∷ y ∷ var index [] ∷ [])
-  respTermFromType index (def relationName (arg _ x ∷ arg _ y ∷ [])) =
-    applyByName (quote quotientRespExplicit)
-      (def relationName [] ∷ x ∷ y ∷ var index [] ∷ [])
-  respTermFromType index (con relationName (arg _ x ∷ arg _ y ∷ [])) =
-    applyByName (quote quotientRespExplicit)
-      (con relationName [] ∷ x ∷ y ∷ var index [] ∷ [])
-  respTermFromType _ _ =
-    typeError
-      (strErr "reflectedRewrite: witness type is not a binary relation application" ∷ [])
-
-  respTerm : Nat -> TC Term
-  respTerm index =
-    inferType (var index []) >>=R λ witnessType ->
-      respTermFromType index witnessType
-
-  solveWith : Term -> Term -> TC ⊤
-  solveWith candidate hole =
-    withReconstructed True
-      (inferType hole >>=R λ target ->
-       checkType candidate target >>=R λ checked ->
-       unify hole checked)
-
-
-  tryExact : Nat -> Term -> TC ⊤
-  tryExact index hole =
-    solveWith (var index []) hole
-
-  tryResp : Nat -> Term -> TC ⊤
-  tryResp index hole =
-    respTerm index >>=R λ candidate ->
-      solveWith candidate hole
-
-  trySymResp : Nat -> Term -> TC ⊤
-  trySymResp index hole =
-    respTerm index >>=R λ candidate ->
-      applyByName (quote quotientEqSym) (candidate ∷ []) >>=R λ reversed ->
-        solveWith reversed hole
-
-  tryCandidate : Nat -> Term -> TC ⊤
-  tryCandidate index hole =
-    catchTC
-      (tryExact index hole)
-      (catchTC
-        (tryResp index hole)
-        (trySymResp index hole))
-
-  reverseTelescope : Telescope -> Telescope
-  reverseTelescope telescope = reverseAcc telescope []
-    where
-      reverseAcc : Telescope -> Telescope -> Telescope
-      reverseAcc [] acc = acc
-      reverseAcc (entry ∷ rest) acc = reverseAcc rest (entry ∷ acc)
-
-  searchContext : Nat -> Telescope -> Term -> TC ⊤
-  searchContext _ [] _ =
-    typeError
-      (strErr "reflectedRewrite: no local equality or quotient relation witness matches this goal" ∷ [])
-  searchContext index (_ ∷ rest) hole =
-    catchTC
-      (tryCandidate index hole)
-      (searchContext (suc index) rest hole)
-
-  macro
-    reflectedRewrite : Term -> TC ⊤
-    reflectedRewrite hole =
-      workOnTypes
-        (withReconstructed True
-          (getContext >>=R λ context ->
-            searchContext zero (reverseTelescope context) hole))
-
-open ReflectedRewrite public
-
--- Regression checks: forward and reverse representative witnesses both
--- elaborate through the builtin quotient constructor's erased resp proof.
-@0 reflectedRewriteForwardCheck :
-  ∀ {a r : Level} {A : Set a} {@0 R : A -> A -> Set r} {x y : A} ->
-  R x y -> [ x ] ≡ [ y ]
-reflectedRewriteForwardCheck relation = reflectedRewrite
-
-@0 reflectedRewriteBackwardCheck :
-  ∀ {a r : Level} {A : Set a} {@0 R : A -> A -> Set r} {x y : A} ->
-  R y x -> [ x ] ≡ [ y ]
-reflectedRewriteBackwardCheck relation = reflectedRewrite
-
-
 -- Dependent choice over an arbitrary explicitly indexed family.
 -- This is witness projection, not a set-theoretic choice postulate.
 acChoice : ∀ {A : Set} {B : A -> Set} {R : ∀ x -> B x -> Set} ->
@@ -1168,40 +986,31 @@ split2Spec duplicate duplicateSpec x k =
 
 
 -- ============================================================================
+-- ============================================================================
 -- SECTION II. PHILOX4X32-10
 --
--- Pure Agda specification of Random123 Philox4x32-10. Arithmetic is performed
--- in Nat, with every word explicitly truncated to 32 bits. This gives Agda a
--- reducible specification and keeps the Haskell extraction on the same code.
+-- Pure Agda specification of Random123 Philox4x32-10. Each 32-bit lane is
+-- carried by Agda2HS-supported Word64; the lane invariant is maintained by
+-- word32. Missing bitwise operations remain ordinary Agda functions.
 -- The 128-bit counter is addressed directly; RandomGen.split is not involved.
 -- ============================================================================
 
+word32 : Nat -> Word
+word32 value =
+  fromInteger (Haskell.Prelude.Integer.pos (mod value 4294967296))
+
+word32Nat : Word -> Nat
+word32Nat value with Haskell.Prelude.wordToInteger value
+... | Haskell.Prelude.Integer.pos natural = natural
+... | Haskell.Prelude.Integer.negsuc _ = zero
+
+{-# COMPILE AGDA2HS word32Nat #-}
+
 word32Half : Nat -> Nat
-word32Half zero = zero
-word32Half (suc zero) = zero
-word32Half (suc (suc n)) = suc (word32Half n)
+word32Half value = div value 2
 
 word32Odd : Nat -> Bool
-word32Odd zero = False
-word32Odd (suc zero) = True
-word32Odd (suc (suc n)) = word32Odd n
-
-word32Bits : Nat -> Nat -> Nat -> Nat
-word32Bits zero _ _ = zero
-word32Bits (suc fuel) value place =
-  split2 dupNat value (\ valueBit valueShift ->
-    split2 dupNat place (\ placeBit placeDouble ->
-      split2 dupNat placeDouble (\ placeDoubleLeft placeDoubleRight ->
-        (if word32Odd valueBit then placeBit else zero) +
-        word32Bits fuel (word32Half valueShift)
-          (placeDoubleLeft + placeDoubleRight))))
-
-word32 : Nat -> Nat
-word32 value = word32Bits 32 value 1
-
-word32Drop : Nat -> Nat -> Nat
-word32Drop zero value = value
-word32Drop (suc fuel) value = word32Drop fuel (word32Half value)
+word32Odd value = mod value 2 == 1
 
 xorBit32 : Bool -> Bool -> Bool
 xorBit32 False False = False
@@ -1209,69 +1018,101 @@ xorBit32 False True = True
 xorBit32 True False = True
 xorBit32 True True = False
 
-xorBits32 : Nat -> Nat -> Nat -> Nat -> Nat
-xorBits32 zero _ _ _ = zero
-xorBits32 (suc fuel) left right place =
-  split2 dupNat left (\ leftBit leftShift ->
-    split2 dupNat right (\ rightBit rightShift ->
-      split2 dupNat place (\ placeBit placeDouble ->
-        split2 dupNat placeDouble (\ placeDoubleLeft placeDoubleRight ->
-          (if xorBit32 (word32Odd leftBit) (word32Odd rightBit)
-            then placeBit else zero) +
-          xorBits32 fuel (word32Half leftShift) (word32Half rightShift)
-            (placeDoubleLeft + placeDoubleRight)))))
+xorWord32Step32 :
+  Nat × (Nat × (Nat × Nat)) ->
+  Nat ->
+  Nat × (Nat × (Nat × Nat))
+xorWord32Step32 (acc , (left , (right , place))) _ =
+  let (leftQuotient , leftBit) = divMod left 2
+      (rightQuotient , rightBit) = divMod right 2
+      bit = xorBit32 (leftBit == 1) (rightBit == 1)
+      contribution = if bit then place else 0
+  in (acc + contribution ,
+      (leftQuotient , (rightQuotient , place + place)))
 
-xorWord32 : Nat -> Nat -> Nat
+xorWord32 : Word -> Word -> Word
 xorWord32 left right =
-  word32 (xorBits32 32 (word32 left) (word32 right) 1)
+  let (result , _) =
+        foldl' xorWord32Step32
+          (0 , (word32Nat (word32 (word32Nat left)) ,
+                (word32Nat (word32 (word32Nat right)) , 1)))
+          (enumFromTo 0 31)
+  in word32 result
 
-philoxMulHiLo32 : Nat -> Nat -> Nat × Nat
+philoxMulHiLo32 : Word -> Word -> Word × Word
 philoxMulHiLo32 left right =
-  let product = word32 left * word32 right
-  in split2 dupNat product (\ highProduct lowProduct ->
-       (word32 (word32Drop 32 highProduct), word32 lowProduct))
+  let product = mulWord (word32 (word32Nat left))
+                       (word32 (word32Nat right))
+      (high , low) = divMod (word32Nat product) 4294967296
+  in (word32 high , word32 low)
 
 philoxRound32 :
-  Nat -> Nat -> Nat ->
-  Nat × (Nat × (Nat × Nat)) ->
-  Nat × (Nat × (Nat × Nat))
+  Word -> Word -> Nat ->
+  Word × (Word × (Word × Word)) ->
+  Word × (Word × (Word × Word))
 philoxRound32 key0 key1 round (c0 , (c1 , (c2 , c3))) =
   split2 dupNat round (\ round0 round1 ->
-    let roundKey0 = word32 (key0 + 2654435769 * round0)
-        roundKey1 = word32 (key1 + 3144134277 * round1)
-    in withPair (philoxMulHiLo32 c0 3528531795) (\ hi0 lo0 ->
-       withPair (philoxMulHiLo32 c2 3449720151) (\ hi1 lo1 ->
+    let roundKey0 = word32 (word32Nat key0 + 2654435769 * round0)
+        roundKey1 = word32 (word32Nat key1 + 3144134277 * round1)
+    in withPair (philoxMulHiLo32 c0 (word32 3528531795)) (\ hi0 lo0 ->
+       withPair (philoxMulHiLo32 c2 (word32 3449720151)) (\ hi1 lo1 ->
          (xorWord32 (xorWord32 hi1 c1) roundKey0 ,
            (lo1 ,
              (xorWord32 (xorWord32 hi0 c3) roundKey1 , lo0))))))
 
+philoxRoundStep32 :
+  Word -> Word ->
+  Nat × (Word × (Word × (Word × Word))) ->
+  Nat ->
+  Nat × (Word × (Word × (Word × Word)))
+philoxRoundStep32 key0 key1 (round , counter) _ =
+  (round + 1 , philoxRound32 key0 key1 round counter)
+
 philoxRounds32 :
-  Nat -> Nat -> Nat -> Nat ->
-  Nat × (Nat × (Nat × Nat)) ->
-  Nat × (Nat × (Nat × Nat))
-philoxRounds32 zero _ _ _ counter = counter
-philoxRounds32 (suc fuel) key0 key1 round counter =
-  split2 dupNat key0 (\ nextKey0 roundKey0 ->
-    split2 dupNat key1 (\ nextKey1 roundKey1 ->
-      split2 dupNat round (\ nextRound currentRound ->
-        philoxRounds32 fuel nextKey0 nextKey1 (suc nextRound)
-          (philoxRound32 roundKey0 roundKey1 currentRound counter))))
+  Nat -> Word -> Word -> Nat ->
+  Word × (Word × (Word × Word)) ->
+  Word × (Word × (Word × Word))
+philoxRounds32 rounds key0 key1 round counter =
+  if rounds == 0 then counter
+  else
+    snd (foldl' (philoxRoundStep32 key0 key1)
+      (round , counter) (enumFromTo 1 rounds))
 
 philox4x32Core :
-  Nat -> Nat -> Nat -> Nat -> Nat -> Nat ->
-  Nat × (Nat × (Nat × Nat))
+  Word -> Word -> Word -> Word -> Word -> Word ->
+  Word × (Word × (Word × Word))
 philox4x32Core key0 key1 c0 c1 c2 c3 =
-  philoxRounds32 10 (word32 key0) (word32 key1) 0
-    (word32 c0 , (word32 c1 , (word32 c2 , word32 c3)))
+  philoxRounds32 10
+    (word32 (word32Nat key0))
+    (word32 (word32Nat key1)) 0
+    (word32 (word32Nat c0) ,
+      (word32 (word32Nat c1) ,
+        (word32 (word32Nat c2) , word32 (word32Nat c3))))
 
-intToWord32 : Int -> Nat
+{-# COMPILE AGDA2HS word32 #-}
+{-# COMPILE AGDA2HS word32Half #-}
+{-# COMPILE AGDA2HS word32Odd #-}
+{-# COMPILE AGDA2HS xorBit32 #-}
+{-# COMPILE AGDA2HS xorWord32Step32 #-}
+{-# COMPILE AGDA2HS xorWord32 #-}
+{-# COMPILE AGDA2HS philoxMulHiLo32 #-}
+{-# COMPILE AGDA2HS philoxRound32 #-}
+{-# COMPILE AGDA2HS philoxRoundStep32 #-}
+{-# COMPILE AGDA2HS philoxRounds32 #-}
+{-# COMPILE AGDA2HS philox4x32Core #-}
+
+intToWord32 : Int -> Word
 intToWord32 value = word32 (unsafeIntToNat value)
 
-philoxWord32ToInt : Nat -> Int
-philoxWord32ToInt value = Haskell.Prelude.integerToInt (Haskell.Prelude.Integer.pos (word32 value))
+{-# COMPILE AGDA2HS intToWord32 #-}
+
+philoxWord32ToInt : Word -> Int
+philoxWord32ToInt value =
+  Haskell.Prelude.integerToInt
+    (Haskell.Prelude.Integer.pos (word32Nat value))
 
 philoxWordsToInt :
-  Nat × (Nat × (Nat × Nat)) ->
+  Word × (Word × (Word × Word)) ->
   Int × (Int × (Int × Int))
 philoxWordsToInt (w0 , (w1 , (w2 , w3))) =
   (philoxWord32ToInt w0 ,
@@ -1291,7 +1132,6 @@ philox4x32Ten key0 key1 c0 c1 c2 c3 =
 {-# COMPILE AGDA2HS philoxWordsToInt #-}
 {-# COMPILE AGDA2HS philox4x32Ten #-}
 
--- ============================================================================ 
 -- SECTION III. RNN LEARNER + ITERATIVE CHAD RUNTIME
 -- ============================================================================
 
@@ -1301,29 +1141,29 @@ philox4x32Ten key0 key1 c0 c1 c2 c3 =
 
 -- The first Philox lane is uniform on [0,1); its centered form is uniform
 -- on [-1,1). Conversion to Double is exact for all 32-bit lane values.
-philoxWord32UnitDouble : Nat -> Double
+philoxWord32UnitDouble : Word -> Double
 philoxWord32UnitDouble value =
-  primFloatTimes (primNatToFloat (word32 value))
+  primFloatTimes (primNatToFloat (word32Nat value))
     2.3283064365386962890625e-10
 
-philoxWord32CenteredDouble : Nat -> Double
+philoxWord32CenteredDouble : Word -> Double
 philoxWord32CenteredDouble value =
   primFloatMinus
-    (primFloatTimes (primNatToFloat (word32 value))
+    (primFloatTimes (primNatToFloat (word32Nat value))
       4.656612873077392578125e-10)
     1.0
 
-philoxFirstNat : Nat × (Nat × (Nat × Nat)) -> Nat
-philoxFirstNat (first , _) = first
+philoxFirstWord : Word × (Word × (Word × Word)) -> Word
+philoxFirstWord (first , _) = first
 
-philoxSecondNat : Nat × (Nat × (Nat × Nat)) -> Nat
-philoxSecondNat (_ , (second , _)) = second
+philoxSecondWord : Word × (Word × (Word × Word)) -> Word
+philoxSecondWord (_ , (second , _)) = second
 
 philoxFirstUnit :
   Int -> Int -> Nat -> Nat -> Nat -> Nat -> Double
 philoxFirstUnit key0 key1 episode stepIndex site block =
   philoxWord32UnitDouble
-    (philoxFirstNat
+    (philoxFirstWord
       (philox4x32Core
         (intToWord32 key0) (intToWord32 key1)
         (word32 episode) (word32 stepIndex)
@@ -1333,7 +1173,7 @@ philoxFirstCentered :
   Int -> Int -> Nat -> Nat -> Nat -> Nat -> Double
 philoxFirstCentered key0 key1 episode stepIndex site block =
   philoxWord32CenteredDouble
-    (philoxFirstNat
+    (philoxFirstWord
       (philox4x32Core
         (intToWord32 key0) (intToWord32 key1)
         (word32 episode) (word32 stepIndex)
@@ -1346,13 +1186,13 @@ philoxFirstTwoCentered key0 key1 episode stepIndex site block =
         (intToWord32 key0) (intToWord32 key1)
         (word32 episode) (word32 stepIndex)
         (word32 site) (word32 block)
-  in (philoxWord32CenteredDouble (philoxFirstNat words) ,
-      philoxWord32CenteredDouble (philoxSecondNat words))
+  in (philoxWord32CenteredDouble (philoxFirstWord words) ,
+      philoxWord32CenteredDouble (philoxSecondWord words))
 
 {-# COMPILE AGDA2HS philoxWord32UnitDouble #-}
 {-# COMPILE AGDA2HS philoxWord32CenteredDouble #-}
-{-# COMPILE AGDA2HS philoxFirstNat #-}
-{-# COMPILE AGDA2HS philoxSecondNat #-}
+{-# COMPILE AGDA2HS philoxFirstWord #-}
+{-# COMPILE AGDA2HS philoxSecondWord #-}
 {-# COMPILE AGDA2HS philoxFirstUnit #-}
 {-# COMPILE AGDA2HS philoxFirstCentered #-}
 {-# COMPILE AGDA2HS philoxFirstTwoCentered #-}
@@ -1378,17 +1218,32 @@ appendList [] ys = ys
 appendList (x ∷ xs) ys = x ∷ appendList xs ys
 
 listZerosDouble : Nat -> List Double
-listZerosDouble zero = []
-listZerosDouble (suc n) = 0.0 ∷ listZerosDouble n
+listZerosDouble n = map (λ _ -> 0.0) (enumFromTo 1 n)
 
 listSumDouble : List Double -> Double
 listSumDouble [] = 0.0
 listSumDouble (x ∷ xs) = x + listSumDouble xs
 
 listAtDouble : Nat -> Double -> List Double -> Double
-listAtDouble _ fallback [] = fallback
-listAtDouble zero fallback (x ∷ xs) = x
-listAtDouble (suc n) fallback (_ ∷ xs) = listAtDouble n fallback xs
+listAtDouble index fallback values =
+  snd (foldl' advance (values , fallback) (enumFromTo 0 index))
+  where
+    advance : List Double × Double -> Nat -> List Double × Double
+    advance ([] , result) _ = ([] , result)
+    advance ((value ∷ rest) , result) position =
+      if position == index then (rest , value) else (rest , result)
+
+{-# COMPILE AGDA2HS absAff #-}
+{-# COMPILE AGDA2HS signAff #-}
+{-# COMPILE AGDA2HS minDouble #-}
+{-# COMPILE AGDA2HS maxDouble #-}
+{-# COMPILE AGDA2HS appendList #-}
+{-# COMPILE AGDA2HS listZerosDouble #-}
+{-# COMPILE AGDA2HS listSumDouble #-}
+{-# COMPILE AGDA2HS listAtDouble #-}
+{-# COMPILE AGDA2HS dropFour #-}
+{-# COMPILE AGDA2HS dropNine #-}
+{-# COMPILE AGDA2HS ensureNonEmpty #-}
 
 record Hyper : Set where
   no-eta-equality; pattern
@@ -1618,14 +1473,13 @@ modelNoiseVector key0 key1 episode stepIndex site actionCount anti =
 optimizerNoiseList :
   Int -> Int -> Nat -> Nat -> Nat -> Bool -> Nat -> List Double
 optimizerNoiseList key0 key1 episode stepIndex site anti count =
-  go zero count
+  reverse (snd (foldl' addNoise (0 , []) (enumFromTo 1 count)))
   where
-    go : Nat -> Nat -> List Double
-    go index zero = []
-    go index (suc remaining) =
+    addNoise : Nat × List Double -> Nat -> Nat × List Double
+    addNoise (index , values) _ =
       let uniform = philoxFirstCentered key0 key1 episode stepIndex site index
           noise = if anti then 0.0 - uniform else uniform
-      in noise ∷ go (suc index) remaining
+      in (suc index , noise ∷ values)
 
 uniformForPolicy :
   Int -> Int -> Nat -> Nat -> Nat -> Bool -> Double
@@ -1653,8 +1507,10 @@ data CotIndex : Set where
 {-# COMPILE AGDA2HS CotIndex #-}
 
 cotIndexOfNat : Nat -> CotIndex
-cotIndexOfNat zero = CotIndexZero
-cotIndexOfNat (suc n) = CotIndexSuc (cotIndexOfNat n)
+cotIndexOfNat n =
+  foldl' (λ index _ -> CotIndexSuc index) CotIndexZero (enumFromTo 1 n)
+
+{-# COMPILE AGDA2HS cotIndexOfNat #-}
 
 data CotExpr : Set where
   CotConst : Double -> CotExpr
@@ -1687,6 +1543,8 @@ data CotFuel : Set where
 cotFuelAdd : CotFuel -> CotFuel -> CotFuel
 cotFuelAdd CotFuelZero b = b
 cotFuelAdd (CotFuelSuc a) b = CotFuelSuc (cotFuelAdd a b)
+
+{-# COMPILE AGDA2HS cotFuelAdd #-}
 
 data CotTapeResult : Set where
   MkCotTapeResult : CotTape -> CotFuel -> Double -> CotTapeResult
@@ -1732,6 +1590,8 @@ cotTape (CotPufferCandidate expr) =
 cotZeros : List Double -> List Double
 cotZeros [] = []
 cotZeros (_ ∷ xs) = 0.0 ∷ cotZeros xs
+
+{-# COMPILE AGDA2HS cotZeros #-}
 
 cotangentAccumulate : CotIndex -> Double -> List Double -> List Double
 cotangentAccumulate _ _ [] = []
@@ -1810,12 +1670,18 @@ paramWeights (mu ∷ sigma ∷ rest) =
     withParam sigma (λ wSigma _ _ -> wMu ∷ wSigma ∷ paramWeights rest))
 paramWeights _ = []
 
+{-# COMPILE AGDA2HS paramWeights #-}
+
 cotIndexAtParam : Nat -> CotIndex
 cotIndexAtParam n = cotIndexOfNat n
+
+{-# COMPILE AGDA2HS cotIndexAtParam #-}
 
 cotParamValue : Nat -> List ParamState -> Double
 cotParamValue index params =
   listAtDouble index 0.0 (paramWeights params)
+
+{-# COMPILE AGDA2HS cotParamValue #-}
 
 cotNoisyWeight : Nat -> Double -> List ParamState -> CotExpr
 cotNoisyWeight index noise params =
@@ -1828,8 +1694,12 @@ cotNoisyWeight index noise params =
        (CotMul (CotVar (cotIndexAtParam sigmaIndex) sigmaValue)
          (CotConst noise))
 
+{-# COMPILE AGDA2HS cotNoisyWeight #-}
+
 cotFrameNoise : Nat -> List Double -> Double
 cotFrameNoise index noise = listAtDouble index 0.0 noise
+
+{-# COMPILE AGDA2HS cotFrameNoise #-}
 
 cotEncoderExpr :
   List ParamState -> MinGruFrame -> CotExpr
@@ -1842,6 +1712,8 @@ cotEncoderExpr params frame =
         (CotMul (cotNoisyWeight 1 (cotFrameNoise 1 noise) params)
           (CotConst x1)))
       (cotNoisyWeight 2 (cotFrameNoise 2 noise) params))
+
+{-# COMPILE AGDA2HS cotEncoderExpr #-}
 
 cotMinGruStateStepExpr :
   List ParamState -> MinGruFrame -> CotExpr -> CotExpr
@@ -1863,12 +1735,16 @@ cotMinGruStateStepExpr params frame previous =
     in CotAdd previous
          (CotMul gate (CotAdd candidate (CotNeg previous))))
 
+{-# COMPILE AGDA2HS cotMinGruStateStepExpr #-}
+
 minGruSequenceStateFrom :
   List ParamState -> CotExpr -> List MinGruFrame -> CotExpr
 minGruSequenceStateFrom _ state [] = state
 minGruSequenceStateFrom params state (frame ∷ frames) =
   minGruSequenceStateFrom params
     (cotMinGruStateStepExpr params frame state) frames
+
+{-# COMPILE AGDA2HS minGruSequenceStateFrom #-}
 
 minGruSequenceStateExpr :
   List ParamState -> List MinGruFrame -> CotExpr
@@ -1882,6 +1758,8 @@ splitLastMinGruFrame (frame ∷ []) = ([] , frame)
 splitLastMinGruFrame (frame ∷ frames) =
   withPair (splitLastMinGruFrame frames) (λ prefix last ->
     (frame ∷ prefix , last))
+
+{-# COMPILE AGDA2HS splitLastMinGruFrame #-}
 
 minGruSequenceOutputExpr :
   List ParamState -> List MinGruFrame -> CotExpr
@@ -1931,6 +1809,8 @@ minGruSequenceQExpr params frames action =
 evalCotExpr : CotExpr -> Double
 evalCotExpr expression =
   withCotTapeResult (cotTape expression) (λ _ _ value -> value)
+
+{-# COMPILE AGDA2HS evalCotExpr #-}
 
 minGruSequenceQValue :
   List ParamState -> List MinGruFrame -> Nat -> Double
@@ -1996,21 +1876,29 @@ sparseThresholdDesc total support (x ∷ xs) =
               hsDivDouble (total - 1.0) (primNatToFloat support)
             else 0.0
 
+{-# COMPILE AGDA2HS sparseThresholdDesc #-}
+
 sparseRawProbs : Double -> List Double -> List Double
 sparseRawProbs _ [] = []
 sparseRawProbs tau (q ∷ qs) =
   maxDouble 0.0 (q - tau) ∷ sparseRawProbs tau qs
+
+{-# COMPILE AGDA2HS sparseRawProbs #-}
 
 scaleSparseProbs : Double -> List Double -> List Double
 scaleSparseProbs _ [] = []
 scaleSparseProbs total (p ∷ ps) =
   hsDivDouble p total ∷ scaleSparseProbs total ps
 
+{-# COMPILE AGDA2HS scaleSparseProbs #-}
+
 addSparseResidual : Double -> List Double -> List Double
 addSparseResidual _ [] = []
 addSparseResidual residual (p ∷ ps) =
   if p > 0.0 then (p + residual) ∷ ps
   else p ∷ addSparseResidual residual ps
+
+{-# COMPILE AGDA2HS addSparseResidual #-}
 
 normalizeSparseProbs : List Double -> List Double
 normalizeSparseProbs [] = []
@@ -2022,6 +1910,8 @@ normalizeSparseProbs (first ∷ rest) =
        let scaled = scaleSparseProbs total raw
            residual = 1.0 - listSumDouble scaled
        in addSparseResidual residual scaled
+
+{-# COMPILE AGDA2HS normalizeSparseProbs #-}
 
 sparsemaxProbsAff : List Double -> List Double
 sparsemaxProbsAff [] = []
@@ -2037,9 +1927,7 @@ sparsemaxProbsAff scores =
 sampleSparseGo :
   List Double -> List Double -> Nat -> Double -> Double ->
   Double -> Double -> SparseAction
-sampleSparseGo [] [] zero _ _ lastScore lastProb =
-  MkSparseAction zero lastScore lastProb
-sampleSparseGo [] [] (suc action) _ _ lastScore lastProb =
+sampleSparseGo [] [] action _ _ lastScore lastProb =
   MkSparseAction action lastScore lastProb
 sampleSparseGo (score ∷ scores) (prob ∷ probs)
   action uniform cumulative lastScore lastProb =
@@ -2047,10 +1935,10 @@ sampleSparseGo (score ∷ scores) (prob ∷ probs)
   in if uniform < nextCumulative then MkSparseAction action score prob
      else sampleSparseGo scores probs (action + 1)
             uniform nextCumulative score prob
-sampleSparseGo _ _ zero _ _ lastScore lastProb =
-  MkSparseAction zero lastScore lastProb
-sampleSparseGo _ _ (suc action) _ _ lastScore lastProb =
+sampleSparseGo _ _ action _ _ lastScore lastProb =
   MkSparseAction action lastScore lastProb
+
+{-# COMPILE AGDA2HS sampleSparseGo #-}
 
 sampleSparsemaxAff :
   Double -> List Double -> List Double -> SparseAction
@@ -2064,10 +1952,14 @@ paramPairCount [] = zero
 paramPairCount (_ ∷ _ ∷ rest) = suc (paramPairCount rest)
 paramPairCount _ = zero
 
+{-# COMPILE AGDA2HS paramPairCount #-}
+
 scaleSparseScores : Double -> List Double -> List Double
 scaleSparseScores _ [] = []
 scaleSparseScores tau (q ∷ qs) =
   hsDivDouble q tau ∷ scaleSparseScores tau qs
+
+{-# COMPILE AGDA2HS scaleSparseScores #-}
 
 sparseExpectedActionValue : List Double -> List Double -> Double
 sparseExpectedActionValue [] _ = 0.0
@@ -2087,6 +1979,8 @@ initialParamStates _ _ = []
 
 
 
+{-# COMPILE AGDA2HS initialParamStates #-}
+
 -- A single pass computes exact quotient and remainder by twenty.
 divMod20 : Nat -> Nat × Nat
 divMod20 n = foldl advance (zero , zero) (natTokens n)
@@ -2097,57 +1991,77 @@ divMod20 n = foldl advance (zero , zero) (natTokens n)
         then (quotient + 1 , zero)
         else (quotient , remainder + 1)
 
-data SparseMask : Nat -> Nat -> Set where
-  sparseMaskNil : SparseMask zero zero
-  sparseMaskDrop : ∀ {n k} -> SparseMask n k -> SparseMask (suc n) k
-  sparseMaskKeep : ∀ {n k} -> SparseMask n k -> SparseMask (suc n) (suc k)
+{-# COMPILE AGDA2HS divMod20 #-}
+
+data SparseMask : Set where
+  SparseMaskNil : SparseMask
+  SparseMaskDrop : SparseMask -> SparseMask
+  SparseMaskKeep : SparseMask -> SparseMask
 
 {-# COMPILE AGDA2HS SparseMask #-}
 
-data SparseMaskResult (n k : Nat) : Set where
-  sparseMaskReady : SparseMask n k -> SparseMaskResult n k
-  sparseMaskUnavailable : SparseMaskResult n k
-
-{-# COMPILE AGDA2HS SparseMaskResult #-}
-
-sparseMaskBits : ∀ {n k} -> SparseMask n k -> List Bool
-sparseMaskBits sparseMaskNil = []
-sparseMaskBits (sparseMaskDrop mask) = False ∷ sparseMaskBits mask
-sparseMaskBits (sparseMaskKeep mask) = True ∷ sparseMaskBits mask
+sparseMaskBits : SparseMask -> List Bool
+sparseMaskBits SparseMaskNil = []
+sparseMaskBits (SparseMaskDrop mask) = False ∷ sparseMaskBits mask
+sparseMaskBits (SparseMaskKeep mask) = True ∷ sparseMaskBits mask
 
 {-# COMPILE AGDA2HS sparseMaskBits #-}
+
+sparseMaskSlots : SparseMask -> Nat
+sparseMaskSlots SparseMaskNil = zero
+sparseMaskSlots (SparseMaskDrop mask) = suc (sparseMaskSlots mask)
+sparseMaskSlots (SparseMaskKeep mask) = suc (sparseMaskSlots mask)
+
+{-# COMPILE AGDA2HS sparseMaskSlots #-}
+
+sparseMaskRetained : SparseMask -> Nat
+sparseMaskRetained SparseMaskNil = zero
+sparseMaskRetained (SparseMaskDrop mask) = sparseMaskRetained mask
+sparseMaskRetained (SparseMaskKeep mask) = suc (sparseMaskRetained mask)
+
+{-# COMPILE AGDA2HS sparseMaskRetained #-}
 
 @0 sparseMaskBitCount : List Bool -> Nat
 sparseMaskBitCount [] = zero
 sparseMaskBitCount (False ∷ bits) = sparseMaskBitCount bits
 sparseMaskBitCount (True ∷ bits) = suc (sparseMaskBitCount bits)
 
+@0 sparseMaskLength :
+  (mask : SparseMask) ->
+  lengthNat (sparseMaskBits mask) ≡ sparseMaskSlots mask
+sparseMaskLength SparseMaskNil = refl
+sparseMaskLength (SparseMaskDrop mask)
+  rewrite sparseMaskLength mask = refl
+sparseMaskLength (SparseMaskKeep mask)
+  rewrite sparseMaskLength mask = refl
+
 @0 sparseMaskCardinality :
-  ∀ {n k} (mask : SparseMask n k) ->
-  sparseMaskBitCount (sparseMaskBits mask) ≡ k
-sparseMaskCardinality sparseMaskNil = refl
-sparseMaskCardinality (sparseMaskDrop mask) = sparseMaskCardinality mask
-sparseMaskCardinality (sparseMaskKeep mask)
+  (mask : SparseMask) ->
+  sparseMaskBitCount (sparseMaskBits mask) ≡ sparseMaskRetained mask
+sparseMaskCardinality SparseMaskNil = refl
+sparseMaskCardinality (SparseMaskDrop mask) = sparseMaskCardinality mask
+sparseMaskCardinality (SparseMaskKeep mask)
   rewrite sparseMaskCardinality mask = refl
 
-sparseMaskDropResult :
-  ∀ {n k} -> SparseMaskResult n k -> SparseMaskResult (suc n) k
-sparseMaskDropResult (sparseMaskReady mask) =
-  sparseMaskReady (sparseMaskDrop mask)
-sparseMaskDropResult sparseMaskUnavailable = sparseMaskUnavailable
+data SparseMaskResult : Set where
+  SparseMaskReady : SparseMask -> SparseMaskResult
+  SparseMaskUnavailable : SparseMaskResult
 
-sparseMaskKeepResult :
-  ∀ {n k} -> SparseMaskResult n k -> SparseMaskResult (suc n) (suc k)
-sparseMaskKeepResult (sparseMaskReady mask) =
-  sparseMaskReady (sparseMaskKeep mask)
-sparseMaskKeepResult sparseMaskUnavailable = sparseMaskUnavailable
+{-# COMPILE AGDA2HS SparseMaskResult #-}
+
+sparseMaskDropResult : SparseMaskResult -> SparseMaskResult
+sparseMaskDropResult (SparseMaskReady mask) =
+  SparseMaskReady (SparseMaskDrop mask)
+sparseMaskDropResult SparseMaskUnavailable = SparseMaskUnavailable
+
+sparseMaskKeepResult : SparseMaskResult -> SparseMaskResult
+sparseMaskKeepResult (SparseMaskReady mask) =
+  SparseMaskReady (SparseMaskKeep mask)
+sparseMaskKeepResult SparseMaskUnavailable = SparseMaskUnavailable
 
 {-# COMPILE AGDA2HS sparseMaskDropResult #-}
 {-# COMPILE AGDA2HS sparseMaskKeepResult #-}
 
--- Each coordinate uses a counter-addressed Philox draw.  Conditional
--- selection probability is remaining quota / remaining coordinates.  The
--- indexed result type forces the final mask to contain exactly k True bits.
 sparseMaskKeepNext : Int -> Nat -> Nat -> Nat -> Nat -> Bool
 sparseMaskKeepNext seed layer index slots selected =
   let randomUnit =
@@ -2156,14 +2070,16 @@ sparseMaskKeepNext seed layer index slots selected =
         hsDivDouble (primNatToFloat selected) (primNatToFloat slots)
   in randomUnit < threshold
 
+{-# COMPILE AGDA2HS sparseMaskKeepNext #-}
+
 sparseMaskBuild :
-  ∀ {A : Set} ->
-  Int -> Nat -> Nat -> (slots : List A) -> (selected : List Nat) ->
-  SparseMaskResult (lengthNat slots) (lengthNat selected)
+  ∀ {a : Set} ->
+  Int -> Nat -> Nat -> (slots : List a) -> (selected : List Nat) ->
+  SparseMaskResult
 sparseMaskBuild seed layer index [] [] =
-  sparseMaskReady sparseMaskNil
+  SparseMaskReady SparseMaskNil
 sparseMaskBuild _ _ _ [] (_ ∷ _) =
-  sparseMaskUnavailable
+  SparseMaskUnavailable
 sparseMaskBuild seed layer index (_ ∷ slots) [] =
   sparseMaskDropResult
     (sparseMaskBuild seed layer (index + 1) slots [])
@@ -2177,71 +2093,59 @@ sparseMaskBuild seed layer index (_ ∷ slots) (_ ∷ selected) =
     sparseMaskDropResult
       (sparseMaskBuild seed layer (index + 1) slots (zero ∷ selected))
 
-{-# COMPILE AGDA2HS sparseMaskKeepNext #-}
 {-# COMPILE AGDA2HS sparseMaskBuild #-}
 
-data SparseNetworkMask : Nat -> Nat -> Set where
-  mkSparseNetworkMask :
-    ∀ {actions actionRetained} ->
-    SparseMask 2 1 ->
-    SparseMask 1 1 ->
-    SparseMask 1 1 ->
-    SparseMask 1 1 ->
-    SparseMask actions actionRetained ->
-    SparseNetworkMask actions
-      (suc (suc (suc (suc actionRetained))))
+data SparseNetworkMask : Set where
+  MkSparseNetworkMask :
+    SparseMask ->
+    SparseMask ->
+    SparseMask ->
+    SparseMask ->
+    SparseMask ->
+    SparseNetworkMask
 
 {-# COMPILE AGDA2HS SparseNetworkMask #-}
 
-data SparseNetworkMaskResult (actions total : Nat) : Set where
-  sparseNetworkMaskReady :
-    SparseNetworkMask actions total ->
-    SparseNetworkMaskResult actions total
-  sparseNetworkMaskUnavailable :
-    SparseNetworkMaskResult actions total
+data SparseNetworkMaskResult : Set where
+  SparseNetworkMaskReady : SparseNetworkMask -> SparseNetworkMaskResult
+  SparseNetworkMaskUnavailable : SparseNetworkMaskResult
 
 {-# COMPILE AGDA2HS SparseNetworkMaskResult #-}
 
 sparseNetworkMaskCombine :
-  ∀ {actions actionRetained} ->
-  SparseMaskResult 2 1 ->
-  SparseMaskResult 1 1 ->
-  SparseMaskResult 1 1 ->
-  SparseMaskResult 1 1 ->
-  SparseMaskResult actions actionRetained ->
-  SparseNetworkMaskResult actions
-    (suc (suc (suc (suc actionRetained))))
+  SparseMaskResult ->
+  SparseMaskResult ->
+  SparseMaskResult ->
+  SparseMaskResult ->
+  SparseMaskResult ->
+  SparseNetworkMaskResult
 sparseNetworkMaskCombine
-  (sparseMaskReady encoderMask)
-  (sparseMaskReady candidateMask)
-  (sparseMaskReady updateMask)
-  (sparseMaskReady highwayMask)
-  (sparseMaskReady actionMask) =
-    sparseNetworkMaskReady
-      (mkSparseNetworkMask
+  (SparseMaskReady encoderMask)
+  (SparseMaskReady candidateMask)
+  (SparseMaskReady updateMask)
+  (SparseMaskReady highwayMask)
+  (SparseMaskReady actionMask) =
+    SparseNetworkMaskReady
+      (MkSparseNetworkMask
         encoderMask candidateMask updateMask highwayMask actionMask)
-sparseNetworkMaskCombine _ _ _ _ _ = sparseNetworkMaskUnavailable
+sparseNetworkMaskCombine _ _ _ _ _ = SparseNetworkMaskUnavailable
 
 {-# COMPILE AGDA2HS sparseNetworkMaskCombine #-}
 
 sparseNetworkMaskBuild :
   Int -> (actions : List Double) -> (actionRetained : List Nat) ->
-  SparseNetworkMaskResult (lengthNat actions)
-    (suc (suc (suc (suc (lengthNat actionRetained)))))
+  SparseNetworkMaskResult
 sparseNetworkMaskBuild seed actions actionRetained =
   sparseNetworkMaskCombine
-    {actions = lengthNat actions}
-    {actionRetained = lengthNat actionRetained}
-    (sparseMaskBuild {A = Nat} seed 0 0
+    (sparseMaskBuild seed 0 0
       (zero ∷ suc zero ∷ []) (zero ∷ []))
-    (sparseMaskBuild {A = Nat} seed 1 0
+    (sparseMaskBuild seed 1 0
       (zero ∷ []) (zero ∷ []))
-    (sparseMaskBuild {A = Nat} seed 2 0
+    (sparseMaskBuild seed 2 0
       (zero ∷ []) (zero ∷ []))
-    (sparseMaskBuild {A = Nat} seed 3 0
+    (sparseMaskBuild seed 3 0
       (zero ∷ []) (zero ∷ []))
-    (sparseMaskBuild {A = Double} seed 4 0
-      actions actionRetained)
+    (sparseMaskBuild seed 4 0 actions actionRetained)
 
 {-# COMPILE AGDA2HS sparseNetworkMaskBuild #-}
 
@@ -2252,11 +2156,9 @@ appendMaskBits (bit ∷ left) right =
 
 {-# COMPILE AGDA2HS appendMaskBits #-}
 
-sparseNetworkWeightBits :
-  ∀ {actions total} ->
-  SparseNetworkMask actions total -> List Bool
+sparseNetworkWeightBits : SparseNetworkMask -> List Bool
 sparseNetworkWeightBits
-  (mkSparseNetworkMask encoderMask candidateMask updateMask
+  (MkSparseNetworkMask encoderMask candidateMask updateMask
     highwayMask actionMask) =
       appendMaskBits
         (sparseMaskBits encoderMask)
@@ -2270,6 +2172,35 @@ sparseNetworkWeightBits
 
 {-# COMPILE AGDA2HS sparseNetworkWeightBits #-}
 
+sparseNetworkActionSlots : SparseNetworkMask -> Nat
+sparseNetworkActionSlots
+  (MkSparseNetworkMask _ _ _ _ actionMask) =
+    sparseMaskSlots actionMask
+
+{-# COMPILE AGDA2HS sparseNetworkActionSlots #-}
+
+sparseNetworkSlots : SparseNetworkMask -> Nat
+sparseNetworkSlots
+  (MkSparseNetworkMask encoderMask candidateMask updateMask
+    highwayMask actionMask) =
+      sparseMaskSlots encoderMask +
+      (sparseMaskSlots candidateMask +
+       (sparseMaskSlots updateMask +
+        (sparseMaskSlots highwayMask + sparseMaskSlots actionMask)))
+
+{-# COMPILE AGDA2HS sparseNetworkSlots #-}
+
+sparseNetworkRetainedCount : SparseNetworkMask -> Nat
+sparseNetworkRetainedCount
+  (MkSparseNetworkMask encoderMask candidateMask updateMask
+    highwayMask actionMask) =
+      sparseMaskRetained encoderMask +
+      (sparseMaskRetained candidateMask +
+       (sparseMaskRetained updateMask +
+        (sparseMaskRetained highwayMask + sparseMaskRetained actionMask)))
+
+{-# COMPILE AGDA2HS sparseNetworkRetainedCount #-}
+
 @0 sparseMaskBitCountAppend :
   (left right : List Bool) ->
   sparseMaskBitCount (appendMaskBits left right) ≡
@@ -2280,53 +2211,23 @@ sparseMaskBitCountAppend (False ∷ left) right =
 sparseMaskBitCountAppend (True ∷ left) right
   rewrite sparseMaskBitCountAppend left right = refl
 
-@0 sparseNetworkMaskCardinality :
-  ∀ {actions total} (mask : SparseNetworkMask actions total) ->
-  sparseMaskBitCount (sparseNetworkWeightBits mask) ≡ total
-sparseNetworkMaskCardinality
-  (mkSparseNetworkMask encoderMask candidateMask updateMask
-    highwayMask actionMask)
-  rewrite sparseMaskBitCountAppend
-            (sparseMaskBits encoderMask)
-            (appendMaskBits
-              (sparseMaskBits candidateMask)
-              (appendMaskBits
-                (sparseMaskBits updateMask)
-                (appendMaskBits
-                  (sparseMaskBits highwayMask)
-                  (sparseMaskBits actionMask))))
-          | sparseMaskBitCountAppend
-              (sparseMaskBits candidateMask)
-              (appendMaskBits
-                (sparseMaskBits updateMask)
-                (appendMaskBits
-                  (sparseMaskBits highwayMask)
-                  (sparseMaskBits actionMask)))
-          | sparseMaskBitCountAppend
-              (sparseMaskBits updateMask)
-              (appendMaskBits
-                (sparseMaskBits highwayMask)
-                (sparseMaskBits actionMask))
-          | sparseMaskBitCountAppend
-              (sparseMaskBits highwayMask)
-              (sparseMaskBits actionMask)
-          | sparseMaskCardinality encoderMask
-          | sparseMaskCardinality candidateMask
-          | sparseMaskCardinality updateMask
-          | sparseMaskCardinality highwayMask
-          | sparseMaskCardinality actionMask
-  = refl
-
 sparseActionParameterMask : List Bool -> List Bool
 sparseActionParameterMask [] = []
 sparseActionParameterMask (bit ∷ bits) =
   bit ∷ False ∷ sparseActionParameterMask bits
 
-sparseNetworkParameterBits :
-  ∀ {actions total} ->
-  SparseNetworkMask actions total -> List Bool
+{-# COMPILE AGDA2HS sparseActionParameterMask #-}
+
+sparseActionSigmaParameterMask : List Bool -> List Bool
+sparseActionSigmaParameterMask [] = []
+sparseActionSigmaParameterMask (bit ∷ bits) =
+  bit ∷ True ∷ sparseActionSigmaParameterMask bits
+
+{-# COMPILE AGDA2HS sparseActionSigmaParameterMask #-}
+
+sparseNetworkParameterBits : SparseNetworkMask -> List Bool
 sparseNetworkParameterBits
-  (mkSparseNetworkMask encoderMask candidateMask updateMask
+  (MkSparseNetworkMask encoderMask candidateMask updateMask
     highwayMask actionMask) =
       appendMaskBits
         (sparseMaskBits encoderMask)
@@ -2342,19 +2243,9 @@ sparseNetworkParameterBits
                     (False ∷
                       sparseActionParameterMask (sparseMaskBits actionMask)))))
 
--- Preserve zero bias means from SparseInit while allowing factorized NoisyNet
--- bias perturbations. Weight sparsity applies to means and sigmas; bias sigmas
--- remain active with their layer's fan-in scale.
-sparseActionSigmaParameterMask : List Bool -> List Bool
-sparseActionSigmaParameterMask [] = []
-sparseActionSigmaParameterMask (bit ∷ bits) =
-  bit ∷ True ∷ sparseActionSigmaParameterMask bits
-
-sparseNetworkSigmaParameterBits :
-  ∀ {actions total} ->
-  SparseNetworkMask actions total -> List Bool
+sparseNetworkSigmaParameterBits : SparseNetworkMask -> List Bool
 sparseNetworkSigmaParameterBits
-  (mkSparseNetworkMask encoderMask candidateMask updateMask
+  (MkSparseNetworkMask encoderMask candidateMask updateMask
     highwayMask actionMask) =
       appendMaskBits
         (sparseMaskBits encoderMask)
@@ -2370,15 +2261,9 @@ sparseNetworkSigmaParameterBits
                     (True ∷
                       sparseActionSigmaParameterMask (sparseMaskBits actionMask)))))
 
-
-
-{-# COMPILE AGDA2HS sparseActionParameterMask #-}
 {-# COMPILE AGDA2HS sparseNetworkParameterBits #-}
-{-# COMPILE AGDA2HS sparseActionSigmaParameterMask #-}
 {-# COMPILE AGDA2HS sparseNetworkSigmaParameterBits #-}
 
--- The mask is applied only during initialization. It is discarded after
--- construction, so every parameter remains eligible for later gradient updates.
 applySparseMask : List Bool -> List Double -> List Double
 applySparseMask [] [] = []
 applySparseMask (True ∷ masks) (weight ∷ weights) =
@@ -2436,30 +2321,34 @@ networkSigmaValues stdInit actionCount =
      actionSigmaValues stdInit (natTokens actionCount)
 
 data SparseInitResult : Set where
-  sparseInitReady : Model -> SparseInitResult
-  sparseInitMaskUnavailable : Nat -> Nat -> SparseInitResult
+  SparseInitReady : Model -> SparseInitResult
+  SparseInitMaskUnavailable : Nat -> Nat -> SparseInitResult
 
 {-# COMPILE AGDA2HS SparseInitResult #-}
 
 finishSparseInit :
   Hyper -> Int -> (actions : List Double) -> (total retained : Nat) ->
-  (@0 actionRetained : List Nat) ->
-  SparseNetworkMaskResult (lengthNat actions)
-    (suc (suc (suc (suc (lengthNat actionRetained))))) ->
+  SparseNetworkMaskResult ->
   SparseInitResult
-finishSparseInit _ _ actions total retained _ sparseNetworkMaskUnavailable =
-  sparseInitMaskUnavailable total retained
-finishSparseInit h seed actions total retained actionRetained
-  (sparseNetworkMaskReady mask) =
-  withHyper h (λ _ _ _ _ _ _ _ noiseScale ->
-    let meanMask = sparseNetworkParameterBits mask
-        sigmaMask = sparseNetworkSigmaParameterBits mask
-        means = applySparseMask meanMask (networkMeanValues seed actions)
-        sigmas =
-          applySparseMask sigmaMask
-            (networkSigmaValues noiseScale (lengthNat actions))
-        params = initialParamStates means sigmas
-    in sparseInitReady (MkModel params [] 0.0 0.0 False 0))
+finishSparseInit _ _ actions total retained SparseNetworkMaskUnavailable =
+  SparseInitMaskUnavailable total retained
+finishSparseInit h seed actions total retained
+  (SparseNetworkMaskReady mask) =
+  if sparseNetworkActionSlots mask == lengthNat actions
+  then if sparseNetworkSlots mask == total
+       then if sparseNetworkRetainedCount mask == retained
+            then withHyper h (λ _ _ _ _ _ _ _ noiseScale ->
+              let meanMask = sparseNetworkParameterBits mask
+                  sigmaMask = sparseNetworkSigmaParameterBits mask
+                  means = applySparseMask meanMask (networkMeanValues seed actions)
+                  sigmas =
+                    applySparseMask sigmaMask
+                      (networkSigmaValues noiseScale (lengthNat actions))
+                  params = initialParamStates means sigmas
+              in SparseInitReady (MkModel params [] 0.0 0.0 False 0))
+            else SparseInitMaskUnavailable total retained
+       else SparseInitMaskUnavailable total retained
+  else SparseInitMaskUnavailable total retained
 
 {-# COMPILE AGDA2HS finishSparseInit #-}
 
@@ -2471,7 +2360,7 @@ initModel h seed actionWeights =
       exactBudget = fst (divMod20 totalWeights)
       actionRetained = ensureNonEmpty (dropFour (natTokens exactBudget))
       retained = suc (suc (suc (suc (lengthNat actionRetained))))
-  in finishSparseInit h seed actions totalWeights retained actionRetained
+  in finishSparseInit h seed actions totalWeights retained
        (sparseNetworkMaskBuild seed actions actionRetained)
 
 
@@ -2745,8 +2634,8 @@ learnerBendManifest = record
       ∷ quote primFloatTimes
       ∷ quote primFloatMinus
       ∷ quote philoxWord32CenteredDouble
-      ∷ quote philoxFirstNat
-      ∷ quote philoxSecondNat
+      ∷ quote philoxFirstWord
+      ∷ quote philoxSecondWord
       ∷ quote philoxFirstUnit
       ∷ quote philoxFirstCentered
       ∷ quote philoxFirstTwoCentered
@@ -2789,13 +2678,12 @@ learnerBendManifest = record
       ∷ quote philox4x32Core
       ∷ quote philoxRounds32
       ∷ quote philoxRound32
+      ∷ quote philoxRoundStep32
       ∷ quote philoxMulHiLo32
       ∷ quote xorWord32
-      ∷ quote xorBits32
+      ∷ quote xorWord32Step32
       ∷ quote xorBit32
-      ∷ quote word32Drop
       ∷ quote word32
-      ∷ quote word32Bits
       ∷ quote word32Odd
       ∷ quote word32Half
       ∷ quote appendList
@@ -2853,6 +2741,8 @@ learnerBendManifest = record
       ∷ quote SparseMask
       ∷ quote SparseMaskResult
       ∷ quote sparseMaskBits
+      ∷ quote sparseMaskSlots
+      ∷ quote sparseMaskRetained
       ∷ quote sparseMaskDropResult
       ∷ quote sparseMaskKeepResult
       ∷ quote sparseMaskKeepNext
@@ -2861,6 +2751,9 @@ learnerBendManifest = record
       ∷ quote SparseNetworkMaskResult
       ∷ quote sparseNetworkMaskCombine
       ∷ quote sparseNetworkMaskBuild
+      ∷ quote sparseNetworkActionSlots
+      ∷ quote sparseNetworkSlots
+      ∷ quote sparseNetworkRetainedCount
       ∷ quote appendMaskBits
       ∷ quote sparseNetworkWeightBits
       ∷ quote sparseActionParameterMask
@@ -2917,16 +2810,16 @@ learnerBendManifest = record
       ∷ quote MkModel
       ∷ quote MkMinGruFrame
       ∷ quote MkSparseAction
-      ∷ quote sparseMaskNil
-      ∷ quote sparseMaskDrop
-      ∷ quote sparseMaskKeep
-      ∷ quote sparseMaskReady
-      ∷ quote sparseMaskUnavailable
-      ∷ quote mkSparseNetworkMask
-      ∷ quote sparseNetworkMaskReady
-      ∷ quote sparseNetworkMaskUnavailable
-      ∷ quote sparseInitReady
-      ∷ quote sparseInitMaskUnavailable
+      ∷ quote SparseMaskNil
+      ∷ quote SparseMaskDrop
+      ∷ quote SparseMaskKeep
+      ∷ quote SparseMaskReady
+      ∷ quote SparseMaskUnavailable
+      ∷ quote MkSparseNetworkMask
+      ∷ quote SparseNetworkMaskReady
+      ∷ quote SparseNetworkMaskUnavailable
+      ∷ quote SparseInitReady
+      ∷ quote SparseInitMaskUnavailable
       ∷ quote CotIndexZero
       ∷ quote CotIndexSuc
       ∷ quote CotConst
@@ -3054,6 +2947,8 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.iOrdNat
       ∷ quote Haskell.Prelude.iNumDouble
       ∷ quote Haskell.Prelude.iNumberDouble
+      ∷ quote Haskell.Prelude.iFractionalDouble
+      ∷ quote Haskell.Prelude.iFloatingDouble
       ∷ quote Haskell.Prelude.iEqDouble
       ∷ quote Haskell.Prelude.iOrdDouble
       ∷ quote Haskell.Prelude.iNumInt
@@ -3062,12 +2957,10 @@ learnerBendManifest = record
 
 
   ; trustedAxioms =
-      quote hsDivDouble
+      quote Haskell.Prelude.iFractionalDouble
+      ∷ quote Haskell.Prelude.iFloatingDouble
       ∷ quote Haskell.Prelude.integerToInt
       ∷ quote unsafeIntToNat
-      ∷ quote hsExpDouble
-      ∷ quote hsLogDouble
-      ∷ quote hsSqrtDouble
       ∷ []
   ; trustedPrimitives =
       quote Haskell.Prelude.Num._+_
@@ -3077,6 +2970,10 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.Ord._<_
       ∷ quote Haskell.Prelude.Ord._>_
       ∷ quote Haskell.Prelude.Ord._<=_
+      ∷ quote Haskell.Prelude._/_
+      ∷ quote exp
+      ∷ quote log
+      ∷ quote sqrt
       ∷ quote primNatToFloat
       ∷ quote primFloatTimes
       ∷ quote primFloatMinus
@@ -3132,16 +3029,16 @@ learnerBendManifest = record
       ∷ quote MkModel
       ∷ quote MkMinGruFrame
       ∷ quote MkSparseAction
-      ∷ quote sparseMaskNil
-      ∷ quote sparseMaskDrop
-      ∷ quote sparseMaskKeep
-      ∷ quote sparseMaskReady
-      ∷ quote sparseMaskUnavailable
-      ∷ quote mkSparseNetworkMask
-      ∷ quote sparseNetworkMaskReady
-      ∷ quote sparseNetworkMaskUnavailable
-      ∷ quote sparseInitReady
-      ∷ quote sparseInitMaskUnavailable
+      ∷ quote SparseMaskNil
+      ∷ quote SparseMaskDrop
+      ∷ quote SparseMaskKeep
+      ∷ quote SparseMaskReady
+      ∷ quote SparseMaskUnavailable
+      ∷ quote MkSparseNetworkMask
+      ∷ quote SparseNetworkMaskReady
+      ∷ quote SparseNetworkMaskUnavailable
+      ∷ quote SparseInitReady
+      ∷ quote SparseInitMaskUnavailable
       ∷ quote CotIndexZero
       ∷ quote CotIndexSuc
       ∷ quote CotConst
@@ -3351,7 +3248,7 @@ module ReflectionAudit where
   isSortOrLevel (def nm [])   = primQNameEquality nm (quote Agda.Primitive.Level)
   isSortOrLevel _             = False
 
-  isErasedDomain : Arg ReflType -> Bool
+  isErasedDomain : Arg Refl.Type -> Bool
   isErasedDomain (arg (arg-info _ (modality _ q)) ty) =
     not (isQuantityRuntime q) || isSortOrLevel ty
 
@@ -3426,7 +3323,7 @@ module ReflectionAudit where
   reverseList : ∀ {A : Set} -> List A -> List A
   reverseList xs = revAcc [] xs
 
-  collectErasedIdxs : Nat -> List (Σ ReflString (\ _ -> Arg ReflType)) -> List Nat
+  collectErasedIdxs : Nat -> List (Σ ReflString (\ _ -> Arg Refl.Type)) -> List Nat
   collectErasedIdxs _ [] = []
   collectErasedIdxs idx ((_ Σ, dom) ∷ ts) =
     if isErasedDomain dom
@@ -3437,7 +3334,7 @@ module ReflectionAudit where
   popLam0 ([]      , ok) = ([] , ok)
   popLam0 (c0 ∷ cs , ok) = (cs , ok && natLe c0 (suc zero))
 
-  peelTel : List (Σ ReflString (\ _ -> Arg ReflType)) -> List Nat -> (List Occur × (Bool × List Nat))
+  peelTel : List (Σ ReflString (\ _ -> Arg Refl.Type)) -> List Nat -> (List Occur × (Bool × List Nat))
   peelTel [] bcs = ([] , (True , bcs))
   peelTel ((_ Σ, dom) ∷ ts) [] with peelTel ts []
   ... | (occs , (ok , remCs)) = (□ ∷ occs , (ok , remCs))
@@ -3526,7 +3423,7 @@ module ReflectionAudit where
     isTypeLevelArg : List Nat -> Term -> Bool
     isTypeLevelArg erasedIdxs (var k [])    = natMem k erasedIdxs
     isTypeLevelArg _          (agda-sort _) = True
-    isTypeLevelArg erasedIdxs (reflPi (arg _ d) (reflAbs _ c)) =
+    isTypeLevelArg erasedIdxs (Refl.pi (arg _ d) (Refl.abs _ c)) =
       isTypeLevelArg erasedIdxs d &&
       isTypeLevelArg (if isSortOrLevel d then zero ∷ shiftIdxs erasedIdxs else shiftIdxs erasedIdxs) c
     isTypeLevelArg erasedIdxs (def nm es) =
@@ -3552,7 +3449,7 @@ module ReflectionAudit where
         else if isRawDup f then ([] , False)
         else (let (ec , ok) = auditElimsVec wl erasedIdxs False es
               in (ec , ok && nameMember f wl))
-    auditTermVec wl erasedIdxs _ (lam _ (reflAbs _ body)) =
+    auditTermVec wl erasedIdxs _ (lam _ (Refl.abs _ body)) =
       popLam0 (auditTermVec wl (shiftIdxs erasedIdxs) False body)
     auditTermVec _ _ _ (pat-lam [] _) = ([] , False)
     auditTermVec wl erasedIdxs _ (pat-lam (c ∷ cs) es) =
@@ -3562,7 +3459,7 @@ module ReflectionAudit where
     auditTermVec _ _ _ (lit _)       = ([] , True)
     auditTermVec _ _ _ (meta _ _)    = ([] , False)
     auditTermVec _ _ _ unknown       = ([] , False)
-    auditTermVec _ _ _ (reflPi _ _)  = ([] , False)
+    auditTermVec _ _ _ (Refl.pi _ _)  = ([] , False)
     auditTermVec _ _ _ (agda-sort _) = ([] , False)
 
     auditCopyPairSpine : List Name -> List Nat -> List (Arg Term) -> (List Nat × Bool)
@@ -3617,7 +3514,7 @@ module ReflectionAudit where
   lubOccsFlex xs       []       = xs
   lubOccsFlex (x ∷ xs) (y ∷ ys) = mergeOcc x y ∷ lubOccsFlex xs ys
 
-  auditClauseBody : List Name -> Bool -> List (Σ ReflString (\ _ -> Arg ReflType)) -> List (Arg Refl.Pattern) -> Term -> (List Occur × Bool)
+  auditClauseBody : List Name -> Bool -> List (Σ ReflString (\ _ -> Arg Refl.Type)) -> List (Arg Refl.Pattern) -> Term -> (List Occur × Bool)
   auditClauseBody wl allowDup tel ps body =
     let pok                    = auditPatterns wl ps
         revTel                 = reverseList tel
@@ -3647,7 +3544,7 @@ module ReflectionAudit where
     refsTerm (var _ es) = refsElims es
     refsTerm (con c es) = c ∷ refsElims es
     refsTerm (def f es) = f ∷ refsElims es
-    refsTerm (lam _ (reflAbs _ body)) = refsTerm body
+    refsTerm (lam _ (Refl.abs _ body)) = refsTerm body
     refsTerm (pat-lam cs es) = appendNames (refsElims es) (refsClauses cs)
     refsTerm (meta _ es) = refsElims es
     refsTerm _ = []
@@ -3711,8 +3608,8 @@ module ReflectionAudit where
     noOccIn d (var _ es) = noOccInArgs d es
     noOccIn d (con c es) = not (primQNameEquality d c) && noOccInArgs d es
     noOccIn d (def f es) = not (primQNameEquality d f) && noOccInArgs d es
-    noOccIn d (lam _ (reflAbs _ b)) = noOccIn d b
-    noOccIn d (reflPi (arg _ a) (reflAbs _ b)) = noOccIn d a && noOccIn d b
+    noOccIn d (lam _ (Refl.abs _ b)) = noOccIn d b
+    noOccIn d (Refl.pi (arg _ a) (Refl.abs _ b)) = noOccIn d a && noOccIn d b
     noOccIn _ (lit _) = True
     noOccIn _ (agda-sort _) = True
     noOccIn _ _ = False
@@ -3723,14 +3620,14 @@ module ReflectionAudit where
       if isRuntimeArg info then noOccIn d t && noOccInArgs d es else noOccInArgs d es
 
     posField : Name -> Term -> Bool
-    posField d (reflPi (arg info dom) (reflAbs _ cod)) =
+    posField d (Refl.pi (arg info dom) (Refl.abs _ cod)) =
       if isErasedDomain (arg info dom)
         then posField d cod
         else noOccIn d dom && posField d cod
     posField _ t = auditValType t
 
-    auditStrictlyPositive : Name -> ReflType -> Bool
-    auditStrictlyPositive d (reflPi (arg info dom) (reflAbs _ cod)) =
+    auditStrictlyPositive : Name -> Refl.Type -> Bool
+    auditStrictlyPositive d (Refl.pi (arg info dom) (Refl.abs _ cod)) =
       if isErasedDomain (arg info dom)
         then auditStrictlyPositive d cod
         else posField d dom && auditStrictlyPositive d cod
@@ -3741,7 +3638,7 @@ module ReflectionAudit where
     auditValType (def d es) = isAllowedRuntimeData d && auditValTypeArgs es
     auditValType (con c es) = isAllowedDataCon c && auditValTypeArgs es
     auditValType (lit _)    = True
-    auditValType (reflPi (arg info d) (reflAbs _ c)) with isErasedDomain (arg info d)
+    auditValType (Refl.pi (arg info d) (Refl.abs _ c)) with isErasedDomain (arg info d)
     ... | True  = auditValType c
     ... | False = auditValType d && auditValType c
     auditValType _ = False
@@ -3757,7 +3654,7 @@ module ReflectionAudit where
     refsValType (var _ es) = refsTypeArgs es
     refsValType (def d es) = d ∷ refsTypeArgs es
     refsValType (con c es) = c ∷ refsTypeArgs es
-    refsValType (reflPi (arg info d) (reflAbs _ c)) with isErasedDomain (arg info d)
+    refsValType (Refl.pi (arg info d) (Refl.abs _ c)) with isErasedDomain (arg info d)
     ... | True  = refsValType c
     ... | False = appendNames (refsValType d) (refsValType c)
     refsValType _ = []
@@ -3767,8 +3664,8 @@ module ReflectionAudit where
     refsTypeArgs (arg info t ∷ es) =
       if isRuntimeArg info then appendNames (refsValType t) (refsTypeArgs es) else refsTypeArgs es
 
-    refsPolType : ReflType -> List Name
-    refsPolType (reflPi (arg info d) (reflAbs _ c)) with isErasedDomain (arg info d)
+    refsPolType : Refl.Type -> List Name
+    refsPolType (Refl.pi (arg info d) (Refl.abs _ c)) with isErasedDomain (arg info d)
     ... | True  = refsPolType c
     ... | False = appendNames (refsValType d) (refsPolType c)
     refsPolType (var _ es) = refsTypeArgs es
@@ -3776,14 +3673,14 @@ module ReflectionAudit where
     refsPolType (con c es) = c ∷ refsTypeArgs es
     refsPolType _          = []
 
-  isSet0DataSig : ReflType -> Bool
+  isSet0DataSig : Refl.Type -> Bool
   isSet0DataSig (agda-sort s) = isZeroSort s
-  isSet0DataSig (reflPi (arg _ dom) (reflAbs _ cod)) =
+  isSet0DataSig (Refl.pi (arg _ dom) (Refl.abs _ cod)) =
     (isSet0Sort dom || auditValType dom) && isSet0DataSig cod
   isSet0DataSig _ = False
 
-  auditPolType : ReflType -> Bool
-  auditPolType (reflPi (arg info d) (reflAbs _ c)) with isErasedDomain (arg info d)
+  auditPolType : Refl.Type -> Bool
+  auditPolType (Refl.pi (arg info d) (Refl.abs _ c)) with isErasedDomain (arg info d)
   ... | True  = auditPolType c
   ... | False = auditValType d && auditPolType c
   auditPolType (var _ es) = auditValTypeArgs es

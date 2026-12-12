@@ -2,13 +2,12 @@
 --rewriting
 --confluence-check
 --no-eta-equality
---no-projection-like
---no-fast-reduce
 --erased-funext
 --erased-quotients
 --erased-propext
 --prop
 --no-positivity-check
+--sized-types
 #-}
 
 module CanonicalLearnerTheorems where
