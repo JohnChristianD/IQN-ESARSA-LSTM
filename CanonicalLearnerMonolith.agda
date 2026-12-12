@@ -192,10 +192,7 @@ fixedMul left right =
     (quot (toInteger left * toInteger right) fixedScale)
 
 fixedDiv : Int -> Int -> Int
-fixedDiv numerator denominator =
-  fixedSaturate
-    (quot (toInteger numerator * fixedScale)
-          (toInteger denominator))
+fixedDiv = fixedRatio
 
 fixedAdd : Int -> Int -> Int
 fixedAdd left right =
@@ -460,6 +457,14 @@ module Metatheory where
     qStepSmnRule : ∀ e idx x fuel -> qStep (qSmn e idx) x (suc fuel) ↦ qStep e (qPair idx x) fuel
 
   {-# REWRITE qStepZero qStepSmnRule #-}
+
+  @0 qStepZeroRewriteWitness : ∀ e x -> qStep e x zero ≡ pending
+  qStepZeroRewriteWitness e x = refl
+
+  @0 qStepSmnRewriteWitness :
+    ∀ e idx x fuel ->
+    qStep (qSmn e idx) x (suc fuel) ≡ qStep e (qPair idx x) fuel
+  qStepSmnRewriteWitness e idx x fuel = refl
 
   pending≢halt : ∀ {v} -> pending ≡ halt v -> Bot
   pending≢halt ()
@@ -2572,6 +2577,101 @@ pufferCandidateCotangentPullback action = record
   cotangentAtOrAboveZero
 pufferCandidateBoundaryUsesRightDerivative M action = refl
 
+{-
+  ITERATIVE CHAD: FINITE TRACE SEMANTICS
+
+  A source iteration has one step of shape A -> B + A: finish with a
+  result in B, or continue from another state in A. ICTrace is its
+  least terminating trace. Divergence is represented by absence of a
+  finite trace, rather than by an invented result.
+
+  M a supplies cotangents for each loop state; N b supplies cotangents
+  for each result. Each branch carries its reverse homomorphism. Folding
+  a trace composes those homomorphisms in reverse execution order.
+
+  This gives the terminating trace algebra used by iterative pullbacks.
+  A full categorical correctness theorem additionally needs the indexed
+  category, iteration-extensivity, and the associated universal law.
+-}
+data ICStep (A B : Set) : Set where
+  icFinish : B -> ICStep A B
+  icContinue : A -> ICStep A B
+
+data ICTrace {A B : Set} (step : A -> ICStep A B) :
+  A -> B -> Set where
+  icReturns :
+    ∀ {a b} -> step a ≡ icFinish b -> ICTrace step a b
+  icContinues :
+    ∀ {a next b} ->
+    step a ≡ icContinue next ->
+    ICTrace step next b ->
+    ICTrace step a b
+
+icMapCong :
+  ∀ {A B : Set} (f : A -> B) {x y} ->
+  x ≡ y -> f x ≡ f y
+icMapCong _ refl = refl
+
+composeCotangentHom :
+  {M N P : CotangentCommutativeMonoid} ->
+  CotangentMonoidHom M N ->
+  CotangentMonoidHom N P ->
+  CotangentMonoidHom M P
+composeCotangentHom first second = record
+  { cotangentHomMap = λ x ->
+      CotangentMonoidHom.cotangentHomMap second
+        (CotangentMonoidHom.cotangentHomMap first x)
+  ; cotangentHomZero =
+      trans
+        (icMapCong
+          (CotangentMonoidHom.cotangentHomMap second)
+          (CotangentMonoidHom.cotangentHomZero first))
+        (CotangentMonoidHom.cotangentHomZero second)
+  ; cotangentHomPlus = λ x y ->
+      trans
+        (icMapCong
+          (CotangentMonoidHom.cotangentHomMap second)
+          (CotangentMonoidHom.cotangentHomPlus first x y))
+        (CotangentMonoidHom.cotangentHomPlus second
+          (CotangentMonoidHom.cotangentHomMap first x)
+          (CotangentMonoidHom.cotangentHomMap first y))
+  }
+
+record ICStepPullbacks
+  {A B : Set}
+  (step : A -> ICStep A B)
+  (M : A -> CotangentCommutativeMonoid)
+  (N : B -> CotangentCommutativeMonoid) : Set₁ where
+  no-eta-equality
+  field
+    icFinishPullback :
+      (a : A) (b : B) ->
+      step a ≡ icFinish b ->
+      CotangentMonoidHom (N b) (M a)
+    icContinuePullback :
+      (a next : A) ->
+      step a ≡ icContinue next ->
+      CotangentMonoidHom (M next) (M a)
+
+icIteratedPullback :
+  {A B : Set}
+  {step : A -> ICStep A B}
+  {M : A -> CotangentCommutativeMonoid}
+  {N : B -> CotangentCommutativeMonoid} ->
+  (pullbacks : ICStepPullbacks step M N) ->
+  {a : A} {b : B} ->
+  ICTrace step a b ->
+  CotangentMonoidHom (N b) (M a)
+icIteratedPullback pullbacks
+  (icReturns {a} {b} branch) =
+  ICStepPullbacks.icFinishPullback pullbacks a b branch
+icIteratedPullback pullbacks
+  (icContinues {a} {next} {b} branch rest) =
+  composeCotangentHom
+    (icIteratedPullback pullbacks rest)
+    (ICStepPullbacks.icContinuePullback pullbacks a next branch)
+
+
 cotangentAtSpec : {A : Set} -> Nat -> A -> List A -> A
 cotangentAtSpec _ fallback [] = fallback
 cotangentAtSpec zero _ (x ∷ _) = x
@@ -3268,7 +3368,7 @@ sparseMaskBuild seed layer index (suc slotsRemaining)
                 nextSlots nextSelected slots selected)
             else sparseMaskDropResult
               (sparseMaskBuild nextSeed nextLayer (suc nextIndex)
-                nextSlots (suc nextSelected) slots (zero ∷ selected)))))))
+                nextSlots (suc nextSelected) slots (zero ∷ selected))))))
 sparseMaskBuild _ _ _ _ _ _ _ = SparseMaskUnavailable
 
 {-# COMPILE AGDA2HS sparseMaskBuild #-}
@@ -4461,6 +4561,8 @@ learnerBendManifest = record
       ∷ quote qPair
       ∷ quote RunsTo
       ∷ quote qStepSmn
+      ∷ quote qStepZeroRewriteWitness
+      ∷ quote qStepSmnRewriteWitness
       ∷ quote canonicalLearnerSemantics
       ∷ quote acChoice
       ∷ quote acChoiceN
