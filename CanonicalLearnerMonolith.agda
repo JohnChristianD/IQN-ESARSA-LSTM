@@ -1326,9 +1326,10 @@ listLengthNat (_ ∷ xs) = 1 + listLengthNat xs
 {-# COMPILE AGDA2HS listLengthNat #-}
 
 takeNatCompat : Nat -> List a -> List a
-takeNatCompat zero _ = []
-takeNatCompat (suc _) [] = []
-takeNatCompat (suc count) (x ∷ xs) = x ∷ takeNatCompat count xs
+takeNatCompat _ [] = []
+takeNatCompat count (x ∷ xs) =
+  if count < 1 then [] else λ {{countPositive}} →
+    x ∷ takeNatCompat ((count - 1) {{falseEvidence countPositive}}) xs
 {-# COMPILE AGDA2HS takeNatCompat #-}
 
 networkRangeFrom : Nat -> Nat -> List Nat
