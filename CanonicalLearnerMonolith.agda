@@ -2192,53 +2192,6 @@ cotTapeFuel (TapeMul left right _ _) =
 cotTapeFuel (TapeSigmoid child _) = CotFuelSuc (cotTapeFuel child)
 cotTapeFuel (TapePufferCandidate child _) = CotFuelSuc (cotTapeFuel child)
 
-data CotTapeResult : Set where
-  MkCotTapeResult : CotTape -> CotFuel -> Int -> CotTapeResult
-
-{-# COMPILE AGDA2HS CotTapeResult #-}
-
-withCotTapeResult :
-  ∀ {a : Set} -> CotTapeResult -> (CotTape -> CotFuel -> Int -> a) -> a
-withCotTapeResult (MkCotTapeResult tape fuel value) k = k tape fuel value
-
-{-# COMPILE AGDA2HS withCotTapeResult #-}
-
-cotTape : CotExpr -> CotTapeResult
-cotTape (CotConst value) =
-  MkCotTapeResult TapeConst (CotFuelSuc CotFuelZero) value
-cotTape (CotVar index value) =
-  MkCotTapeResult (TapeVar index) (CotFuelSuc CotFuelZero) value
-cotTape (CotAdd left right) =
-  withCotTapeResult (cotTape left) (λ l lf lv ->
-    withCotTapeResult (cotTape right) (λ r rf rv ->
-      MkCotTapeResult (TapeAdd l r) (CotFuelSuc (cotFuelAdd lf rf)) (fixedAdd lv rv)))
-cotTape (CotNeg expr) =
-  withCotTapeResult (cotTape expr) (λ tape fuel value ->
-    MkCotTapeResult (TapeNeg tape) (CotFuelSuc fuel) (fixedSub fixedZero value))
-cotTape (CotMul left right) =
-  withCotTapeResult (cotTape left) (λ l lf lv ->
-    withCotTapeResult (cotTape right) (λ r rf rv ->
-      MkCotTapeResult (TapeMul l r lv rv)
-        (CotFuelSuc (cotFuelAdd lf rf)) (fixedMul lv rv)))
-cotTape (CotSigmoid expr) =
-  withCotTapeResult (cotTape expr) (λ tape fuel value ->
-    withPair (sigmoidJet value) (λ probability slope ->
-      MkCotTapeResult (TapeSigmoid tape slope)
-        (CotFuelSuc fuel) probability))
-cotTape (CotPufferCandidate expr) =
-  withCotTapeResult (cotTape expr) (λ tape fuel value ->
-    withPair (pufferCandidateJet value) (λ candidate _ ->
-      MkCotTapeResult (TapePufferCandidate tape value)
-        (CotFuelSuc fuel) candidate))
-
-{-# COMPILE AGDA2HS cotTape #-}
-
-cotTapeResultTape : CotTapeResult -> CotTape
-cotTapeResultTape (MkCotTapeResult tape _ _) = tape
-
-cotTapeResultFuel : CotTapeResult -> CotFuel
-cotTapeResultFuel (MkCotTapeResult _ fuel _) = fuel
-
 @0 cotFuelAddCong :
   ∀ {left right left′ right′ : CotFuel} ->
   left ≡ left′ -> right ≡ right′ ->
@@ -2250,34 +2203,100 @@ cotFuelAddCong refl refl = refl
   before ≡ after -> CotFuelSuc before ≡ CotFuelSuc after
 cotFuelSucCong refl = refl
 
+record CotTapeResult : Set where
+  no-eta-equality
+  constructor MkCotTapeResult
+  field
+    cotTapeResultTape : CotTape
+    cotTapeResultFuel : CotFuel
+    cotTapeResultValue : Int
+    @0 cotTapeResultFuelExact :
+      cotTapeResultFuel ≡ cotTapeFuel cotTapeResultTape
+
+open CotTapeResult public
+
+{-# COMPILE AGDA2HS CotTapeResult #-}
+
+withCotTapeResult :
+  ∀ {a : Set} -> CotTapeResult -> (CotTape -> CotFuel -> Int -> a) -> a
+withCotTapeResult result k =
+  k (cotTapeResultTape result)
+    (cotTapeResultFuel result)
+    (cotTapeResultValue result)
+
+{-# COMPILE AGDA2HS withCotTapeResult #-}
+
+cotTape : CotExpr -> CotTapeResult
+cotTape (CotConst value) =
+  MkCotTapeResult TapeConst (CotFuelSuc CotFuelZero) value refl
+cotTape (CotVar index value) =
+  MkCotTapeResult (TapeVar index) (CotFuelSuc CotFuelZero) value refl
+cotTape (CotAdd left right) =
+  let leftResult = cotTape left
+      rightResult = cotTape right
+      leftTape = cotTapeResultTape leftResult
+      rightTape = cotTapeResultTape rightResult
+      leftFuel = cotTapeResultFuel leftResult
+      rightFuel = cotTapeResultFuel rightResult
+      leftValue = cotTapeResultValue leftResult
+      rightValue = cotTapeResultValue rightResult
+  in MkCotTapeResult (TapeAdd leftTape rightTape)
+       (CotFuelSuc (cotFuelAdd leftFuel rightFuel))
+       (fixedAdd leftValue rightValue)
+       (cotFuelSucCong
+         (cotFuelAddCong
+           (cotTapeResultFuelExact leftResult)
+           (cotTapeResultFuelExact rightResult)))
+cotTape (CotNeg expr) =
+  let childResult = cotTape expr
+      childTape = cotTapeResultTape childResult
+      childFuel = cotTapeResultFuel childResult
+      childValue = cotTapeResultValue childResult
+  in MkCotTapeResult (TapeNeg childTape) (CotFuelSuc childFuel)
+       (fixedSub fixedZero childValue)
+       (cotFuelSucCong (cotTapeResultFuelExact childResult))
+cotTape (CotMul left right) =
+  let leftResult = cotTape left
+      rightResult = cotTape right
+      leftTape = cotTapeResultTape leftResult
+      rightTape = cotTapeResultTape rightResult
+      leftFuel = cotTapeResultFuel leftResult
+      rightFuel = cotTapeResultFuel rightResult
+      leftValue = cotTapeResultValue leftResult
+      rightValue = cotTapeResultValue rightResult
+  in MkCotTapeResult (TapeMul leftTape rightTape leftValue rightValue)
+       (CotFuelSuc (cotFuelAdd leftFuel rightFuel))
+       (fixedMul leftValue rightValue)
+       (cotFuelSucCong
+         (cotFuelAddCong
+           (cotTapeResultFuelExact leftResult)
+           (cotTapeResultFuelExact rightResult)))
+cotTape (CotSigmoid expr) =
+  let childResult = cotTape expr
+      childTape = cotTapeResultTape childResult
+      childFuel = cotTapeResultFuel childResult
+      childValue = cotTapeResultValue childResult
+  in withPair (sigmoidJet childValue) (λ probability slope ->
+       MkCotTapeResult (TapeSigmoid childTape slope)
+         (CotFuelSuc childFuel) probability
+         (cotFuelSucCong (cotTapeResultFuelExact childResult)))
+cotTape (CotPufferCandidate expr) =
+  let childResult = cotTape expr
+      childTape = cotTapeResultTape childResult
+      childFuel = cotTapeResultFuel childResult
+      childValue = cotTapeResultValue childResult
+  in withPair (pufferCandidateJet childValue) (λ candidate _ ->
+       MkCotTapeResult (TapePufferCandidate childTape childValue)
+         (CotFuelSuc childFuel) candidate
+         (cotFuelSucCong (cotTapeResultFuelExact childResult)))
+
+{-# COMPILE AGDA2HS cotTape #-}
+
 @0 cotTapeFuelExact :
   (expression : CotExpr) ->
   cotTapeResultFuel (cotTape expression) ≡
   cotTapeFuel (cotTapeResultTape (cotTape expression))
-cotTapeFuelExact (CotConst _) = refl
-cotTapeFuelExact (CotVar _ _) = refl
-cotTapeFuelExact (CotAdd left right)
-  with cotTape left | cotTape right
-... | MkCotTapeResult leftTape leftFuel _ | MkCotTapeResult rightTape rightFuel _ =
-  cotFuelSucCong
-    (cotFuelAddCong (cotTapeFuelExact left) (cotTapeFuelExact right))
-cotTapeFuelExact (CotNeg expression)
-  with cotTape expression
-... | MkCotTapeResult tape fuel _ =
-  cotFuelSucCong (cotTapeFuelExact expression)
-cotTapeFuelExact (CotMul left right)
-  with cotTape left | cotTape right
-... | MkCotTapeResult leftTape leftFuel _ | MkCotTapeResult rightTape rightFuel _ =
-  cotFuelSucCong
-    (cotFuelAddCong (cotTapeFuelExact left) (cotTapeFuelExact right))
-cotTapeFuelExact (CotSigmoid expression)
-  with cotTape expression
-... | MkCotTapeResult tape fuel _ =
-  cotFuelSucCong (cotTapeFuelExact expression)
-cotTapeFuelExact (CotPufferCandidate expression)
-  with cotTape expression
-... | MkCotTapeResult tape fuel _ =
-  cotFuelSucCong (cotTapeFuelExact expression)
+cotTapeFuelExact expression = cotTapeResultFuelExact (cotTape expression)
 
 
 {-
