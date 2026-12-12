@@ -1496,10 +1496,11 @@ optimizerNoiseStreamFrom key0 key1 episode stepIndex site anti index (suc remain
           key0Head key1Head episodeHead stepHead siteHead indexHead
         noise = if antiHead then 0.0 - uniform else uniform
     in NoiseCons noise
-         (λ where .force →
-           optimizerNoiseStreamFrom
-             key0Tail key1Tail episodeTail stepTail siteTail antiTail
-             (suc indexTail) remaining)
+         (λ where
+           .Thunk.force →
+             optimizerNoiseStreamFrom
+               key0Tail key1Tail episodeTail stepTail siteTail antiTail
+               (suc indexTail) remaining)
   )))))))
 {-# COMPILE AGDA2HS optimizerNoiseStreamFrom #-}
 
