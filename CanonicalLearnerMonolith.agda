@@ -3269,6 +3269,7 @@ sparseMaskBuild seed layer index (suc slotsRemaining)
             else sparseMaskDropResult
               (sparseMaskBuild nextSeed nextLayer (suc nextIndex)
                 nextSlots (suc nextSelected) slots (zero ∷ selected))))))
+sparseMaskBuild _ _ _ _ _ _ _ = SparseMaskUnavailable
 
 {-# COMPILE AGDA2HS sparseMaskBuild #-}
 
