@@ -8,6 +8,7 @@
 --prop
 --no-projection-like
 --no-fast-reduce
+--sized-types
 #-}
 
 module CanonicalLearnerMonolith where
@@ -943,8 +944,9 @@ quotientEqTrans refl yz = yz
   @0 Is-set B ->
   @0 (∀ {x y} -> R x y -> f x ≡ f y) ->
   A / R -> B
-quotientLift f setB respects =
-  qrec (λ _ -> _) f
+quotientLift {a} {r} {b} {A} {R} {B} f setB respects =
+  qrec {a = a} {r = r} {p = b}
+    (λ (_ : A / R) -> B) f
     (λ {x} {y} rel ->
       quotientEqTrans (quotientConstantTransport (resp rel) (f x)) (respects rel))
     (λ _ -> setB)
