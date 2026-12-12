@@ -69,18 +69,6 @@ natLeBool m n = m <= n
 natTokens : Nat -> List Nat
 natTokens n = enumFromTo 1 n
 
-dropFour : List Nat -> List Nat
-dropFour (_ ∷ _ ∷ _ ∷ _ ∷ rest) = rest
-dropFour _ = []
-
-dropNine : List Nat -> List Nat
-dropNine (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ rest) = rest
-dropNine _ = []
-
-ensureNonEmpty : List Nat -> List Nat
-ensureNonEmpty [] = zero ∷ []
-ensureNonEmpty tokens = tokens
-
 {-# COMPILE AGDA2HS natTokens #-}
 
 {-# COMPILE AGDA2HS natLeBool #-}
@@ -1000,9 +988,7 @@ word32 value =
   fromInteger (Haskell.Prelude.Integer.pos (mod value 4294967296))
 
 word32Nat : Word -> Nat
-word32Nat value with Haskell.Prelude.wordToInteger value
-... | Haskell.Prelude.Integer.pos natural = natural
-... | Haskell.Prelude.Integer.negsuc _ = zero
+word32Nat value = Agda.Builtin.Word.primWord64ToNat value
 
 {-# COMPILE AGDA2HS word32Nat #-}
 
@@ -1241,9 +1227,6 @@ listAtDouble index fallback values =
 {-# COMPILE AGDA2HS listZerosDouble #-}
 {-# COMPILE AGDA2HS listSumDouble #-}
 {-# COMPILE AGDA2HS listAtDouble #-}
-{-# COMPILE AGDA2HS dropFour #-}
-{-# COMPILE AGDA2HS dropNine #-}
-{-# COMPILE AGDA2HS ensureNonEmpty #-}
 
 record Hyper : Set where
   no-eta-equality; pattern
@@ -1279,40 +1262,169 @@ withParam (MkParam w e g) k = k w e g
 {-# COMPILE AGDA2HS ParamState #-}
 {-# COMPILE AGDA2HS withParam #-}
 
+record NetworkShape : Set where
+  no-eta-equality; pattern
+  constructor MkNetworkShape
+  field
+    observationDim hiddenDim recurrentLayers actionCount : Nat
+open NetworkShape public
+
+withNetworkShape :
+  ∀ {a : Set} -> NetworkShape ->
+  (Nat -> Nat -> Nat -> Nat -> a) -> a
+withNetworkShape (MkNetworkShape observation hiddenWidth layers actions) k =
+  k observation hiddenWidth layers actions
+
+{-# COMPILE AGDA2HS NetworkShape #-}
+{-# COMPILE AGDA2HS withNetworkShape #-}
+
+networkObservationDim : NetworkShape -> Nat
+networkObservationDim shape =
+  withNetworkShape shape (λ observation _ _ _ -> observation)
+
+networkHiddenDim : NetworkShape -> Nat
+networkHiddenDim shape =
+  withNetworkShape shape (λ _ hiddenWidth _ _ -> hiddenWidth)
+
+networkRecurrentLayers : NetworkShape -> Nat
+networkRecurrentLayers shape =
+  withNetworkShape shape (λ _ _ layers _ -> layers)
+
+networkActionCount : NetworkShape -> Nat
+networkActionCount shape =
+  withNetworkShape shape (λ _ _ _ actions -> actions)
+
+networkShapeValid : NetworkShape -> Bool
+networkShapeValid shape =
+  withNetworkShape shape (λ observation hiddenWidth layers actions ->
+    natLeBool 1 observation && natLeBool 1 hiddenWidth &&
+    natLeBool 1 layers && natLeBool 1 actions)
+
+networkRangeFrom : Nat -> Nat -> List Nat
+networkRangeFrom start count =
+  takeNat count (enumFromTo start (start + count))
+
+networkRange : Nat -> List Nat
+networkRange count = networkRangeFrom zero count
+
+networkReplicate : Nat -> a -> List a
+networkReplicate count value =
+  map (λ _ -> value) (networkRange count)
+
+networkSumNat : List Nat -> Nat
+networkSumNat [] = zero
+networkSumNat (value ∷ values) =
+  value + networkSumNat values
+
+networkMaxNat : Nat -> Nat -> Nat
+networkMaxNat left right =
+  if natLeBool left right then right else left
+
+networkEncoderSlots : NetworkShape -> Nat
+networkEncoderSlots shape =
+  networkObservationDim shape * networkHiddenDim shape
+
+networkDecoderSlots : NetworkShape -> Nat
+networkDecoderSlots shape =
+  networkHiddenDim shape * networkActionCount shape
+
+networkGruLayerSlots : NetworkShape -> Nat
+networkGruLayerSlots shape =
+  3 * networkHiddenDim shape * networkHiddenDim shape
+
+networkMatrixSlots : NetworkShape -> List Nat
+networkMatrixSlots shape =
+  networkEncoderSlots shape ∷
+  networkDecoderSlots shape ∷
+  networkReplicate (networkRecurrentLayers shape)
+    (networkGruLayerSlots shape)
+
+-- SparseInit keeps at least one connection in each logical output block:
+-- encoder, Q head, and candidate/update/highway block of every GRU layer.
+networkMaskSlots : NetworkShape -> List Nat
+networkMaskSlots shape =
+  networkEncoderSlots shape ∷
+  networkDecoderSlots shape ∷
+  networkReplicate (3 * networkRecurrentLayers shape)
+    (networkHiddenDim shape * networkHiddenDim shape)
+
+networkMatrixFanIns : NetworkShape -> List Nat
+networkMatrixFanIns shape =
+  networkObservationDim shape ∷
+  networkHiddenDim shape ∷
+  networkReplicate (networkRecurrentLayers shape)
+    (networkHiddenDim shape)
+
+networkWeightCount : NetworkShape -> Nat
+networkWeightCount shape = networkSumNat (networkMatrixSlots shape)
+
+networkDecoderOffset : NetworkShape -> Nat
+networkDecoderOffset = networkEncoderSlots
+
+networkRecurrentOffset : NetworkShape -> Nat -> Nat
+networkRecurrentOffset shape layer =
+  networkEncoderSlots shape + networkDecoderSlots shape +
+  layer * networkGruLayerSlots shape
+
+{-# COMPILE AGDA2HS networkObservationDim #-}
+{-# COMPILE AGDA2HS networkHiddenDim #-}
+{-# COMPILE AGDA2HS networkRecurrentLayers #-}
+{-# COMPILE AGDA2HS networkActionCount #-}
+{-# COMPILE AGDA2HS networkShapeValid #-}
+{-# COMPILE AGDA2HS networkRangeFrom #-}
+{-# COMPILE AGDA2HS networkRange #-}
+{-# COMPILE AGDA2HS networkReplicate #-}
+{-# COMPILE AGDA2HS networkSumNat #-}
+{-# COMPILE AGDA2HS networkMaxNat #-}
+{-# COMPILE AGDA2HS networkEncoderSlots #-}
+{-# COMPILE AGDA2HS networkDecoderSlots #-}
+{-# COMPILE AGDA2HS networkGruLayerSlots #-}
+{-# COMPILE AGDA2HS networkMatrixSlots #-}
+{-# COMPILE AGDA2HS networkMaskSlots #-}
+{-# COMPILE AGDA2HS networkMatrixFanIns #-}
+{-# COMPILE AGDA2HS networkWeightCount #-}
+{-# COMPILE AGDA2HS networkDecoderOffset #-}
+{-# COMPILE AGDA2HS networkRecurrentOffset #-}
+
 data MinGruFrame : Set where
-  MkMinGruFrame : Double -> Double -> List Double -> MinGruFrame
+  MkMinGruFrame : List Double -> List Double -> MinGruFrame
 
 {-# COMPILE AGDA2HS MinGruFrame #-}
 
 withMinGruFrame :
   ∀ {a : Set} -> MinGruFrame ->
-  (Double -> Double -> List Double -> a) -> a
-withMinGruFrame (MkMinGruFrame x0 x1 noise) k = k x0 x1 noise
+  (List Double -> List Double -> a) -> a
+withMinGruFrame (MkMinGruFrame observation noise) k =
+  k observation noise
 
 {-# COMPILE AGDA2HS withMinGruFrame #-}
 
 data Model : Set where
   MkModel :
-    List ParamState -> List MinGruFrame ->
+    NetworkShape -> List ParamState -> List MinGruFrame ->
     Double -> Double -> Bool -> Nat -> Model
 
 {-# COMPILE AGDA2HS Model #-}
 
 withModel :
   ∀ {a : Set} -> Model ->
-  (List ParamState -> List MinGruFrame ->
+  (NetworkShape -> List ParamState -> List MinGruFrame ->
    Double -> Double -> Bool -> Nat -> a) -> a
-withModel (MkModel ps frames lp qOld hasPending action) k =
-  k ps frames lp qOld hasPending action
+withModel (MkModel shape params frames actionGap qOld hasPending action) k =
+  k shape params frames actionGap qOld hasPending action
 
 {-# COMPILE AGDA2HS withModel #-}
 
 modelAction : Model -> Nat
-modelAction (MkModel _ _ _ _ _ action) = action
+modelAction (MkModel _ _ _ _ _ _ action) = action
 
 {-# COMPILE AGDA2HS modelAction #-}
 
+data ModelStepResult : Set where
+  ModelStepReady : Model -> ModelStepResult
+  ModelStepObservationSizeMismatch : Nat -> Nat -> ModelStepResult
 
+{-# COMPILE AGDA2HS ModelStepResult #-}
 
 sigmoidAff : Double -> Double
 sigmoidAff x =
@@ -1409,66 +1521,67 @@ normalMarsagliaPolar key0 key1 episode stepIndex site sampleIndex =
 signedSqrtNormal : Double -> Double
 signedSqrtNormal x = signAff x * hsSqrtDouble (absAff x)
 
-factorizedNoisePair :
-  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Nat -> Bool -> Double
-factorizedNoisePair key0 key1 episode stepIndex site inputBlock outputBlock anti =
-  let rawWeight =
-        signedSqrtNormal
-          (normalMarsagliaPolar key0 key1 episode stepIndex site inputBlock) *
-        signedSqrtNormal
-          (normalMarsagliaPolar key0 key1 episode stepIndex site outputBlock)
-  in if anti then 0.0 - rawWeight else rawWeight
+factorizedNoiseFactors :
+  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Nat -> List Double
+factorizedNoiseFactors key0 key1 episode stepIndex site index count =
+  map
+    (λ sampleIndex ->
+      signedSqrtNormal
+        (normalMarsagliaPolar key0 key1 episode stepIndex site sampleIndex))
+    (networkRangeFrom index count)
 
-factorizedBiasNoise :
-  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Bool -> Double
-factorizedBiasNoise key0 key1 episode stepIndex site outputBlock anti =
-  let outputNoise =
-        signedSqrtNormal
-          (normalMarsagliaPolar key0 key1 episode stepIndex site outputBlock)
-  in if anti then 0.0 - outputNoise else outputNoise
+factorizedNoiseRow : Bool -> Double -> List Double -> List Double
+factorizedNoiseRow _ _ [] = []
+factorizedNoiseRow anti outputFactor (inputFactor ∷ inputs) =
+  let raw = inputFactor * outputFactor
+      value = if anti then 0.0 - raw else raw
+  in value ∷ factorizedNoiseRow anti outputFactor inputs
 
-actionNoiseList :
-  Int -> Int -> Nat -> Nat -> Nat -> Nat -> List Nat -> Double ->
-  Bool -> List Double
-actionNoiseList key0 key1 episode stepIndex site index [] inputNoise anti = []
-actionNoiseList key0 key1 episode stepIndex site index (_ ∷ count) inputNoise anti =
-  let outputNoise =
-        signedSqrtNormal
-          (normalMarsagliaPolar key0 key1 episode stepIndex site (suc index))
-      rawWeight = inputNoise * outputNoise
-      weightNoise = if anti then 0.0 - rawWeight else rawWeight
-      biasNoise = if anti then 0.0 - outputNoise else outputNoise
-  in weightNoise ∷ biasNoise ∷
-     actionNoiseList key0 key1 episode stepIndex site
-       (suc index) count inputNoise anti
+factorizedNoiseRows : Bool -> List Double -> List Double -> List Double
+factorizedNoiseRows _ [] _ = []
+factorizedNoiseRows anti (outputFactor ∷ outputs) inputs =
+  appendList (factorizedNoiseRow anti outputFactor inputs)
+    (factorizedNoiseRows anti outputs inputs)
+
+factorizedMatrixNoise :
+  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Nat -> Bool -> List Double
+factorizedMatrixNoise key0 key1 episode stepIndex site inputDim outputDim anti =
+  let inputFactors =
+        factorizedNoiseFactors key0 key1 episode stepIndex site zero inputDim
+      outputFactors =
+        factorizedNoiseFactors key0 key1 episode stepIndex site
+          inputDim outputDim
+  in factorizedNoiseRows anti outputFactors inputFactors
+
+modelNoiseLayers :
+  Int -> Int -> Nat -> Nat -> Nat -> NetworkShape -> Bool ->
+  List Nat -> List Double
+modelNoiseLayers _ _ _ _ _ _ _ [] = []
+modelNoiseLayers key0 key1 episode stepIndex site shape anti
+  (layer ∷ layers) =
+  appendList
+    (factorizedMatrixNoise key0 key1 episode stepIndex
+      (site + 2 + layer) (networkHiddenDim shape)
+      (3 * networkHiddenDim shape) anti)
+    (modelNoiseLayers key0 key1 episode stepIndex site shape anti layers)
 
 modelNoiseVector :
-  Int -> Int -> Nat -> Nat -> Nat -> Nat -> Bool -> List Double
-modelNoiseVector key0 key1 episode stepIndex site actionCount anti =
-  let encOut = signedSqrtNormal
-        (normalMarsagliaPolar key0 key1 episode stepIndex (suc site) 2)
-      enc0In = signedSqrtNormal
-        (normalMarsagliaPolar key0 key1 episode stepIndex (suc site) 0)
-      enc1In = signedSqrtNormal
-        (normalMarsagliaPolar key0 key1 episode stepIndex (suc site) 1)
-      encBias = if anti then 0.0 - encOut else encOut
-      candidateW = factorizedNoisePair key0 key1 episode stepIndex (site + 2) 0 1 anti
-      candidateB = factorizedBiasNoise key0 key1 episode stepIndex (site + 2) 1 anti
-      gateW = factorizedNoisePair key0 key1 episode stepIndex (site + 3) 0 1 anti
-      gateB = factorizedBiasNoise key0 key1 episode stepIndex (site + 3) 1 anti
-      highwayW = factorizedNoisePair key0 key1 episode stepIndex (site + 4) 0 1 anti
-      highwayB = factorizedBiasNoise key0 key1 episode stepIndex (site + 4) 1 anti
-      encW0Raw = enc0In * encOut
-      encW1Raw = enc1In * encOut
-      encW0 = if anti then 0.0 - encW0Raw else encW0Raw
-      encW1 = if anti then 0.0 - encW1Raw else encW1Raw
-      actionInput = signedSqrtNormal
-        (normalMarsagliaPolar key0 key1 episode stepIndex (site + 5) 0)
-      actions = actionNoiseList key0 key1 episode stepIndex (site + 5)
-                  0 (natTokens actionCount) actionInput anti
-  in encW0 ∷ encW1 ∷ encBias ∷
-     candidateW ∷ candidateB ∷ gateW ∷ gateB ∷
-     highwayW ∷ highwayB ∷ actions
+  Int -> Int -> Nat -> Nat -> Nat -> NetworkShape -> Bool -> List Double
+modelNoiseVector key0 key1 episode stepIndex site shape anti =
+  appendList
+    (factorizedMatrixNoise key0 key1 episode stepIndex site
+      (networkObservationDim shape) (networkHiddenDim shape) anti)
+    (appendList
+      (factorizedMatrixNoise key0 key1 episode stepIndex (site + 1)
+        (networkHiddenDim shape) (networkActionCount shape) anti)
+      (modelNoiseLayers key0 key1 episode stepIndex site shape anti
+        (networkRange (networkRecurrentLayers shape))))
+
+{-# COMPILE AGDA2HS factorizedNoiseFactors #-}
+{-# COMPILE AGDA2HS factorizedNoiseRow #-}
+{-# COMPILE AGDA2HS factorizedNoiseRows #-}
+{-# COMPILE AGDA2HS factorizedMatrixNoise #-}
+{-# COMPILE AGDA2HS modelNoiseLayers #-}
 
 optimizerNoiseList :
   Int -> Int -> Nat -> Nat -> Nat -> Bool -> Nat -> List Double
@@ -1491,9 +1604,6 @@ uniformForPolicy key0 key1 episode stepIndex site anti =
 {-# COMPILE AGDA2HS normalMarsagliaPolarPair #-}
 {-# COMPILE AGDA2HS normalMarsagliaPolar #-}
 {-# COMPILE AGDA2HS signedSqrtNormal #-}
-{-# COMPILE AGDA2HS factorizedNoisePair #-}
-{-# COMPILE AGDA2HS factorizedBiasNoise #-}
-{-# COMPILE AGDA2HS actionNoiseList #-}
 {-# COMPILE AGDA2HS modelNoiseVector #-}
 {-# COMPILE AGDA2HS optimizerNoiseList #-}
 {-# COMPILE AGDA2HS uniformForPolicy #-}
@@ -1701,145 +1811,222 @@ cotFrameNoise index noise = listAtDouble index 0.0 noise
 
 {-# COMPILE AGDA2HS cotFrameNoise #-}
 
+mapCotConst : List Double -> List CotExpr
+mapCotConst [] = []
+mapCotConst (value ∷ values) =
+  CotConst value ∷ mapCotConst values
+
+cotLinearRowFrom :
+  List ParamState -> List Double -> Nat -> Nat -> Nat -> Nat ->
+  List CotExpr -> CotExpr -> CotExpr
+cotLinearRowFrom _ _ _ _ _ _ [] total = total
+cotLinearRowFrom params noise offset inputWidth outputRow inputIndex
+  (value ∷ values) total =
+  let weightIndex = offset + outputRow * inputWidth + inputIndex
+      weight = cotNoisyWeight weightIndex
+        (cotFrameNoise weightIndex noise) params
+      nextTotal = CotAdd total (CotMul weight value)
+  in cotLinearRowFrom params noise offset inputWidth outputRow
+       (suc inputIndex) values nextTotal
+
+cotLinearRow :
+  List ParamState -> List Double -> Nat -> Nat -> Nat ->
+  List CotExpr -> CotExpr
+cotLinearRow params noise offset inputWidth outputRow input =
+  cotLinearRowFrom params noise offset inputWidth outputRow zero input
+    (CotConst 0.0)
+
+cotLinearVectorFrom :
+  List ParamState -> List Double -> Nat -> Nat ->
+  List Nat -> List CotExpr -> List CotExpr
+cotLinearVectorFrom _ _ _ _ [] _ = []
+cotLinearVectorFrom params noise offset inputWidth (row ∷ rows) input =
+  cotLinearRow params noise offset inputWidth row input ∷
+  cotLinearVectorFrom params noise offset inputWidth rows input
+
+cotLinearVector :
+  List ParamState -> List Double -> Nat -> Nat -> Nat ->
+  List CotExpr -> List CotExpr
+cotLinearVector params noise offset inputWidth outputWidth input =
+  cotLinearVectorFrom params noise offset inputWidth
+    (networkRange outputWidth) input
+
 cotEncoderExpr :
-  List ParamState -> MinGruFrame -> CotExpr
-cotEncoderExpr params frame =
-  withMinGruFrame frame (λ x0 x1 noise ->
-    CotAdd
-      (CotAdd
-        (CotMul (cotNoisyWeight 0 (cotFrameNoise 0 noise) params)
-          (CotConst x0))
-        (CotMul (cotNoisyWeight 1 (cotFrameNoise 1 noise) params)
-          (CotConst x1)))
-      (cotNoisyWeight 2 (cotFrameNoise 2 noise) params))
+  List ParamState -> NetworkShape -> MinGruFrame -> List CotExpr
+cotEncoderExpr params shape frame =
+  withMinGruFrame frame (λ observation noise ->
+    cotLinearVector params noise zero (networkObservationDim shape)
+      (networkHiddenDim shape) (mapCotConst observation))
 
-{-# COMPILE AGDA2HS cotEncoderExpr #-}
+cotMinGruLayerUnits :
+  List ParamState -> List Double -> Nat -> Nat ->
+  List Nat -> List CotExpr -> List CotExpr -> List CotExpr ->
+  List CotExpr × List CotExpr
+cotMinGruLayerUnits _ _ _ _ [] _ _ _ = ([] , [])
+cotMinGruLayerUnits _ _ _ _ (_ ∷ _) [] _ _ = ([] , [])
+cotMinGruLayerUnits params noise offset hiddenWidth
+  (unit ∷ units) (previous ∷ previousStates)
+  (inputUnit ∷ inputUnits) inputVector =
+  let candidate =
+        CotPufferCandidate
+          (cotLinearRow params noise offset hiddenWidth unit inputVector)
+      gate =
+        CotSigmoid
+          (cotLinearRow params noise offset hiddenWidth
+            (hiddenWidth + unit) inputVector)
+      highway =
+        CotSigmoid
+          (cotLinearRow params noise offset hiddenWidth
+            (2 * hiddenWidth + unit) inputVector)
+      nextState =
+        CotAdd previous
+          (CotMul gate (CotAdd candidate (CotNeg previous)))
+      output =
+        CotAdd
+          (CotMul highway nextState)
+          (CotMul
+            (CotAdd (CotConst 1.0) (CotNeg highway))
+            inputUnit)
+  in withPair
+       (cotMinGruLayerUnits params noise offset hiddenWidth units
+         previousStates inputUnits inputVector)
+       (λ nextStates outputs ->
+         (nextState ∷ nextStates , output ∷ outputs))
+cotMinGruLayerUnits _ _ _ _ _ _ _ _ = ([] , [])
 
-cotMinGruStateStepExpr :
-  List ParamState -> MinGruFrame -> CotExpr -> CotExpr
-cotMinGruStateStepExpr params frame previous =
-  withMinGruFrame frame (λ _ _ noise ->
-    let encoded = cotEncoderExpr params frame
-        candidate =
-          CotPufferCandidate
-            (CotAdd
-              (CotMul
-                (cotNoisyWeight 3 (cotFrameNoise 3 noise) params) encoded)
-              (cotNoisyWeight 4 (cotFrameNoise 4 noise) params))
-        gate =
-          CotSigmoid
-            (CotAdd
-              (CotMul
-                (cotNoisyWeight 5 (cotFrameNoise 5 noise) params) encoded)
-              (cotNoisyWeight 6 (cotFrameNoise 6 noise) params))
-    in CotAdd previous
-         (CotMul gate (CotAdd candidate (CotNeg previous))))
+cotMinGruLayerStep :
+  List ParamState -> NetworkShape -> List Double -> Nat ->
+  List CotExpr -> List CotExpr -> List CotExpr × List CotExpr
+cotMinGruLayerStep params shape noise layer previousState input =
+  cotMinGruLayerUnits params noise
+    (networkRecurrentOffset shape layer)
+    (networkHiddenDim shape)
+    (networkRange (networkHiddenDim shape))
+    previousState input input
 
-{-# COMPILE AGDA2HS cotMinGruStateStepExpr #-}
+cotMinGruLayers :
+  List ParamState -> NetworkShape -> List Double -> Nat ->
+  List (List CotExpr) -> List CotExpr ->
+  List (List CotExpr) × List CotExpr
+cotMinGruLayers _ _ _ _ [] input = ([] , input)
+cotMinGruLayers params shape noise layer
+  (previousState ∷ previousStates) input =
+  withPair
+    (cotMinGruLayerStep params shape noise layer previousState input)
+    (λ nextState output ->
+      withPair
+        (cotMinGruLayers params shape noise (suc layer)
+          previousStates output)
+        (λ nextStates finalOutput ->
+          (nextState ∷ nextStates , finalOutput)))
 
-minGruSequenceStateFrom :
-  List ParamState -> CotExpr -> List MinGruFrame -> CotExpr
-minGruSequenceStateFrom _ state [] = state
-minGruSequenceStateFrom params state (frame ∷ frames) =
-  minGruSequenceStateFrom params
-    (cotMinGruStateStepExpr params frame state) frames
+cotMinGruSequenceStep :
+  List ParamState -> NetworkShape ->
+  List (List CotExpr) -> MinGruFrame ->
+  List (List CotExpr) × List CotExpr
+cotMinGruSequenceStep params shape previousStates frame =
+  withMinGruFrame frame (λ _ noise ->
+    cotMinGruLayers params shape noise zero previousStates
+      (cotEncoderExpr params shape frame))
 
-{-# COMPILE AGDA2HS minGruSequenceStateFrom #-}
+cotZerosExpr : Nat -> List CotExpr
+cotZerosExpr count = networkReplicate count (CotConst 0.0)
+
+minGruInitialStates : NetworkShape -> List (List CotExpr)
+minGruInitialStates shape =
+  networkReplicate (networkRecurrentLayers shape)
+    (cotZerosExpr (networkHiddenDim shape))
+
+minGruSequenceFrom :
+  List ParamState -> NetworkShape -> List (List CotExpr) ->
+  List MinGruFrame -> List (List CotExpr) × List CotExpr
+minGruSequenceFrom _ _ states [] = (states , [])
+minGruSequenceFrom params shape states (frame ∷ []) =
+  cotMinGruSequenceStep params shape states frame
+minGruSequenceFrom params shape states (frame ∷ (nextFrame ∷ frames)) =
+  withPair (cotMinGruSequenceStep params shape states frame)
+    (λ nextStates _ ->
+      minGruSequenceFrom params shape nextStates (nextFrame ∷ frames))
 
 minGruSequenceStateExpr :
-  List ParamState -> List MinGruFrame -> CotExpr
-minGruSequenceStateExpr params frames =
-  minGruSequenceStateFrom params (CotConst 0.0) frames
+  List ParamState -> NetworkShape -> List MinGruFrame ->
+  List (List CotExpr)
+minGruSequenceStateExpr params shape frames =
+  withPair
+    (minGruSequenceFrom params shape (minGruInitialStates shape) frames)
+    (λ states _ -> states)
 
 splitLastMinGruFrame :
   List MinGruFrame -> List MinGruFrame × MinGruFrame
-splitLastMinGruFrame [] = ([] , MkMinGruFrame 0.0 0.0 [])
+splitLastMinGruFrame [] = ([] , MkMinGruFrame [] [])
 splitLastMinGruFrame (frame ∷ []) = ([] , frame)
 splitLastMinGruFrame (frame ∷ frames) =
   withPair (splitLastMinGruFrame frames) (λ prefix last ->
     (frame ∷ prefix , last))
 
-{-# COMPILE AGDA2HS splitLastMinGruFrame #-}
-
 minGruSequenceOutputExpr :
-  List ParamState -> List MinGruFrame -> CotExpr
-minGruSequenceOutputExpr params frames =
-  withPair (splitLastMinGruFrame frames) (λ prefix last ->
-    withMinGruFrame last (λ _ _ noise ->
-      let previous = minGruSequenceStateExpr params prefix
-          encoded = cotEncoderExpr params last
-          candidate =
-            CotPufferCandidate
-              (CotAdd
-                (CotMul
-                  (cotNoisyWeight 3 (cotFrameNoise 3 noise) params) encoded)
-                (cotNoisyWeight 4 (cotFrameNoise 4 noise) params))
-          gate =
-            CotSigmoid
-              (CotAdd
-                (CotMul
-                  (cotNoisyWeight 5 (cotFrameNoise 5 noise) params) encoded)
-                (cotNoisyWeight 6 (cotFrameNoise 6 noise) params))
-          nextState =
-            CotAdd previous
-              (CotMul gate (CotAdd candidate (CotNeg previous)))
-          highway =
-            CotSigmoid
-              (CotAdd
-                (CotMul
-                  (cotNoisyWeight 7 (cotFrameNoise 7 noise) params) encoded)
-                (cotNoisyWeight 8 (cotFrameNoise 8 noise) params))
-      in CotAdd
-           (CotMul highway nextState)
-           (CotMul (CotAdd (CotConst 1.0) (CotNeg highway)) encoded)))
+  List ParamState -> NetworkShape -> List MinGruFrame -> List CotExpr
+minGruSequenceOutputExpr params shape frames =
+  withPair
+    (minGruSequenceFrom params shape (minGruInitialStates shape) frames)
+    (λ _ output -> output)
 
 minGruSequenceQExpr :
-  List ParamState -> List MinGruFrame -> Nat -> CotExpr
-minGruSequenceQExpr params frames action =
+  List ParamState -> NetworkShape -> List MinGruFrame -> Nat -> CotExpr
+minGruSequenceQExpr params shape frames action =
   withPair (splitLastMinGruFrame frames) (λ _ last ->
-    withMinGruFrame last (λ _ _ noise ->
-      CotAdd
-        (CotMul
-          (cotNoisyWeight (9 + 2 * action)
-            (cotFrameNoise (9 + 2 * action) noise) params)
-          (minGruSequenceOutputExpr params frames))
-        (cotNoisyWeight (10 + 2 * action)
-          (cotFrameNoise (10 + 2 * action) noise) params)))
+    withMinGruFrame last (λ _ noise ->
+      cotLinearRow params noise (networkDecoderOffset shape)
+        (networkHiddenDim shape) action
+        (minGruSequenceOutputExpr params shape frames)))
 
 evalCotExpr : CotExpr -> Double
 evalCotExpr expression =
   withCotTapeResult (cotTape expression) (λ _ _ value -> value)
 
+{-# COMPILE AGDA2HS mapCotConst #-}
+{-# COMPILE AGDA2HS cotLinearRowFrom #-}
+{-# COMPILE AGDA2HS cotLinearRow #-}
+{-# COMPILE AGDA2HS cotLinearVectorFrom #-}
+{-# COMPILE AGDA2HS cotLinearVector #-}
+{-# COMPILE AGDA2HS cotEncoderExpr #-}
+{-# COMPILE AGDA2HS cotMinGruLayerUnits #-}
+{-# COMPILE AGDA2HS cotMinGruLayerStep #-}
+{-# COMPILE AGDA2HS cotMinGruLayers #-}
+{-# COMPILE AGDA2HS cotMinGruSequenceStep #-}
+{-# COMPILE AGDA2HS cotZerosExpr #-}
+{-# COMPILE AGDA2HS minGruInitialStates #-}
+{-# COMPILE AGDA2HS minGruSequenceFrom #-}
+{-# COMPILE AGDA2HS minGruSequenceStateExpr #-}
+{-# COMPILE AGDA2HS splitLastMinGruFrame #-}
+{-# COMPILE AGDA2HS minGruSequenceOutputExpr #-}
+{-# COMPILE AGDA2HS minGruSequenceQExpr #-}
 {-# COMPILE AGDA2HS evalCotExpr #-}
 
 minGruSequenceQValue :
-  List ParamState -> List MinGruFrame -> Nat -> Double
-minGruSequenceQValue params frames action =
-  evalCotExpr (minGruSequenceQExpr params frames action)
+  List ParamState -> NetworkShape -> List MinGruFrame -> Nat -> Double
+minGruSequenceQValue params shape frames action =
+  evalCotExpr (minGruSequenceQExpr params shape frames action)
 
 minGruSequenceQValues :
-  List ParamState -> List MinGruFrame -> Nat -> List Nat -> List Double
-minGruSequenceQValues params frames action [] = []
-minGruSequenceQValues params frames action (_ ∷ count) =
-  minGruSequenceQValue params frames action ∷
-    minGruSequenceQValues params frames (suc action) count
+  List ParamState -> NetworkShape -> List MinGruFrame -> List Nat ->
+  List Double
+minGruSequenceQValues _ _ _ [] = []
+minGruSequenceQValues params shape frames (action ∷ actions) =
+  minGruSequenceQValue params shape frames action ∷
+  minGruSequenceQValues params shape frames actions
 
 minGruSequenceCotangents :
-  List ParamState -> List MinGruFrame -> Nat -> List Double
-minGruSequenceCotangents params frames action =
+  List ParamState -> NetworkShape -> List MinGruFrame -> Nat -> List Double
+minGruSequenceCotangents params shape frames action =
   iterativeCotangents
-    (minGruSequenceQExpr params frames action)
+    (minGruSequenceQExpr params shape frames action)
     (listZerosDouble (lengthNat params))
     1.0
 
-{-# COMPILE AGDA2HS minGruSequenceStateExpr #-}
-{-# COMPILE AGDA2HS minGruSequenceOutputExpr #-}
-{-# COMPILE AGDA2HS minGruSequenceQExpr #-}
 {-# COMPILE AGDA2HS minGruSequenceQValue #-}
 {-# COMPILE AGDA2HS minGruSequenceQValues #-}
 {-# COMPILE AGDA2HS minGruSequenceCotangents #-}
-
-
 
 data SparseAction : Set where
   MkSparseAction : Nat -> Double -> Double -> SparseAction
@@ -1946,13 +2133,6 @@ sampleSparsemaxAff uniform scores probabilities =
   sampleSparseGo scores probabilities 0 uniform 0.0 0.0 0.0
 
 {-# COMPILE AGDA2HS sampleSparsemaxAff #-}
-
-paramPairCount : List ParamState -> Nat
-paramPairCount [] = zero
-paramPairCount (_ ∷ _ ∷ rest) = suc (paramPairCount rest)
-paramPairCount _ = zero
-
-{-# COMPILE AGDA2HS paramPairCount #-}
 
 scaleSparseScores : Double -> List Double -> List Double
 scaleSparseScores _ [] = []
@@ -2095,14 +2275,23 @@ sparseMaskBuild seed layer index (_ ∷ slots) (_ ∷ selected) =
 
 {-# COMPILE AGDA2HS sparseMaskBuild #-}
 
+networkMaskBudgetsFrom : List Nat -> List (Nat × Nat)
+networkMaskBudgetsFrom [] = []
+networkMaskBudgetsFrom (slots ∷ rest) =
+  let floorRetained = fst (divMod20 slots)
+      retained = networkMaxNat 1 floorRetained
+  in (slots , retained) ∷ networkMaskBudgetsFrom rest
+
+networkMaskBudgets : NetworkShape -> List (Nat × Nat)
+networkMaskBudgets shape = networkMaskBudgetsFrom (networkMaskSlots shape)
+
+networkBudgetRetainedCount : List (Nat × Nat) -> Nat
+networkBudgetRetainedCount [] = zero
+networkBudgetRetainedCount ((_ , retained) ∷ rest) =
+  retained + networkBudgetRetainedCount rest
+
 data SparseNetworkMask : Set where
-  MkSparseNetworkMask :
-    SparseMask ->
-    SparseMask ->
-    SparseMask ->
-    SparseMask ->
-    SparseMask ->
-    SparseNetworkMask
+  MkSparseNetworkMask : List SparseMask -> SparseNetworkMask
 
 {-# COMPILE AGDA2HS SparseNetworkMask #-}
 
@@ -2112,155 +2301,78 @@ data SparseNetworkMaskResult : Set where
 
 {-# COMPILE AGDA2HS SparseNetworkMaskResult #-}
 
-sparseNetworkMaskCombine :
-  SparseMaskResult ->
-  SparseMaskResult ->
-  SparseMaskResult ->
-  SparseMaskResult ->
-  SparseMaskResult ->
-  SparseNetworkMaskResult
-sparseNetworkMaskCombine
-  (SparseMaskReady encoderMask)
-  (SparseMaskReady candidateMask)
-  (SparseMaskReady updateMask)
-  (SparseMaskReady highwayMask)
-  (SparseMaskReady actionMask) =
-    SparseNetworkMaskReady
-      (MkSparseNetworkMask
-        encoderMask candidateMask updateMask highwayMask actionMask)
-sparseNetworkMaskCombine _ _ _ _ _ = SparseNetworkMaskUnavailable
+sparseNetworkMaskContinue :
+  SparseMaskResult -> SparseNetworkMaskResult -> SparseNetworkMaskResult
+sparseNetworkMaskContinue (SparseMaskReady mask)
+  (SparseNetworkMaskReady (MkSparseNetworkMask masks)) =
+  SparseNetworkMaskReady (MkSparseNetworkMask (mask ∷ masks))
+sparseNetworkMaskContinue _ _ = SparseNetworkMaskUnavailable
 
-{-# COMPILE AGDA2HS sparseNetworkMaskCombine #-}
+sparseNetworkMaskBuildFrom :
+  Int -> Nat -> List (Nat × Nat) -> SparseNetworkMaskResult
+sparseNetworkMaskBuildFrom _ _ [] =
+  SparseNetworkMaskReady (MkSparseNetworkMask [])
+sparseNetworkMaskBuildFrom seed layer ((slots , retained) ∷ groups) =
+  sparseNetworkMaskContinue
+    (sparseMaskBuild seed layer zero
+      (networkRange slots) (networkRange retained))
+    (sparseNetworkMaskBuildFrom seed (suc layer) groups)
 
-sparseNetworkMaskBuild :
-  Int -> (actions : List Double) -> (actionRetained : List Nat) ->
-  SparseNetworkMaskResult
-sparseNetworkMaskBuild seed actions actionRetained =
-  sparseNetworkMaskCombine
-    (sparseMaskBuild seed 0 0
-      (zero ∷ suc zero ∷ []) (zero ∷ []))
-    (sparseMaskBuild seed 1 0
-      (zero ∷ []) (zero ∷ []))
-    (sparseMaskBuild seed 2 0
-      (zero ∷ []) (zero ∷ []))
-    (sparseMaskBuild seed 3 0
-      (zero ∷ []) (zero ∷ []))
-    (sparseMaskBuild seed 4 0 actions actionRetained)
-
-{-# COMPILE AGDA2HS sparseNetworkMaskBuild #-}
+sparseNetworkMaskBuild : Int -> NetworkShape -> SparseNetworkMaskResult
+sparseNetworkMaskBuild seed shape =
+  sparseNetworkMaskBuildFrom seed zero (networkMaskBudgets shape)
 
 appendMaskBits : List Bool -> List Bool -> List Bool
 appendMaskBits [] right = right
 appendMaskBits (bit ∷ left) right =
   bit ∷ appendMaskBits left right
 
-{-# COMPILE AGDA2HS appendMaskBits #-}
+sparseNetworkMaskBits : SparseNetworkMask -> List Bool
+sparseNetworkMaskBits (MkSparseNetworkMask []) = []
+sparseNetworkMaskBits (MkSparseNetworkMask (mask ∷ masks)) =
+  appendMaskBits (sparseMaskBits mask)
+    (sparseNetworkMaskBits (MkSparseNetworkMask masks))
 
-sparseNetworkWeightBits : SparseNetworkMask -> List Bool
-sparseNetworkWeightBits
-  (MkSparseNetworkMask encoderMask candidateMask updateMask
-    highwayMask actionMask) =
-      appendMaskBits
-        (sparseMaskBits encoderMask)
-        (appendMaskBits
-          (sparseMaskBits candidateMask)
-          (appendMaskBits
-            (sparseMaskBits updateMask)
-            (appendMaskBits
-              (sparseMaskBits highwayMask)
-              (sparseMaskBits actionMask))))
-
-{-# COMPILE AGDA2HS sparseNetworkWeightBits #-}
-
-sparseNetworkActionSlots : SparseNetworkMask -> Nat
-sparseNetworkActionSlots
-  (MkSparseNetworkMask _ _ _ _ actionMask) =
-    sparseMaskSlots actionMask
-
-{-# COMPILE AGDA2HS sparseNetworkActionSlots #-}
+sparseNetworkSlotsFrom : List SparseMask -> Nat
+sparseNetworkSlotsFrom [] = zero
+sparseNetworkSlotsFrom (mask ∷ masks) =
+  sparseMaskSlots mask + sparseNetworkSlotsFrom masks
 
 sparseNetworkSlots : SparseNetworkMask -> Nat
-sparseNetworkSlots
-  (MkSparseNetworkMask encoderMask candidateMask updateMask
-    highwayMask actionMask) =
-      sparseMaskSlots encoderMask +
-      (sparseMaskSlots candidateMask +
-       (sparseMaskSlots updateMask +
-        (sparseMaskSlots highwayMask + sparseMaskSlots actionMask)))
+sparseNetworkSlots (MkSparseNetworkMask masks) =
+  sparseNetworkSlotsFrom masks
 
-{-# COMPILE AGDA2HS sparseNetworkSlots #-}
+sparseNetworkRetainedFrom : List SparseMask -> Nat
+sparseNetworkRetainedFrom [] = zero
+sparseNetworkRetainedFrom (mask ∷ masks) =
+  sparseMaskRetained mask + sparseNetworkRetainedFrom masks
 
 sparseNetworkRetainedCount : SparseNetworkMask -> Nat
-sparseNetworkRetainedCount
-  (MkSparseNetworkMask encoderMask candidateMask updateMask
-    highwayMask actionMask) =
-      sparseMaskRetained encoderMask +
-      (sparseMaskRetained candidateMask +
-       (sparseMaskRetained updateMask +
-        (sparseMaskRetained highwayMask + sparseMaskRetained actionMask)))
+sparseNetworkRetainedCount (MkSparseNetworkMask masks) =
+  sparseNetworkRetainedFrom masks
 
-{-# COMPILE AGDA2HS sparseNetworkRetainedCount #-}
-
-@0 sparseMaskBitCountAppend :
-  (left right : List Bool) ->
-  sparseMaskBitCount (appendMaskBits left right) ≡
-  sparseMaskBitCount left + sparseMaskBitCount right
-sparseMaskBitCountAppend [] right = refl
-sparseMaskBitCountAppend (False ∷ left) right =
-  sparseMaskBitCountAppend left right
-sparseMaskBitCountAppend (True ∷ left) right
-  rewrite sparseMaskBitCountAppend left right = refl
-
-sparseActionParameterMask : List Bool -> List Bool
-sparseActionParameterMask [] = []
-sparseActionParameterMask (bit ∷ bits) =
-  bit ∷ False ∷ sparseActionParameterMask bits
-
-{-# COMPILE AGDA2HS sparseActionParameterMask #-}
-
-sparseActionSigmaParameterMask : List Bool -> List Bool
-sparseActionSigmaParameterMask [] = []
-sparseActionSigmaParameterMask (bit ∷ bits) =
-  bit ∷ True ∷ sparseActionSigmaParameterMask bits
-
-{-# COMPILE AGDA2HS sparseActionSigmaParameterMask #-}
+sparseNetworkWeightBits : SparseNetworkMask -> List Bool
+sparseNetworkWeightBits = sparseNetworkMaskBits
 
 sparseNetworkParameterBits : SparseNetworkMask -> List Bool
-sparseNetworkParameterBits
-  (MkSparseNetworkMask encoderMask candidateMask updateMask
-    highwayMask actionMask) =
-      appendMaskBits
-        (sparseMaskBits encoderMask)
-        (False ∷
-          appendMaskBits
-            (sparseMaskBits candidateMask)
-            (False ∷
-              appendMaskBits
-                (sparseMaskBits updateMask)
-                (False ∷
-                  appendMaskBits
-                    (sparseMaskBits highwayMask)
-                    (False ∷
-                      sparseActionParameterMask (sparseMaskBits actionMask)))))
+sparseNetworkParameterBits = sparseNetworkMaskBits
 
 sparseNetworkSigmaParameterBits : SparseNetworkMask -> List Bool
-sparseNetworkSigmaParameterBits
-  (MkSparseNetworkMask encoderMask candidateMask updateMask
-    highwayMask actionMask) =
-      appendMaskBits
-        (sparseMaskBits encoderMask)
-        (True ∷
-          appendMaskBits
-            (sparseMaskBits candidateMask)
-            (True ∷
-              appendMaskBits
-                (sparseMaskBits updateMask)
-                (True ∷
-                  appendMaskBits
-                    (sparseMaskBits highwayMask)
-                    (True ∷
-                      sparseActionSigmaParameterMask (sparseMaskBits actionMask)))))
+sparseNetworkSigmaParameterBits = sparseNetworkMaskBits
 
+{-# COMPILE AGDA2HS networkMaskBudgetsFrom #-}
+{-# COMPILE AGDA2HS networkMaskBudgets #-}
+{-# COMPILE AGDA2HS networkBudgetRetainedCount #-}
+{-# COMPILE AGDA2HS sparseNetworkMaskContinue #-}
+{-# COMPILE AGDA2HS sparseNetworkMaskBuildFrom #-}
+{-# COMPILE AGDA2HS sparseNetworkMaskBuild #-}
+{-# COMPILE AGDA2HS appendMaskBits #-}
+{-# COMPILE AGDA2HS sparseNetworkMaskBits #-}
+{-# COMPILE AGDA2HS sparseNetworkSlotsFrom #-}
+{-# COMPILE AGDA2HS sparseNetworkSlots #-}
+{-# COMPILE AGDA2HS sparseNetworkRetainedFrom #-}
+{-# COMPILE AGDA2HS sparseNetworkRetainedCount #-}
+{-# COMPILE AGDA2HS sparseNetworkWeightBits #-}
 {-# COMPILE AGDA2HS sparseNetworkParameterBits #-}
 {-# COMPILE AGDA2HS sparseNetworkSigmaParameterBits #-}
 
@@ -2284,94 +2396,91 @@ uniformInitValue seed index fanIn =
         hsSqrtDouble (hsDivDouble 3.0 (primNatToFloat safeFanIn))
   in centered * scale
 
-ensureActionWeights : Int -> List Double -> List Double
-ensureActionWeights seed [] = uniformInitValue seed 900 1 ∷ []
-ensureActionWeights _ xs = xs
+matrixMeanValuesFrom :
+  Int -> Nat -> Nat -> Nat -> List Double
+matrixMeanValuesFrom seed index fanIn slots =
+  map (λ offset -> uniformInitValue seed (index + offset) fanIn)
+    (networkRange slots)
 
-actionMeanValues : Int -> Nat -> List Double -> List Double
-actionMeanValues _ _ [] = []
-actionMeanValues seed index (_ ∷ weights) =
-  uniformInitValue seed index 1 ∷
-  0.0 ∷
-  actionMeanValues seed (index + 2) weights
+networkMeanValuesFrom :
+  Int -> Nat -> List Nat -> List Nat -> List Double
+networkMeanValuesFrom _ _ [] [] = []
+networkMeanValuesFrom seed index (slots ∷ slotGroups) (fanIn ∷ fanIns) =
+  appendList (matrixMeanValuesFrom seed index fanIn slots)
+    (networkMeanValuesFrom seed (index + slots) slotGroups fanIns)
+networkMeanValuesFrom _ _ _ _ = []
 
-networkMeanValues : Int -> List Double -> List Double
-networkMeanValues seed actions =
-  uniformInitValue seed 0 2 ∷
-  uniformInitValue seed 1 2 ∷
-  0.0 ∷
-  uniformInitValue seed 3 1 ∷
-  0.0 ∷
-  uniformInitValue seed 5 1 ∷
-  0.0 ∷
-  uniformInitValue seed 7 1 ∷
-  0.0 ∷
-  actionMeanValues seed 9 actions
+networkMeanValues : Int -> NetworkShape -> List Double
+networkMeanValues seed shape =
+  networkMeanValuesFrom seed zero
+    (networkMatrixSlots shape) (networkMatrixFanIns shape)
 
-actionSigmaValues : Double -> List Nat -> List Double
-actionSigmaValues _ [] = []
-actionSigmaValues weightSigma (_ ∷ count) =
-  weightSigma ∷ weightSigma ∷ actionSigmaValues weightSigma count
+matrixSigmaValues : Double -> Nat -> Nat -> List Double
+matrixSigmaValues noiseScale fanIn slots =
+  networkReplicate slots
+    (hsDivDouble noiseScale
+      (hsSqrtDouble (primNatToFloat (networkMaxNat 1 fanIn))))
 
-networkSigmaValues : Double -> Nat -> List Double
-networkSigmaValues stdInit actionCount =
-  let encoderSigma = hsDivDouble stdInit (hsSqrtDouble 2.0)
-  in encoderSigma ∷ encoderSigma ∷ encoderSigma ∷
-     stdInit ∷ stdInit ∷ stdInit ∷ stdInit ∷ stdInit ∷ stdInit ∷
-     actionSigmaValues stdInit (natTokens actionCount)
+networkSigmaValuesFrom :
+  Double -> List Nat -> List Nat -> List Double
+networkSigmaValuesFrom _ [] [] = []
+networkSigmaValuesFrom noiseScale (slots ∷ slotGroups) (fanIn ∷ fanIns) =
+  appendList (matrixSigmaValues noiseScale fanIn slots)
+    (networkSigmaValuesFrom noiseScale slotGroups fanIns)
+networkSigmaValuesFrom _ _ _ = []
+
+networkSigmaValues : Double -> NetworkShape -> List Double
+networkSigmaValues noiseScale shape =
+  networkSigmaValuesFrom noiseScale
+    (networkMatrixSlots shape) (networkMatrixFanIns shape)
 
 data SparseInitResult : Set where
   SparseInitReady : Model -> SparseInitResult
+  SparseInitInvalidShape : SparseInitResult
   SparseInitMaskUnavailable : Nat -> Nat -> SparseInitResult
 
 {-# COMPILE AGDA2HS SparseInitResult #-}
 
 finishSparseInit :
-  Hyper -> Int -> (actions : List Double) -> (total retained : Nat) ->
-  SparseNetworkMaskResult ->
-  SparseInitResult
-finishSparseInit _ _ actions total retained SparseNetworkMaskUnavailable =
+  NetworkShape -> Hyper -> Int -> (total retained : Nat) ->
+  SparseNetworkMaskResult -> SparseInitResult
+finishSparseInit _ _ _ total retained SparseNetworkMaskUnavailable =
   SparseInitMaskUnavailable total retained
-finishSparseInit h seed actions total retained
+finishSparseInit shape h seed total retained
   (SparseNetworkMaskReady mask) =
-  if sparseNetworkActionSlots mask == lengthNat actions
-  then if sparseNetworkSlots mask == total
-       then if sparseNetworkRetainedCount mask == retained
-            then withHyper h (λ _ _ _ _ _ _ _ noiseScale ->
-              let meanMask = sparseNetworkParameterBits mask
-                  sigmaMask = sparseNetworkSigmaParameterBits mask
-                  means = applySparseMask meanMask (networkMeanValues seed actions)
-                  sigmas =
-                    applySparseMask sigmaMask
-                      (networkSigmaValues noiseScale (lengthNat actions))
-                  params = initialParamStates means sigmas
-              in SparseInitReady (MkModel params [] 0.0 0.0 False 0))
-            else SparseInitMaskUnavailable total retained
+  if sparseNetworkSlots mask == total
+  then if sparseNetworkRetainedCount mask == retained
+       then withHyper h (λ _ _ _ _ _ _ _ noiseScale ->
+         let meanMask = sparseNetworkParameterBits mask
+             sigmaMask = sparseNetworkSigmaParameterBits mask
+             means = applySparseMask meanMask (networkMeanValues seed shape)
+             sigmas = applySparseMask sigmaMask (networkSigmaValues noiseScale shape)
+             params = initialParamStates means sigmas
+         in SparseInitReady (MkModel shape params [] 0.0 0.0 False 0))
        else SparseInitMaskUnavailable total retained
   else SparseInitMaskUnavailable total retained
 
 {-# COMPILE AGDA2HS finishSparseInit #-}
 
-initModel : Hyper -> Int -> List Double -> SparseInitResult
-initModel h seed actionWeights =
-  let actions = ensureActionWeights seed actionWeights
-      actionCount = lengthNat actions
-      totalWeights = suc (suc (suc (suc (suc actionCount))))
-      exactBudget = fst (divMod20 totalWeights)
-      actionRetained = ensureNonEmpty (dropFour (natTokens exactBudget))
-      retained = suc (suc (suc (suc (lengthNat actionRetained))))
-  in finishSparseInit h seed actions totalWeights retained
-       (sparseNetworkMaskBuild seed actions actionRetained)
+initModel : NetworkShape -> Hyper -> Int -> SparseInitResult
+initModel shape h seed =
+  if networkShapeValid shape
+  then let budgets = networkMaskBudgets shape
+           total = networkWeightCount shape
+           retained = networkBudgetRetainedCount budgets
+       in finishSparseInit shape h seed total retained
+            (sparseNetworkMaskBuild seed shape)
+  else SparseInitInvalidShape
 
-
-
-{-# COMPILE AGDA2HS uniformInitValue #-}
-{-# COMPILE AGDA2HS ensureActionWeights #-}
-{-# COMPILE AGDA2HS actionMeanValues #-}
+{-# COMPILE AGDA2HS matrixMeanValuesFrom #-}
+{-# COMPILE AGDA2HS networkMeanValuesFrom #-}
 {-# COMPILE AGDA2HS networkMeanValues #-}
-{-# COMPILE AGDA2HS actionSigmaValues #-}
+{-# COMPILE AGDA2HS matrixSigmaValues #-}
+{-# COMPILE AGDA2HS networkSigmaValuesFrom #-}
 {-# COMPILE AGDA2HS networkSigmaValues #-}
 {-# COMPILE AGDA2HS initModel #-}
+
+{-# COMPILE AGDA2HS uniformInitValue #-}
 
 sumTraceDot : List ParamState -> List Double -> Double
 sumTraceDot [] _ = 0.0
@@ -2454,90 +2563,73 @@ updateTrueOnlineTransition h key0 key1 episode stepIndex site anti
 {-# COMPILE AGDA2HS clearDutchTraces #-}
 {-# COMPILE AGDA2HS updateTrueOnlineTransition #-}
 
-natDropNine : Nat -> Nat
-natDropNine n = lengthNat (dropNine (natTokens n))
-
-{-# COMPILE AGDA2HS natDropNine #-}
-
-natHalfPairs : Nat -> Nat
-natHalfPairs n = fst (foldl countPairs (zero , False) (natTokens n))
-  where
-    countPairs : Nat × Bool -> Nat -> Nat × Bool
-    countPairs (pairs , odd) _ =
-      if odd then (pairs + 1 , False) else (pairs , True)
-
-{-# COMPILE AGDA2HS natHalfPairs #-}
-
-
-minGruQActionCount : List ParamState -> Nat
-minGruQActionCount params =
-  let actionScalars = natDropNine (paramPairCount params)
-      count = natHalfPairs actionScalars
-  in if natLeBool 1 count then count else 1
-
-{-# COMPILE AGDA2HS minGruQActionCount #-}
-
-
-
 stepModelRaw :
   Hyper -> Model ->
   Int -> Int -> Nat -> Nat -> Nat ->
-  Double -> Double -> Double ->
-  Bool -> Bool -> Model
+  List Double -> Double ->
+  Bool -> Bool -> ModelStepResult
 stepModelRaw h model key0 key1 episode stepIndex noiseSite
-  x0 x1 reward terminal anti =
-  withModel model (λ params history previousActionGap qOld hasPending previousAction ->
-    withHyper h (λ _ _ tau _ _ _ _ _ ->
-      if terminal then
-        (let currentQ =
-               if hasPending
-                 then minGruSequenceQValue params history previousAction
-                 else 0.0
-             currentGradient =
-               if hasPending
-                 then minGruSequenceCotangents params history previousAction
-                 else listZerosDouble (lengthNat params)
-             paramsUpdated =
-               if hasPending
-                 then updateTrueOnlineTransition h key0 key1 episode stepIndex
-                        noiseSite anti reward currentQ previousActionGap qOld 0.0 0.0
-                        currentGradient params
-                 else params
-         in MkModel (clearDutchTraces paramsUpdated) [] 0.0 0.0 False 0)
-      else
-        (let actionCount = minGruQActionCount params
-             noiseVector =
-               modelNoiseVector key0 key1 episode zero noiseSite
-                 actionCount anti
-             frame = MkMinGruFrame x0 x1 noiseVector
-             historyNow = appendList history (frame ∷ [])
-             scores =
-               minGruSequenceQValues params historyNow 0 (natTokens actionCount)
-             scaledScores = scaleSparseScores tau scores
-             probabilities = sparsemaxProbsAff scaledScores
-             uniform =
-               uniformForPolicy key0 key1 episode stepIndex noiseSite anti
-             sampled = sampleSparsemaxAff uniform scores probabilities
-         in withSparseAction sampled (λ action score probability ->
-              let actionValueMean =
-                    sparseExpectedActionValue scores probabilities
-                  actionGap = score - actionValueMean
-                  previousCurrentQ =
-                    if hasPending
-                      then minGruSequenceQValue params history previousAction
-                      else 0.0
-                  previousGradient =
-                    if hasPending
-                      then minGruSequenceCotangents params history previousAction
-                      else listZerosDouble (lengthNat params)
-                  paramsNext =
-                    if hasPending
-                      then updateTrueOnlineTransition h key0 key1 episode stepIndex
-                             noiseSite anti reward previousCurrentQ previousActionGap qOld
-                             score actionGap previousGradient params
-                      else params
-              in MkModel paramsNext historyNow actionGap
-                   (if hasPending then score else 0.0) True action))))
+  observation reward terminal anti =
+  withModel model (λ shape params history previousActionGap qOld
+    hasPending previousAction ->
+    if terminal then
+      (let currentQ =
+             if hasPending
+               then minGruSequenceQValue params shape history previousAction
+               else 0.0
+           currentGradient =
+             if hasPending
+               then minGruSequenceCotangents params shape history previousAction
+               else listZerosDouble (lengthNat params)
+           paramsUpdated =
+             if hasPending
+               then updateTrueOnlineTransition h key0 key1 episode stepIndex
+                      noiseSite anti reward currentQ previousActionGap qOld
+                      0.0 0.0 currentGradient params
+               else params
+       in ModelStepReady
+            (MkModel shape (clearDutchTraces paramsUpdated) []
+              0.0 0.0 False 0))
+    else if lengthNat observation == networkObservationDim shape then
+      withHyper h (λ _ _ tau _ _ _ _ _ ->
+        let noiseVector =
+              modelNoiseVector key0 key1 episode zero noiseSite shape anti
+            frame = MkMinGruFrame observation noiseVector
+            historyNow = appendList history (frame ∷ [])
+            scores =
+              minGruSequenceQValues params shape historyNow
+                (networkRange (networkActionCount shape))
+            scaledScores = scaleSparseScores tau scores
+            probabilities = sparsemaxProbsAff scaledScores
+            uniform =
+              uniformForPolicy key0 key1 episode stepIndex noiseSite anti
+            sampled = sampleSparsemaxAff uniform scores probabilities
+        in withSparseAction sampled (λ action score probability ->
+             let actionValueMean =
+                   sparseExpectedActionValue scores probabilities
+                 actionGap = score - actionValueMean
+                 previousCurrentQ =
+                   if hasPending
+                     then minGruSequenceQValue params shape history previousAction
+                     else 0.0
+                 previousGradient =
+                   if hasPending
+                     then minGruSequenceCotangents params shape history previousAction
+                     else listZerosDouble (lengthNat params)
+                 paramsNext =
+                   if hasPending
+                     then updateTrueOnlineTransition h key0 key1 episode
+                            stepIndex noiseSite anti reward previousCurrentQ
+                            previousActionGap qOld score actionGap
+                            previousGradient params
+                     else params
+             in ModelStepReady
+                  (MkModel shape paramsNext historyNow actionGap
+                    (if hasPending then score else 0.0)
+                    True action)))
+    else
+      ModelStepObservationSizeMismatch
+        (networkObservationDim shape) (lengthNat observation))
 
 {-# COMPILE AGDA2HS stepModelRaw #-}
 
@@ -2545,19 +2637,19 @@ stepModelConnected :
   (@0 semantics : CanonicalLearnerSemantics) ->
   Hyper ->
   Int -> Int -> Nat -> Nat -> Nat ->
-  Double -> Double -> Double ->
-  Bool -> Bool -> Model -> Model
+  List Double -> Double ->
+  Bool -> Bool -> Model -> ModelStepResult
 stepModelConnected _ h key0 key1 episode stepIndex noiseSite
-  x0 x1 reward terminal anti model =
+  observation reward terminal anti model =
   stepModelRaw h model key0 key1 episode stepIndex noiseSite
-    x0 x1 reward terminal anti
+    observation reward terminal anti
 
 stepModelConnectedCRN :
   (@0 semantics : CanonicalLearnerSemantics) ->
   Hyper ->
   Int -> Int -> Nat -> Nat -> Nat ->
-  Double -> Double -> Double ->
-  Bool -> Bool -> Model -> Model
+  List Double -> Double ->
+  Bool -> Bool -> Model -> ModelStepResult
 stepModelConnectedCRN = stepModelConnected
 
 {-# COMPILE AGDA2HS stepModelConnected #-}
@@ -2624,12 +2716,67 @@ learnerBendManifest = record
       ∷ quote withHyper
       ∷ quote withParam
       ∷ quote withMinGruFrame
+      ∷ quote NetworkShape
+      ∷ quote withNetworkShape
+      ∷ quote networkObservationDim
+      ∷ quote networkHiddenDim
+      ∷ quote networkRecurrentLayers
+      ∷ quote networkActionCount
+      ∷ quote networkShapeValid
+      ∷ quote networkRangeFrom
+      ∷ quote networkRange
+      ∷ quote networkReplicate
+      ∷ quote enumFromTo
+      ∷ quote takeNat
+      ∷ quote map
+      ∷ quote networkSumNat
+      ∷ quote networkMaxNat
+      ∷ quote networkEncoderSlots
+      ∷ quote networkDecoderSlots
+      ∷ quote networkGruLayerSlots
+      ∷ quote networkMatrixSlots
+      ∷ quote networkMaskSlots
+      ∷ quote networkMatrixFanIns
+      ∷ quote networkWeightCount
+      ∷ quote networkDecoderOffset
+      ∷ quote networkRecurrentOffset
+      ∷ quote ModelStepResult
+      ∷ quote factorizedNoiseFactors
+      ∷ quote factorizedNoiseRow
+      ∷ quote factorizedNoiseRows
+      ∷ quote factorizedMatrixNoise
+      ∷ quote modelNoiseLayers
+      ∷ quote mapCotConst
+      ∷ quote cotLinearRowFrom
+      ∷ quote cotLinearRow
+      ∷ quote cotLinearVectorFrom
+      ∷ quote cotLinearVector
+      ∷ quote cotMinGruLayerUnits
+      ∷ quote cotMinGruLayerStep
+      ∷ quote cotMinGruLayers
+      ∷ quote cotMinGruSequenceStep
+      ∷ quote cotZerosExpr
+      ∷ quote minGruInitialStates
+      ∷ quote minGruSequenceFrom
+      ∷ quote networkMaskBudgetsFrom
+      ∷ quote networkMaskBudgets
+      ∷ quote networkBudgetRetainedCount
+      ∷ quote sparseNetworkMaskContinue
+      ∷ quote sparseNetworkMaskBuildFrom
+      ∷ quote sparseNetworkMaskBits
+      ∷ quote sparseNetworkSlotsFrom
+      ∷ quote sparseNetworkRetainedFrom
+      ∷ quote matrixMeanValuesFrom
+      ∷ quote networkMeanValuesFrom
+      ∷ quote matrixSigmaValues
+      ∷ quote networkSigmaValuesFrom
       ∷ quote split2
       ∷ quote dupInt
       ∷ quote dupInteger
       ∷ quote dupNat
       ∷ quote dupBool
       ∷ quote philoxWord32UnitDouble
+      ∷ quote Agda.Builtin.Word.primWord64ToNat
       ∷ quote primNatToFloat
       ∷ quote primFloatTimes
       ∷ quote primFloatMinus
@@ -2659,9 +2806,6 @@ learnerBendManifest = record
       ∷ quote normalMarsagliaPolarPair
       ∷ quote normalMarsagliaPolar
       ∷ quote signedSqrtNormal
-      ∷ quote factorizedNoisePair
-      ∷ quote factorizedBiasNoise
-      ∷ quote actionNoiseList
       ∷ quote modelNoiseVector
       ∷ quote optimizerNoiseList
       ∷ quote sortDescDouble
@@ -2684,6 +2828,7 @@ learnerBendManifest = record
       ∷ quote xorWord32Step32
       ∷ quote xorBit32
       ∷ quote word32
+      ∷ quote word32Nat
       ∷ quote word32Odd
       ∷ quote word32Half
       ∷ quote appendList
@@ -2706,8 +2851,6 @@ learnerBendManifest = record
       ∷ quote cotNoisyWeight
       ∷ quote cotFrameNoise
       ∷ quote cotEncoderExpr
-      ∷ quote cotMinGruStateStepExpr
-      ∷ quote minGruSequenceStateFrom
       ∷ quote minGruSequenceStateExpr
       ∷ quote splitLastMinGruFrame
       ∷ quote minGruSequenceOutputExpr
@@ -2726,12 +2869,6 @@ learnerBendManifest = record
       ∷ quote sampleSparseGo
       ∷ quote sampleSparsemaxAff
       ∷ quote withSparseAction
-      ∷ quote paramPairCount
-      ∷ quote natDropNine
-      ∷ quote dropNine
-      ∷ quote dropFour
-      ∷ quote ensureNonEmpty
-      ∷ quote natHalfPairs
       ∷ quote scaleSparseScores
       ∷ quote sparseExpectedActionValue
       ∷ quote initialParamStates
@@ -2749,23 +2886,16 @@ learnerBendManifest = record
       ∷ quote sparseMaskBuild
       ∷ quote SparseNetworkMask
       ∷ quote SparseNetworkMaskResult
-      ∷ quote sparseNetworkMaskCombine
       ∷ quote sparseNetworkMaskBuild
-      ∷ quote sparseNetworkActionSlots
       ∷ quote sparseNetworkSlots
       ∷ quote sparseNetworkRetainedCount
       ∷ quote appendMaskBits
       ∷ quote sparseNetworkWeightBits
-      ∷ quote sparseActionParameterMask
       ∷ quote sparseNetworkParameterBits
-      ∷ quote sparseActionSigmaParameterMask
       ∷ quote sparseNetworkSigmaParameterBits
       ∷ quote applySparseMask
-      ∷ quote ensureActionWeights
       ∷ quote uniformInitValue
-      ∷ quote actionMeanValues
       ∷ quote networkMeanValues
-      ∷ quote actionSigmaValues
       ∷ quote networkSigmaValues
       ∷ quote SparseInitResult
       ∷ quote finishSparseInit
@@ -2775,11 +2905,12 @@ learnerBendManifest = record
       ∷ quote stoSignUpdateList
       ∷ quote clearDutchTraces
       ∷ quote updateTrueOnlineTransition
-      ∷ quote minGruQActionCount
       ∷ quote uniformForPolicy
       ∷ quote Hyper
+      ∷ quote NetworkShape
       ∷ quote ParamState
       ∷ quote Model
+      ∷ quote ModelStepResult
       ∷ quote MinGruFrame
       ∷ quote SparseAction
       ∷ quote CotIndex
@@ -2806,8 +2937,11 @@ learnerBendManifest = record
       ∷ quote tt
       ∷ quote []
       ∷ quote MkHyper
+      ∷ quote MkNetworkShape
       ∷ quote MkParam
       ∷ quote MkModel
+      ∷ quote ModelStepReady
+      ∷ quote ModelStepObservationSizeMismatch
       ∷ quote MkMinGruFrame
       ∷ quote MkSparseAction
       ∷ quote SparseMaskNil
@@ -2819,6 +2953,7 @@ learnerBendManifest = record
       ∷ quote SparseNetworkMaskReady
       ∷ quote SparseNetworkMaskUnavailable
       ∷ quote SparseInitReady
+      ∷ quote SparseInitInvalidShape
       ∷ quote SparseInitMaskUnavailable
       ∷ quote CotIndexZero
       ∷ quote CotIndexSuc
@@ -2871,9 +3006,32 @@ learnerBendManifest = record
       quote minGruSequenceCotangents
       ∷ quote minGruSequenceQExpr
       ∷ quote minGruSequenceStateExpr
-      ∷ quote minGruSequenceStateFrom
+      ∷ quote NetworkShape
+      ∷ quote withNetworkShape
+      ∷ quote networkObservationDim
+      ∷ quote networkHiddenDim
+      ∷ quote networkRecurrentLayers
+      ∷ quote networkActionCount
+      ∷ quote networkGruLayerSlots
+      ∷ quote networkRangeFrom
+      ∷ quote networkRange
+      ∷ quote networkReplicate
+      ∷ quote networkEncoderSlots
+      ∷ quote networkDecoderSlots
+      ∷ quote networkRecurrentOffset
+      ∷ quote mapCotConst
+      ∷ quote cotLinearRowFrom
+      ∷ quote cotLinearRow
+      ∷ quote cotLinearVectorFrom
+      ∷ quote cotLinearVector
+      ∷ quote cotMinGruLayerUnits
+      ∷ quote cotMinGruLayerStep
+      ∷ quote cotMinGruLayers
+      ∷ quote cotMinGruSequenceStep
+      ∷ quote cotZerosExpr
+      ∷ quote minGruInitialStates
+      ∷ quote minGruSequenceFrom
       ∷ quote minGruSequenceOutputExpr
-      ∷ quote cotMinGruStateStepExpr
       ∷ quote cotEncoderExpr
       ∷ quote cotNoisyWeight
       ∷ quote cotFrameNoise
@@ -2974,6 +3132,7 @@ learnerBendManifest = record
       ∷ quote exp
       ∷ quote log
       ∷ quote sqrt
+      ∷ quote Agda.Builtin.Word.primWord64ToNat
       ∷ quote primNatToFloat
       ∷ quote primFloatTimes
       ∷ quote primFloatMinus
@@ -2996,8 +3155,10 @@ learnerBendManifest = record
       ∷ quote ⊤
       ∷ quote AffPair
       ∷ quote Hyper
+      ∷ quote NetworkShape
       ∷ quote ParamState
       ∷ quote Model
+      ∷ quote ModelStepResult
       ∷ quote MinGruFrame
       ∷ quote SparseAction
       ∷ quote SparseMask
@@ -3025,8 +3186,11 @@ learnerBendManifest = record
       ∷ quote _∷_
       ∷ quote MkAffPair
       ∷ quote MkHyper
+      ∷ quote MkNetworkShape
       ∷ quote MkParam
       ∷ quote MkModel
+      ∷ quote ModelStepReady
+      ∷ quote ModelStepObservationSizeMismatch
       ∷ quote MkMinGruFrame
       ∷ quote MkSparseAction
       ∷ quote SparseMaskNil
@@ -3038,6 +3202,7 @@ learnerBendManifest = record
       ∷ quote SparseNetworkMaskReady
       ∷ quote SparseNetworkMaskUnavailable
       ∷ quote SparseInitReady
+      ∷ quote SparseInitInvalidShape
       ∷ quote SparseInitMaskUnavailable
       ∷ quote CotIndexZero
       ∷ quote CotIndexSuc
