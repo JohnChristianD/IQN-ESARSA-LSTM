@@ -2236,10 +2236,16 @@ cotTape (CotPufferCandidate expr) =
 
 {-# COMPILE AGDA2HS cotTape #-}
 
+cotTapeResultTape : CotTapeResult -> CotTape
+cotTapeResultTape (MkCotTapeResult tape _ _) = tape
+
+cotTapeResultFuel : CotTapeResult -> CotFuel
+cotTapeResultFuel (MkCotTapeResult _ fuel _) = fuel
+
 @0 cotTapeFuelExact :
   (expression : CotExpr) ->
-  withCotTapeResult (cotTape expression)
-    (λ tape fuel _ -> fuel ≡ cotTapeFuel tape)
+  cotTapeResultFuel (cotTape expression) ≡
+  cotTapeFuel (cotTapeResultTape (cotTape expression))
 cotTapeFuelExact (CotConst _) = refl
 cotTapeFuelExact (CotVar _ _) = refl
 cotTapeFuelExact (CotAdd left right)
