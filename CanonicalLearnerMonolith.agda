@@ -1776,13 +1776,40 @@ signedSqrtNormal x =
   then fixedSub fixedZero (fixedSqrt (absAff x))
   else fixedSqrt (absAff x)
 
+factorizedNoiseFactorsFrom :
+  Int -> Int -> Nat -> Nat -> Nat -> List Nat -> List Int
+factorizedNoiseFactorsFrom _ _ _ _ _ [] = []
+factorizedNoiseFactorsFrom key0 key1 episode stepIndex site
+  (sampleIndex ∷ []) =
+  withPair
+    (normalMarsagliaPolarPair key0 key1 episode stepIndex site
+      (word32Half sampleIndex))
+    (λ first second ->
+      (if word32Odd sampleIndex
+       then signedSqrtNormal second
+       else signedSqrtNormal first) ∷ [])
+factorizedNoiseFactorsFrom key0 key1 episode stepIndex site
+  (sampleIndex ∷ nextIndex ∷ samples) =
+  withPair
+    (normalMarsagliaPolarPair key0 key1 episode stepIndex site
+      (word32Half sampleIndex))
+    (λ first second ->
+      if not (word32Odd sampleIndex) &&
+         nextIndex == suc sampleIndex
+      then
+        signedSqrtNormal first ∷ signedSqrtNormal second ∷
+          factorizedNoiseFactorsFrom key0 key1 episode stepIndex site samples
+      else
+        (if word32Odd sampleIndex
+         then signedSqrtNormal second
+         else signedSqrtNormal first) ∷
+          factorizedNoiseFactorsFrom key0 key1 episode stepIndex site
+            (nextIndex ∷ samples))
+
 factorizedNoiseFactors :
   Int -> Int -> Nat -> Nat -> Nat -> Nat -> Nat -> List Int
 factorizedNoiseFactors key0 key1 episode stepIndex site index count =
-  map
-    (λ sampleIndex ->
-      signedSqrtNormal
-        (normalMarsagliaPolar key0 key1 episode stepIndex site sampleIndex))
+  factorizedNoiseFactorsFrom key0 key1 episode stepIndex site
     (networkRangeFrom index count)
 
 factorizedNoiseRow : Bool -> Int -> List Int -> List Int
@@ -1832,6 +1859,7 @@ modelNoiseVector key0 key1 episode stepIndex site shape anti =
       (modelNoiseLayers key0 key1 episode stepIndex site shape anti
         (networkRange (networkRecurrentLayers shape))))
 
+{-# COMPILE AGDA2HS factorizedNoiseFactorsFrom #-}
 {-# COMPILE AGDA2HS factorizedNoiseFactors #-}
 {-# COMPILE AGDA2HS factorizedNoiseRow #-}
 {-# COMPILE AGDA2HS factorizedNoiseRows #-}
@@ -3137,6 +3165,7 @@ learnerBendManifest = record
       ∷ quote networkDecoderOffset
       ∷ quote networkRecurrentOffset
       ∷ quote ModelStepResult
+      ∷ quote factorizedNoiseFactorsFrom
       ∷ quote factorizedNoiseFactors
       ∷ quote factorizedNoiseRow
       ∷ quote factorizedNoiseRows
