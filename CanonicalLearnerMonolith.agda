@@ -1756,42 +1756,57 @@ optimizerNoiseStream key0 key1 episode stepIndex site anti count =
   optimizerNoiseStreamFrom key0 key1 episode stepIndex site anti zero count
 {-# COMPILE AGDA2HS optimizerNoiseStream #-}
 
+-- Algebraic decoupled-L2 fusion:
+--   θ - η·sign - η·λ·θ = (1 - η·λ)·θ - η·sign.
+-- Compute the shared retention coefficient once; each coordinate then
+-- performs only the retention multiply and displacement subtraction.
+decoupledL2Retention : Double -> Double -> Double
+decoupledL2Retention learningRate l2Decay =
+  1.0 - learningRate * l2Decay
+
+decoupledL2Weight : Double -> Double -> Double -> Double
+decoupledL2Weight retention weight signedStep =
+  retention * weight - signedStep
+
+{-# COMPILE AGDA2HS decoupledL2Retention #-}
+{-# COMPILE AGDA2HS decoupledL2Weight #-}
+
 mutual
   stoSignUpdateStream :
     Double -> Double -> Double ->
     List ParamState -> List Double -> NoiseStream ∞ -> List ParamState
   stoSignUpdateStream _ _ _ [] _ _ = []
-  stoSignUpdateStream beta2 l2Decay learningRate (p ∷ ps) gradients noiseStream =
+  stoSignUpdateStream beta2 l2Retention learningRate
+    (p ∷ ps) gradients noiseStream =
     stoSignUpdateAfterParam
-      beta2 l2Decay learningRate p ps gradients noiseStream
-  
+      beta2 l2Retention learningRate p ps gradients noiseStream
+
   stoSignUpdateAfterParam :
     Double -> Double -> Double ->
     ParamState -> List ParamState -> List Double ->
     NoiseStream ∞ -> List ParamState
   stoSignUpdateAfterParam _ _ _ _ _ [] _ = []
-  stoSignUpdateAfterParam beta2 l2Decay learningRate p ps
+  stoSignUpdateAfterParam beta2 l2Retention learningRate p ps
     (gradient ∷ gradients) noiseStream =
-      stoSignUpdateAfterGradient
-        beta2 l2Decay learningRate p ps gradient gradients noiseStream
-  
+    stoSignUpdateAfterGradient
+      beta2 l2Retention learningRate p ps gradient gradients noiseStream
+
   stoSignUpdateAfterGradient :
     Double -> Double -> Double ->
     ParamState -> List ParamState -> Double -> List Double ->
     NoiseStream ∞ -> List ParamState
   stoSignUpdateAfterGradient _ _ _ _ _ _ _ NoiseNil = []
-  stoSignUpdateAfterGradient beta2 l2Decay learningRate p ps
+  stoSignUpdateAfterGradient beta2 l2Retention learningRate p ps
     gradient gradients (NoiseCons noise tail) =
-      withParam p (λ weight trace oldEnvelope →
-        let envelope = maxDouble (beta2 * oldEnvelope) (absAff gradient)
-            direction = gradient + envelope * noise
-            step = learningRate * signAff direction
-            decay = learningRate * (l2Decay * weight)
-            nextWeight = weight - step - decay
-        in MkParam nextWeight trace envelope ∷
-           stoSignUpdateStream beta2 l2Decay learningRate
-             ps gradients (force (tail tt)))
-  
+    withParam p (λ weight trace oldEnvelope →
+      let envelope = maxDouble (beta2 * oldEnvelope) (absAff gradient)
+          direction = gradient + envelope * noise
+          step = learningRate * signAff direction
+          nextWeight = decoupledL2Weight l2Retention weight step
+      in MkParam nextWeight trace envelope ∷
+         stoSignUpdateStream beta2 l2Retention learningRate
+           ps gradients (force (tail tt)))
+
 uniformForPolicy :
   Int -> Int -> Nat -> Nat -> Nat -> Bool -> Double
 uniformForPolicy key0 key1 episode stepIndex site anti =
@@ -2737,8 +2752,9 @@ updateTrueOnlineTransition h key0 key1 episode stepIndex site anti
           (delta + qDifference) qDifference traceNext currentGradient
         optimizerNoise = optimizerNoiseStream key0 key1 episode stepIndex
           (site + 17) anti (listLengthNat params)
-    in stoSignUpdateStream beta2 l2Decay learningRate
-         traceNext lossGradient optimizerNoise)
+    in stoSignUpdateStream beta2
+         (decoupledL2Retention learningRate l2Decay)
+         learningRate traceNext lossGradient optimizerNoise)
 
 {-# COMPILE AGDA2HS sumTraceDot #-}
 {-# COMPILE AGDA2HS dutchTraceParams #-}
@@ -2980,7 +2996,6 @@ learnerBendManifest = record
       ∷ quote listZerosDouble
       ∷ quote listSumDouble
       ∷ quote listAtDouble
-      ∷ quote kellyFraction
       ∷ quote kellyGrossWealth
       ∷ quote kellyReturnAdmissible
       ∷ quote kellyLogGrowth
@@ -2992,6 +3007,8 @@ learnerBendManifest = record
       ∷ quote modelNoiseVector
       ∷ quote optimizerNoiseStream
       ∷ quote optimizerNoiseStreamFrom
+      ∷ quote decoupledL2Retention
+      ∷ quote decoupledL2Weight
       ∷ quote stoSignUpdateStream
       ∷ quote stoSignUpdateAfterParam
       ∷ quote stoSignUpdateAfterGradient
