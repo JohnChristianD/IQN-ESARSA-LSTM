@@ -206,6 +206,31 @@ fixedLog1pFallback : Int -> Int
 fixedLog1pFallback value =
   fixedFromDouble (hsLogDouble (1.0 + fixedToDouble value))
 
+-- The exact Q32.32 L2 retention numerator is S² - η_raw·λ_raw.
+-- Keeping this as Integer avoids overflowing the 64-bit Int product.
+fixedL2RetentionNumerator : Int -> Int -> Integer
+fixedL2RetentionNumerator learningRate l2Decay =
+  fixedScaleSquared - intToInteger learningRate * intToInteger l2Decay
+
+fixedL2SignUnit : Int -> Int
+fixedL2SignUnit direction =
+  if direction < 0 then -1 else if direction > 0 then 1 else 0
+
+fixedL2WeightUpdate :
+  Integer -> Int -> Int -> Int -> Int
+fixedL2WeightUpdate retentionNumerator learningRate direction weight =
+  let signStep =
+        intToInteger learningRate *
+        intToInteger (fixedL2SignUnit direction) *
+        fixedScaleSquared
+      numerator =
+        retentionNumerator * intToInteger weight - signStep
+  in fixedSaturate (quot numerator fixedScaleSquared)
+
+{-# COMPILE AGDA2HS fixedL2RetentionNumerator #-}
+{-# COMPILE AGDA2HS fixedL2SignUnit #-}
+{-# COMPILE AGDA2HS fixedL2WeightUpdate #-}
+
 {-# COMPILE AGDA2HS fixedScale #-}
 {-# COMPILE AGDA2HS fixedScaleSquared #-}
 {-# COMPILE AGDA2HS fixedMaxInteger #-}
@@ -1429,6 +1454,38 @@ listLengthNat : List a -> Nat
 listLengthNat [] = 0
 listLengthNat (_ ∷ xs) = 1 + listLengthNat xs
 {-# COMPILE AGDA2HS listLengthNat #-}
+
+fixedL2AlignedLength : List Int -> List Int -> Nat
+fixedL2AlignedLength [] _ = 0
+fixedL2AlignedLength (_ ∷ _) [] = 0
+fixedL2AlignedLength (_ ∷ weights) (_ ∷ steps) =
+  suc (fixedL2AlignedLength weights steps)
+
+fixedL2Weights :
+  Integer -> Int -> List Int -> List Int -> List Int
+fixedL2Weights _ _ [] _ = []
+fixedL2Weights _ _ (_ ∷ _) [] = []
+fixedL2Weights retention learningRate (weight ∷ weights) (step ∷ steps) =
+  fixedL2WeightUpdate retention learningRate step weight ∷
+  fixedL2Weights retention learningRate weights steps
+
+@0 fixedL2SucCong : ∀ {left right : Nat} ->
+  left ≡ right -> suc left ≡ suc right
+fixedL2SucCong refl = refl
+
+@0 fixedL2WeightsBishop :
+  (retention : Integer) (learningRate : Int) ->
+  (weights steps : List Int) ->
+  listLengthNat (fixedL2Weights retention learningRate weights steps) ≡
+  fixedL2AlignedLength weights steps
+fixedL2WeightsBishop _ _ [] _ = refl
+fixedL2WeightsBishop _ _ (_ ∷ _) [] = refl
+fixedL2WeightsBishop retention learningRate (_ ∷ weights) (_ ∷ steps) =
+  fixedL2SucCong
+    (fixedL2WeightsBishop retention learningRate weights steps)
+
+{-# COMPILE AGDA2HS fixedL2AlignedLength #-}
+{-# COMPILE AGDA2HS fixedL2Weights #-}
 
 takeNatCompat : Nat -> List a -> List a
 takeNatCompat _ [] = []
