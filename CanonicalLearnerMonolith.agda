@@ -3483,7 +3483,6 @@ record BendManifest : Set where
     runtimeRoots : List Name
     runtimeWhitelist : List Name
     contractionWhitelist : List Name
-    chadRoots : List Name
     chadWhitelist : List Name
     trustedAxioms : List Name
     trustedPrimitives : List Name
@@ -3877,10 +3876,6 @@ learnerBendManifest = record
       ∷ quote Double
       ∷ quote Word
       ∷ quote ⊤
-      ∷ []
-  ; chadRoots =
-      quote minGruSequenceCotangents
-      ∷ quote minGruSequenceQExpr
       ∷ []
   ; chadWhitelist =
       quote minGruSequenceCotangents
