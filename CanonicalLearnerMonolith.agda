@@ -3569,7 +3569,7 @@ networkMeanValuesFrom seed index (slots ∷ slotGroups) (fanIn ∷ fanIns) =
       split2 dupNat slots (λ matrixSlots restSlots ->
         appendList (matrixMeanValuesFrom matrixSeed matrixIndex fanIn matrixSlots)
           (networkMeanValuesFrom restSeed (restIndex + restSlots)
-            slotGroups fanIns))))
+            slotGroups fanIns)))))
 networkMeanValuesFrom _ _ _ _ = []
 
 networkMeanValues : Int -> NetworkShape -> List Int
