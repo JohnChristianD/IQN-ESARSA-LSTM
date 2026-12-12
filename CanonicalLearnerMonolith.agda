@@ -1484,7 +1484,8 @@ optimizerNoiseStream key0 key1 episode stepIndex site anti (suc count) =
       noise = if anti then 0.0 - uniform else uniform
   in NoiseCons noise
        (delay (λ {j} ->
-         optimizerNoiseStream key0 key1 episode stepIndex site anti count))
+         optimizerNoiseStream {i = j}
+           key0 key1 episode stepIndex site anti count))
 
 stoSignUpdateStream :
   ∀ {i : Size} ->
