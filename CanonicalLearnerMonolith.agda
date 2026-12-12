@@ -3186,8 +3186,11 @@ learnerBendManifest = record
       ∷ quote _∷_
       ∷ quote MkAffPair
       ∷ quote MkHyper
+      ∷ quote MkNetworkShape
       ∷ quote MkParam
       ∷ quote MkModel
+      ∷ quote ModelStepReady
+      ∷ quote ModelStepObservationSizeMismatch
       ∷ quote MkMinGruFrame
       ∷ quote MkSparseAction
       ∷ quote SparseMaskNil
@@ -3199,6 +3202,7 @@ learnerBendManifest = record
       ∷ quote SparseNetworkMaskReady
       ∷ quote SparseNetworkMaskUnavailable
       ∷ quote SparseInitReady
+      ∷ quote SparseInitInvalidShape
       ∷ quote SparseInitMaskUnavailable
       ∷ quote CotIndexZero
       ∷ quote CotIndexSuc
