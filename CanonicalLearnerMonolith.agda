@@ -3174,7 +3174,38 @@ learnerBendManifest = record
       ∷ quote dupInteger
       ∷ quote dupNat
       ∷ quote dupBool
+      ∷ quote natToFixed
+      ∷ quote philoxWord32UnitFixed
+      ∷ quote philoxWord32CenteredFixed
+      ∷ quote fixedScale
+      ∷ quote fixedScaleSquared
+      ∷ quote fixedMaxInteger
+      ∷ quote fixedMinInteger
+      ∷ quote fixedZero
+      ∷ quote fixedOne
+      ∷ quote fixedSaturate
+      ∷ quote fixedFromInteger
+      ∷ quote fixedToInteger
+      ∷ quote fixedRatio
+      ∷ quote fixedMul
+      ∷ quote fixedDiv
+      ∷ quote fixedAdd
+      ∷ quote fixedSub
+      ∷ quote fixedIntegerSqrt
+      ∷ quote fixedSqrt
+      ∷ quote fixedSqrtRatio
+      ∷ quote fixedToDouble
+      ∷ quote fixedFromDouble
+      ∷ quote fixedExp
+      ∷ quote fixedLog
+      ∷ quote fixedLog1pFallback
+      ∷ quote fixedL2RetentionNumerator
+      ∷ quote fixedL2SignUnit
+      ∷ quote fixedL2WeightUpdate
       ∷ quote Haskell.Prelude.wordToInteger
+      ∷ quote Haskell.Prelude.intToInteger
+      ∷ quote Haskell.Prelude.integerToInt
+      ∷ quote Haskell.Prelude.quot
       ∷ quote primFloatTimes
       ∷ quote primFloatMinus
       ∷ quote philoxFirstWord
@@ -3183,6 +3214,7 @@ learnerBendManifest = record
       ∷ quote philoxFirstCentered
       ∷ quote hsExpDouble
       ∷ quote hsLogDouble
+      ∷ quote hsLog1pDouble
       ∷ quote hsLog1pDouble
       ∷ quote absAff
       ∷ quote signAff
@@ -3214,7 +3246,11 @@ learnerBendManifest = record
       ∷ quote philoxWordsToInt
       ∷ quote philoxWord32ToInt
       ∷ quote Haskell.Prelude.integerToInt
+      ∷ quote Haskell.Prelude.intToInteger
+      ∷ quote Haskell.Prelude.quot
       ∷ quote Haskell.Prelude.Integer.pos
+      ∷ quote Haskell.Prelude.Integer.negsuc
+      ∷ quote Haskell.Prelude.Integer.negsuc
       ∷ quote intToWord32
       ∷ quote unsafeIntToNat
       ∷ quote philox4x32Core
@@ -3231,6 +3267,24 @@ learnerBendManifest = record
       ∷ quote word32Half
       ∷ quote appendList
       ∷ quote sigmoidAff
+      ∷ quote fixedZero
+      ∷ quote fixedOne
+      ∷ quote fixedSaturate
+      ∷ quote fixedRatio
+      ∷ quote fixedMul
+      ∷ quote fixedDiv
+      ∷ quote fixedAdd
+      ∷ quote fixedSub
+      ∷ quote fixedExp
+      ∷ quote fixedSqrt
+      ∷ quote fixedLog
+      ∷ quote hsLog1pDouble
+      ∷ quote Haskell.Prelude.intToInteger
+      ∷ quote Haskell.Prelude.integerToInt
+      ∷ quote Haskell.Prelude.quot
+      ∷ quote Haskell.Prelude.iNumInteger
+      ∷ quote Haskell.Prelude.iIntegralInteger
+      ∷ quote Haskell.Prelude.iRealInteger
       ∷ quote sigmoidSlopeAff
       ∷ quote pufferCandidateAff
       ∷ quote cotTape
@@ -3375,6 +3429,8 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.Num._+_
       ∷ quote Haskell.Prelude.Num._-_
       ∷ quote Haskell.Prelude.Num._*_
+      ∷ quote Haskell.Prelude.Num._-_
+      ∷ quote Haskell.Prelude.Num._*_
       ∷ quote Haskell.Prelude.Eq._==_
       ∷ quote Haskell.Prelude.Ord._<_
       ∷ quote Haskell.Prelude.Ord._>_
@@ -3505,6 +3561,11 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude.iFloatingDouble
       ∷ quote Haskell.Prelude.iEqDouble
       ∷ quote Haskell.Prelude.iOrdDouble
+      ∷ quote Haskell.Prelude.iNumInteger
+      ∷ quote Haskell.Prelude.iEqInteger
+      ∷ quote Haskell.Prelude.iOrdInteger
+      ∷ quote Haskell.Prelude.iRealInteger
+      ∷ quote Haskell.Prelude.iIntegralInteger
       ∷ quote Haskell.Prelude.iNumInt
       ∷ quote dupInt
       ∷ []
@@ -3527,6 +3588,7 @@ learnerBendManifest = record
       ∷ quote Haskell.Prelude._/_
       ∷ quote exp
       ∷ quote log
+      ∷ quote hsLog1pDouble
       ∷ quote sqrt
       ∷ quote Haskell.Prelude.wordToInteger
       ∷ quote primFloatTimes
@@ -3538,6 +3600,8 @@ learnerBendManifest = record
       ∷ quote _×_
       ∷ quote Double
       ∷ quote Agda.Primitive.Level
+      ∷ quote Integer
+      ∷ quote Integer
       ∷ []
 
   ; runtimeDataTypes =
