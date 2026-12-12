@@ -171,6 +171,14 @@ fixedDiv numerator denominator =
     (quot (intToInteger numerator * fixedScale)
           (intToInteger denominator))
 
+fixedAdd : Int -> Int -> Int
+fixedAdd left right =
+  fixedSaturate (intToInteger left + intToInteger right)
+
+fixedSub : Int -> Int -> Int
+fixedSub left right =
+  fixedSaturate (intToInteger left - intToInteger right)
+
 fixedIntegerSqrt : List Nat -> Integer -> Integer -> Integer
 fixedIntegerSqrt [] _ estimate = estimate
 fixedIntegerSqrt (_ ∷ fuel) value estimate =
@@ -240,6 +248,8 @@ fixedL2WeightUpdate retentionNumerator learningRate direction weight =
 {-# COMPILE AGDA2HS fixedRatio #-}
 {-# COMPILE AGDA2HS fixedMul #-}
 {-# COMPILE AGDA2HS fixedDiv #-}
+{-# COMPILE AGDA2HS fixedAdd #-}
+{-# COMPILE AGDA2HS fixedSub #-}
 {-# COMPILE AGDA2HS fixedIntegerSqrt #-}
 {-# COMPILE AGDA2HS fixedSqrt #-}
 {-# COMPILE AGDA2HS fixedToDouble #-}
@@ -1340,8 +1350,7 @@ philoxFirstCentered key0 key1 episode stepIndex site block =
 
 absAff : Int -> Int
 absAff value =
-  fixedSaturate
-    (Haskell.Prelude.Integer.abs (intToInteger value))
+  if value < 0 then fixedSaturate (0 - intToInteger value) else value
 
 signAff : Int -> Int
 signAff value =
