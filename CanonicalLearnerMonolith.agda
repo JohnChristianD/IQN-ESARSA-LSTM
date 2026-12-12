@@ -1172,32 +1172,11 @@ split2Spec duplicate duplicateSpec x k =
 -- The 128-bit counter is addressed directly; RandomGen.split is not involved.
 -- ============================================================================
 
-word32Half : Nat -> Nat
-word32Half zero = zero
-word32Half (suc zero) = zero
-word32Half (suc (suc n)) = suc (word32Half n)
-
-word32Odd : Nat -> Bool
-word32Odd zero = False
-word32Odd (suc zero) = True
-word32Odd (suc (suc n)) = word32Odd n
-
-word32Bits : Nat -> Nat -> Nat -> Nat
-word32Bits zero _ _ = zero
-word32Bits (suc fuel) value place =
-  split2 dupNat value (\ valueBit valueShift ->
-    split2 dupNat place (\ placeBit placeDouble ->
-      split2 dupNat placeDouble (\ placeDoubleLeft placeDoubleRight ->
-        (if word32Odd valueBit then placeBit else zero) +
-        word32Bits fuel (word32Half valueShift)
-          (placeDoubleLeft + placeDoubleRight))))
-
+-- Haskell Natural (Agda Nat) is abstract in extracted Haskell, so its
+-- constructors are intentionally not pattern-matched here. Use its Integral
+-- operations and fixed bounded folds instead.
 word32 : Nat -> Nat
-word32 value = word32Bits 32 value 1
-
-word32Drop : Nat -> Nat -> Nat
-word32Drop zero value = value
-word32Drop (suc fuel) value = word32Drop fuel (word32Half value)
+word32 value = mod value 4294967296
 
 xorBit32 : Bool -> Bool -> Bool
 xorBit32 False False = False
@@ -1205,53 +1184,61 @@ xorBit32 False True = True
 xorBit32 True False = True
 xorBit32 True True = False
 
-xorBits32 : Nat -> Nat -> Nat -> Nat -> Nat
-xorBits32 zero _ _ _ = zero
-xorBits32 (suc fuel) left right place =
-  split2 dupNat left (\ leftBit leftShift ->
-    split2 dupNat right (\ rightBit rightShift ->
-      split2 dupNat place (\ placeBit placeDouble ->
-        split2 dupNat placeDouble (\ placeDoubleLeft placeDoubleRight ->
-          (if xorBit32 (word32Odd leftBit) (word32Odd rightBit)
-            then placeBit else zero) +
-          xorBits32 fuel (word32Half leftShift) (word32Half rightShift)
-            (placeDoubleLeft + placeDoubleRight)))))
+xorWord32Step32 :
+  Nat × (Nat × (Nat × Nat)) ->
+  Nat ->
+  Nat × (Nat × (Nat × Nat))
+xorWord32Step32 (acc , (left , (right , place))) _ =
+  let (leftQuotient , leftBit) = divMod left 2
+      (rightQuotient , rightBit) = divMod right 2
+      bit = xorBit32 (leftBit == 1) (rightBit == 1)
+      contribution = if bit then place else 0
+  in (acc + contribution ,
+      (leftQuotient , (rightQuotient , place + place)))
 
 xorWord32 : Nat -> Nat -> Nat
 xorWord32 left right =
-  word32 (xorBits32 32 (word32 left) (word32 right) 1)
+  let (result , _) =
+        foldl' xorWord32Step32
+          (0 , (word32 left , (word32 right , 1)))
+          (enumFromTo 0 31)
+  in result
 
 philoxMulHiLo32 : Nat -> Nat -> Nat × Nat
 philoxMulHiLo32 left right =
-  let product = word32 left * word32 right
-  in split2 dupNat product (\ highProduct lowProduct ->
-       (word32 (word32Drop 32 highProduct), word32 lowProduct))
+  divMod (word32 left * word32 right) 4294967296
 
 philoxRound32 :
   Nat -> Nat -> Nat ->
   Nat × (Nat × (Nat × Nat)) ->
   Nat × (Nat × (Nat × Nat))
 philoxRound32 key0 key1 round (c0 , (c1 , (c2 , c3))) =
-  split2 dupNat round (\ round0 round1 ->
+  split2 dupNat round (\\ round0 round1 ->
     let roundKey0 = word32 (key0 + 2654435769 * round0)
         roundKey1 = word32 (key1 + 3144134277 * round1)
-    in withPair (philoxMulHiLo32 c0 3528531795) (\ hi0 lo0 ->
-       withPair (philoxMulHiLo32 c2 3449720151) (\ hi1 lo1 ->
+    in withPair (philoxMulHiLo32 c0 3528531795) (\\ hi0 lo0 ->
+       withPair (philoxMulHiLo32 c2 3449720151) (\\ hi1 lo1 ->
          (xorWord32 (xorWord32 hi1 c1) roundKey0 ,
            (lo1 ,
              (xorWord32 (xorWord32 hi0 c3) roundKey1 , lo0))))))
+
+philoxRoundStep32 :
+  Nat -> Nat ->
+  Nat × (Nat × (Nat × (Nat × Nat))) ->
+  Nat ->
+  Nat × (Nat × (Nat × (Nat × Nat)))
+philoxRoundStep32 key0 key1 (round , counter) _ =
+  (round + 1 , philoxRound32 key0 key1 round counter)
 
 philoxRounds32 :
   Nat -> Nat -> Nat -> Nat ->
   Nat × (Nat × (Nat × Nat)) ->
   Nat × (Nat × (Nat × Nat))
-philoxRounds32 zero _ _ _ counter = counter
-philoxRounds32 (suc fuel) key0 key1 round counter =
-  split2 dupNat key0 (\ nextKey0 roundKey0 ->
-    split2 dupNat key1 (\ nextKey1 roundKey1 ->
-      split2 dupNat round (\ nextRound currentRound ->
-        philoxRounds32 fuel nextKey0 nextKey1 (suc nextRound)
-          (philoxRound32 roundKey0 roundKey1 currentRound counter))))
+philoxRounds32 rounds key0 key1 round counter =
+  if rounds == 0 then counter
+  else
+    snd (foldl' (philoxRoundStep32 key0 key1)
+      (round , counter) (enumFromTo 0 (rounds - 1)))
 
 philox4x32Core :
   Nat -> Nat -> Nat -> Nat -> Nat -> Nat ->
@@ -1260,19 +1247,14 @@ philox4x32Core key0 key1 c0 c1 c2 c3 =
   philoxRounds32 10 (word32 key0) (word32 key1) 0
     (word32 c0 , (word32 c1 , (word32 c2 , word32 c3)))
 
--- The public Philox operations above share this pure Agda kernel.
--- Register every helper reached by the extracted entry points so Agda2HS
--- translates the same word arithmetic instead of requiring an external shim.
-{-# COMPILE AGDA2HS word32Half #-}
-{-# COMPILE AGDA2HS word32Odd #-}
-{-# COMPILE AGDA2HS word32Bits #-}
+-- All extracted entry points share this single pure Agda implementation.
 {-# COMPILE AGDA2HS word32 #-}
-{-# COMPILE AGDA2HS word32Drop #-}
 {-# COMPILE AGDA2HS xorBit32 #-}
-{-# COMPILE AGDA2HS xorBits32 #-}
+{-# COMPILE AGDA2HS xorWord32Step32 #-}
 {-# COMPILE AGDA2HS xorWord32 #-}
 {-# COMPILE AGDA2HS philoxMulHiLo32 #-}
 {-# COMPILE AGDA2HS philoxRound32 #-}
+{-# COMPILE AGDA2HS philoxRoundStep32 #-}
 {-# COMPILE AGDA2HS philoxRounds32 #-}
 {-# COMPILE AGDA2HS philox4x32Core #-}
 
