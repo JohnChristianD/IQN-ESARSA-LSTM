@@ -240,10 +240,6 @@ fixedL2RetentionNumerator : Int -> Int -> Integer
 fixedL2RetentionNumerator learningRate l2Decay =
   fixedScaleSquared - toInteger learningRate * toInteger l2Decay
 
-fixedL2SignUnit : Int -> Int
-fixedL2SignUnit direction =
-  if direction < 0 then -1 else if direction > 0 then 1 else 0
-
 -- Both optimizer coefficients are computed once per transition:
 -- rho = 1 - eta*lambda, and eta*S² for the signed displacement.
 fixedL2StepNumerator : Int -> Integer
@@ -270,7 +266,6 @@ fixedL2WeightUpdate retentionNumerator learningRate direction weight =
     (fixedL2StepNumerator learningRate) direction weight
 
 {-# COMPILE AGDA2HS fixedL2RetentionNumerator #-}
-{-# COMPILE AGDA2HS fixedL2SignUnit #-}
 {-# COMPILE AGDA2HS fixedL2StepNumerator #-}
 {-# COMPILE AGDA2HS fixedL2WeightUpdateWithStep #-}
 {-# COMPILE AGDA2HS fixedL2WeightUpdate #-}
@@ -1175,8 +1170,6 @@ intToWord32 value = fromIntegral (value `mod` 4294967296)
 philoxWord32ToInt :: Word -> Int
 philoxWord32ToInt = fromIntegral
 
-natToDouble :: Natural -> Double
-natToDouble = fromIntegral
 #-}
 
 word32 : Nat -> Word
@@ -1510,30 +1503,38 @@ fixedL2AlignedLength (_ ∷ _) [] = 0
 fixedL2AlignedLength (_ ∷ weights) (_ ∷ steps) =
   suc (fixedL2AlignedLength weights steps)
 
+fixedL2WeightsWithStep :
+  Integer -> Integer -> List Int -> List Int -> List Int
+fixedL2WeightsWithStep _ _ [] _ = []
+fixedL2WeightsWithStep _ _ (_ ∷ _) [] = []
+fixedL2WeightsWithStep retention stepNumerator
+  (weight ∷ weights) (step ∷ steps) =
+  fixedL2WeightUpdateWithStep retention stepNumerator step weight ∷
+  fixedL2WeightsWithStep retention stepNumerator weights steps
+
 fixedL2Weights :
   Integer -> Int -> List Int -> List Int -> List Int
-fixedL2Weights _ _ [] _ = []
-fixedL2Weights _ _ (_ ∷ _) [] = []
-fixedL2Weights retention learningRate (weight ∷ weights) (step ∷ steps) =
-  fixedL2WeightUpdate retention learningRate step weight ∷
-  fixedL2Weights retention learningRate weights steps
+fixedL2Weights retention learningRate weights steps =
+  fixedL2WeightsWithStep retention (fixedL2StepNumerator learningRate)
+    weights steps
 
 @0 fixedL2SucCong : ∀ {left right : Nat} ->
   left ≡ right -> suc left ≡ suc right
 fixedL2SucCong refl = refl
 
 @0 fixedL2WeightsBishop :
-  (retention : Integer) (learningRate : Int) ->
+  (retention stepNumerator : Integer) ->
   (weights steps : List Int) ->
-  listLengthNat (fixedL2Weights retention learningRate weights steps) ≡
+  listLengthNat (fixedL2WeightsWithStep retention stepNumerator weights steps) ≡
   fixedL2AlignedLength weights steps
 fixedL2WeightsBishop _ _ [] _ = refl
 fixedL2WeightsBishop _ _ (_ ∷ _) [] = refl
-fixedL2WeightsBishop retention learningRate (_ ∷ weights) (_ ∷ steps) =
+fixedL2WeightsBishop retention stepNumerator (_ ∷ weights) (_ ∷ steps) =
   fixedL2SucCong
-    (fixedL2WeightsBishop retention learningRate weights steps)
+    (fixedL2WeightsBishop retention stepNumerator weights steps)
 
 {-# COMPILE AGDA2HS fixedL2AlignedLength #-}
+{-# COMPILE AGDA2HS fixedL2WeightsWithStep #-}
 {-# COMPILE AGDA2HS fixedL2Weights #-}
 
 takeNatCompat : Nat -> List a -> List a
@@ -1779,7 +1780,10 @@ normalMarsagliaPolar key0 key1 episode stepIndex site sampleIndex =
        (λ first second -> if useSecond then second else first)
 
 signedSqrtNormal : Int -> Int
-signedSqrtNormal x = if x < fixedZero then fixedZero - fixedSqrt (absAff x) else fixedSqrt (absAff x)
+signedSqrtNormal x =
+  if x < fixedZero
+  then fixedSub fixedZero (fixedSqrt (absAff x))
+  else fixedSqrt (absAff x)
 
 factorizedNoiseFactors :
   Int -> Int -> Nat -> Nat -> Nat -> Nat -> Nat -> List Int
@@ -3202,7 +3206,6 @@ learnerBendManifest = record
       ∷ quote fixedLog
       ∷ quote fixedLog1pFallback
       ∷ quote fixedL2RetentionNumerator
-      ∷ quote fixedL2SignUnit
       ∷ quote fixedL2StepNumerator
       ∷ quote fixedL2WeightUpdateWithStep
       ∷ quote fixedL2WeightUpdate
