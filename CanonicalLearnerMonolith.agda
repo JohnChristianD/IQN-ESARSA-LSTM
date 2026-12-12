@@ -8,7 +8,6 @@
 --prop
 --no-projection-like
 --no-fast-reduce
---sized-types
 #-}
 
 module CanonicalLearnerMonolith where
