@@ -3287,6 +3287,56 @@ sparseNetworkParameterBits = sparseNetworkMaskBits
 sparseNetworkSigmaParameterBits : SparseNetworkMask -> List Bool
 sparseNetworkSigmaParameterBits = sparseNetworkMaskBits
 
+{-
+  Consume a sparse mask once while deriving its bit vector and cardinalities.
+  The two Bool masks are split later through the approved primitive duplicator.
+-}
+data SparseNetworkMaskSummary : Set where
+  MkSparseNetworkMaskSummary :
+    List Bool -> Nat -> Nat -> SparseNetworkMaskSummary
+
+withSparseNetworkMaskSummary :
+  ∀ {a : Set} -> SparseNetworkMaskSummary ->
+  (List Bool -> Nat -> Nat -> a) -> a
+withSparseNetworkMaskSummary
+  (MkSparseNetworkMaskSummary bits slots retained) k =
+  k bits slots retained
+
+sparseMaskSummary : SparseMask -> SparseNetworkMaskSummary
+sparseMaskSummary SparseMaskNil =
+  MkSparseNetworkMaskSummary [] zero zero
+sparseMaskSummary (SparseMaskDrop mask) with sparseMaskSummary mask
+... | MkSparseNetworkMaskSummary bits slots retained =
+  MkSparseNetworkMaskSummary (False ∷ bits) (suc slots) retained
+sparseMaskSummary (SparseMaskKeep mask) with sparseMaskSummary mask
+... | MkSparseNetworkMaskSummary bits slots retained =
+  MkSparseNetworkMaskSummary (True ∷ bits) (suc slots) (suc retained)
+
+sparseNetworkMaskSummary : List SparseMask -> SparseNetworkMaskSummary
+sparseNetworkMaskSummary [] =
+  MkSparseNetworkMaskSummary [] zero zero
+sparseNetworkMaskSummary (mask ∷ masks)
+  with sparseMaskSummary mask | sparseNetworkMaskSummary masks
+... | MkSparseNetworkMaskSummary bits slots retained
+    | MkSparseNetworkMaskSummary restBits restSlots restRetained =
+  MkSparseNetworkMaskSummary
+    (appendMaskBits bits restBits)
+    (slots + restSlots)
+    (retained + restRetained)
+
+duplicateBoolList : List Bool -> List Bool × List Bool
+duplicateBoolList [] = [] , []
+duplicateBoolList (bit ∷ bits) =
+  split2 dupBool bit (λ left right ->
+    withPair (duplicateBoolList bits) (λ leftBits rightBits ->
+      (left ∷ leftBits) , (right ∷ rightBits)))
+
+{-# COMPILE AGDA2HS SparseNetworkMaskSummary #-}
+{-# COMPILE AGDA2HS withSparseNetworkMaskSummary #-}
+{-# COMPILE AGDA2HS sparseMaskSummary #-}
+{-# COMPILE AGDA2HS sparseNetworkMaskSummary #-}
+{-# COMPILE AGDA2HS duplicateBoolList #-}
+
 {-# COMPILE AGDA2HS networkMaskBudgetsFrom #-}
 {-# COMPILE AGDA2HS networkMaskBudgets #-}
 {-# COMPILE AGDA2HS networkBudgetRetainedCount #-}
@@ -3369,34 +3419,47 @@ data SparseInitResult : Set where
 {-# COMPILE AGDA2HS SparseInitResult #-}
 
 finishSparseInit :
-  NetworkShape -> Hyper -> Int -> (total retained : Nat) ->
-  SparseNetworkMaskResult -> SparseInitResult
-finishSparseInit _ _ _ total retained SparseNetworkMaskUnavailable =
+  Nat -> Nat -> Nat -> Nat -> Hyper -> Int ->
+  (total retained : Nat) -> SparseNetworkMaskResult -> SparseInitResult
+finishSparseInit _ _ _ _ _ _ total retained SparseNetworkMaskUnavailable =
   SparseInitMaskUnavailable total retained
-finishSparseInit shape h seed total retained
-  (SparseNetworkMaskReady mask) =
-  if sparseNetworkSlots mask == total
-  then if sparseNetworkRetainedCount mask == retained
-       then withHyper h (λ _ _ _ _ _ _ _ noiseScale _ ->
-         let meanMask = sparseNetworkParameterBits mask
-             sigmaMask = sparseNetworkSigmaParameterBits mask
-             means = applySparseMask meanMask (networkMeanValues seed shape)
-             sigmas = applySparseMask sigmaMask (networkSigmaValues noiseScale shape)
-             params = initialParamStates means sigmas
-         in SparseInitReady (MkModel shape params [] fixedZero fixedZero False 0))
-       else SparseInitMaskUnavailable total retained
-  else SparseInitMaskUnavailable total retained
+finishSparseInit observation hiddenWidth layers actions h seed total retained
+  (SparseNetworkMaskReady (MkSparseNetworkMask masks)) =
+  withSparseNetworkMaskSummary (sparseNetworkMaskSummary masks)
+    (λ maskBits slots retainedCount ->
+      if slots == total
+      then if retainedCount == retained
+           then withPair (duplicateBoolList maskBits) (λ meanMask sigmaMask ->
+             withHyper h (λ _ _ _ _ _ _ _ noiseScale _ ->
+               let shapeForMeans = MkNetworkShape observation hiddenWidth layers actions
+                   shapeForSigmas = MkNetworkShape observation hiddenWidth layers actions
+                   shapeForModel = MkNetworkShape observation hiddenWidth layers actions
+                   means = applySparseMask meanMask
+                     (networkMeanValues seed shapeForMeans)
+                   sigmas = applySparseMask sigmaMask
+                     (networkSigmaValues noiseScale shapeForSigmas)
+                   params = initialParamStates means sigmas
+               in SparseInitReady
+                    (MkModel shapeForModel params [] fixedZero fixedZero False 0)))
+           else SparseInitMaskUnavailable total retained
+      else SparseInitMaskUnavailable total retained)
 
 {-# COMPILE AGDA2HS finishSparseInit #-}
 
 initModel : NetworkShape -> Hyper -> Int -> SparseInitResult
 initModel shape h seed =
-  if networkShapeValid shape
-  then finishSparseInit shape h seed
-         (networkWeightCount shape)
-         (networkBudgetRetainedCount (networkMaskBudgets shape))
-         (sparseNetworkMaskBuild seed shape)
-  else SparseInitInvalidShape
+  withNetworkShape shape (λ observation hiddenWidth layers actions ->
+    if natLeBool 1 observation && natLeBool 1 hiddenWidth &&
+       natLeBool 1 layers && natLeBool 1 actions
+    then finishSparseInit observation hiddenWidth layers actions h seed
+           (networkWeightCount
+             (MkNetworkShape observation hiddenWidth layers actions))
+           (networkBudgetRetainedCount
+             (networkMaskBudgets
+               (MkNetworkShape observation hiddenWidth layers actions)))
+           (sparseNetworkMaskBuild seed
+             (MkNetworkShape observation hiddenWidth layers actions))
+    else SparseInitInvalidShape)
 
 {-# COMPILE AGDA2HS matrixMeanValuesFrom #-}
 {-# COMPILE AGDA2HS networkMeanValuesFrom #-}
@@ -3628,6 +3691,11 @@ learnerBendManifest = record
       ∷ quote modelAction
       ∷ quote withModel
       ∷ quote withHyper
+      ∷ quote duplicateBoolList
+      ∷ quote SparseNetworkMaskSummary
+      ∷ quote withSparseNetworkMaskSummary
+      ∷ quote sparseMaskSummary
+      ∷ quote sparseNetworkMaskSummary
       ∷ quote champHyper
       ∷ quote withAffPair
       ∷ quote withParam
@@ -3932,6 +4000,7 @@ learnerBendManifest = record
       ∷ quote MkSparseNetworkMask
       ∷ quote SparseNetworkMaskReady
       ∷ quote SparseNetworkMaskUnavailable
+      ∷ quote MkSparseNetworkMaskSummary
       ∷ quote SparseInitReady
       ∷ quote SparseInitInvalidShape
       ∷ quote SparseInitMaskUnavailable
@@ -4184,6 +4253,7 @@ learnerBendManifest = record
       ∷ quote SparseMaskResult
       ∷ quote SparseNetworkMask
       ∷ quote SparseNetworkMaskResult
+      ∷ quote SparseNetworkMaskSummary
       ∷ quote SparseInitResult
       ∷ quote CotIndex
       ∷ quote CotExpr
