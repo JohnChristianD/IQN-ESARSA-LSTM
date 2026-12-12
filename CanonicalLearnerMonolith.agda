@@ -969,7 +969,7 @@ split2 :
 split2 duplicate x k = withPair (duplicate x) k
 
 @0 falseEvidence : ∀ {b : Bool} → b ≡ False → IsFalse b
-falseEvidence refl = itsFalse
+falseEvidence refl = Haskell.Prelude.IsFalse.itsFalse
 
 @0 split2Spec :
   ∀ {@0 a b : Set}
