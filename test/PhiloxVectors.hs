@@ -39,9 +39,14 @@ main = do
     (0xe3e80670, (0xe50a0ebc, (0x95f222c0, 0xb615aa27)))
 
   assertEqual
-    "lazy noise stream does not force its unused tail"
-    (Learner.noiseStreamTake 1
-      (Learner.NoiseCons 0.25 (error "unused noise tail was forced")))
-    [0.25]
+    "optimizer update leaves unused lazy noise tail unforced"
+    (map Learner.pWeight
+      (Learner.stoSignUpdateStream
+        0.5 0.0 0.1
+        [Learner.MkParam 1.0 0.0 0.0]
+        [1.0]
+        (Learner.NoiseCons 0.25
+          (error "unused optimizer noise tail was forced"))))
+    [0.9]
 
-  putStrLn "Philox4x32-10 and lazy noise-stream tests passed."
+  putStrLn "Philox4x32-10 and lazy optimizer-noise tests passed."
