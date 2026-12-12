@@ -38,4 +38,10 @@ main = do
     (Learner.philox4x32Core 1 0 0 0 0 0)
     (0xe3e80670, (0xe50a0ebc, (0x95f222c0, 0xb615aa27)))
 
-  putStrLn "Philox4x32-10 Random123 known-answer tests passed."
+  assertEqual
+    "lazy noise stream does not force its unused tail"
+    (Learner.noiseStreamTake 1
+      (Learner.NoiseCons 0.25 (error "unused noise tail was forced")))
+    [0.25]
+
+  putStrLn "Philox4x32-10 and lazy noise-stream tests passed."
