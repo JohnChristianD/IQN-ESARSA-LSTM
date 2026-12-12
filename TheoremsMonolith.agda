@@ -45,14 +45,14 @@ _×_ : Set → Set → Set
 A × B = Σ A (λ _ → B)
 
 
-------------------------------------------------------------------------
 {-
+  ----------------------------------------------------------------------
   LENGTH-INDEXED VECTORS
 
   A small local vector keeps cochains genuinely length-indexed without
   importing a standard library or backend prelude.
+  ----------------------------------------------------------------------
 -}
-------------------------------------------------------------------------
 
 infixr 5 _∷ᵥ_
 
@@ -76,9 +76,11 @@ lookupVecOr fallback (suc i) {n = zero} vnil = fallback
 lookupVecOr fallback (suc i) {n = suc n} (x ∷ᵥ xs) =
   lookupVecOr fallback i xs
 
-------------------------------------------------------------------------
--- CONATURALS: CONSTRUCTIVE COINDUCTIVE TIME HORIZONS
-------------------------------------------------------------------------
+{-
+  ----------------------------------------------------------------------
+  CONATURALS: CONSTRUCTIVE COINDUCTIVE TIME HORIZONS
+  ----------------------------------------------------------------------
+-}
 
 
 data Conat : Set where
@@ -126,9 +128,11 @@ _+∞_ : Conat → Conat → Conat
 zero∞ +∞ b = b
 suc∞ predecessor +∞ b = suc∞ (♯ (♭ predecessor +∞ b))
 
-------------------------------------------------------------------------
--- CONATURAL STREAMS AND A NEGATIVE OBSERVATION VIEW
-------------------------------------------------------------------------
+{-
+  ----------------------------------------------------------------------
+  CONATURAL STREAMS AND A NEGATIVE OBSERVATION VIEW
+  ----------------------------------------------------------------------
+-}
 
 {-
   A stream whose length is a conatural.  Its finite prefixes are always
@@ -164,9 +168,11 @@ foldConatPrefix step initial (suc n) stream with observeStream stream
 ... | just (value , rest) =
       step value (foldConatPrefix step initial n rest)
 
-------------------------------------------------------------------------
--- MODULE 1: RATIONAL RELATIVITY AND MOMENTUM FOUNDATIONS
-------------------------------------------------------------------------
+{-
+  ----------------------------------------------------------------------
+  MODULE 1: RATIONAL RELATIVITY AND MOMENTUM FOUNDATIONS
+  ----------------------------------------------------------------------
+-}
 
 record RationalRingInterface : Set₂ where
   field
@@ -216,9 +222,11 @@ module RationalSED (Q : RationalRingInterface) where
 
   open RationalRingInterface Q
 
-  ----------------------------------------------------------------------
-  -- Four-vectors and Minkowski quadrance, signature (+---).
-  ----------------------------------------------------------------------
+  {-
+    --------------------------------------------------------------------
+    Four-vectors and Minkowski quadrance, signature (+---).
+    --------------------------------------------------------------------
+  -}
 
   record Rational4Vector : Set where
     eta-equality
@@ -247,8 +255,8 @@ module RationalSED (Q : RationalRingInterface) where
             r4 t x y z ≡ r4 t′ x′ y′ z′
   r4-cong refl refl refl refl = refl
 
-  ----------------------------------------------------------------------
   {-
+    --------------------------------------------------------------------
     Rational (ct,x)-plane Cayley boost.
 
     For rational parameter a, the Cayley coefficients are
@@ -258,8 +266,8 @@ module RationalSED (Q : RationalRingInterface) where
     Cross-multiplied equations avoid introducing a partial division
     operation into the interface.  The Lorentz identity is retained as
     an explicit certificate to be derived from the ring laws.
+    --------------------------------------------------------------------
   -}
-  ----------------------------------------------------------------------
 
   fourℚ : Rational
   fourℚ = (1ℚ +ℚ 1ℚ) +ℚ (1ℚ +ℚ 1ℚ)
@@ -299,14 +307,14 @@ module RationalSED (Q : RationalRingInterface) where
         (CertifiedCayleyPlaneBoost.c B *ℚ x u))
        (y u) (z u)
 
-  ----------------------------------------------------------------------
   {-
+    --------------------------------------------------------------------
     Momentum accounting without a free compensating harmonic term.
 
     A transition records particle and field momentum before/after.  The
     conservation proposition is an obligation to prove from dynamics.
+    --------------------------------------------------------------------
   -}
-  ----------------------------------------------------------------------
 
   record MomentumSnapshot : Set where
     constructor snapshot
@@ -335,16 +343,18 @@ module RationalSED (Q : RationalRingInterface) where
     field
       totalMomentumConservation : MomentumConserved tr
 
-------------------------------------------------------------------------
--- END OF MODULE 1: RATIONAL RELATIVITY AND MOMENTUM FOUNDATIONS
-------------------------------------------------------------------------
-
-------------------------------------------------------------------------
 {-
+  ----------------------------------------------------------------------
+  END OF MODULE 1: RATIONAL RELATIVITY AND MOMENTUM FOUNDATIONS
+  ----------------------------------------------------------------------
+-}
+
+{-
+  ----------------------------------------------------------------------
   MODULE 3: CLOSED PARTICLE / FIELD / SOURCE EXCHANGE
   Inlined from RSEDClosedExchange.agda; no local module imports.
+  ----------------------------------------------------------------------
 -}
-------------------------------------------------------------------------
 module RSEDClosedExchange where
 
 
@@ -364,9 +374,11 @@ module RSEDClosedExchange where
     _⊖_ : Rational4Vector → Rational4Vector → Rational4Vector
     _⊖_ = _-₄_
 
-    ------------------------------------------------------------------------
-    -- Exact additive structure inherited from RationalRingInterface.
-    ------------------------------------------------------------------------
+    {-
+      ----------------------------------------------------------------------
+      Exact additive structure inherited from RationalRingInterface.
+      ----------------------------------------------------------------------
+    -}
 
     refl₄ : (u : Rational4Vector) → u ≡ u
     refl₄ u = refl
@@ -465,13 +477,13 @@ module RSEDClosedExchange where
         (add₄-cong (refl₄ left)
           (add₄-with-sub-cancel transfer right))
 
-    ------------------------------------------------------------------------
     {-
+      ----------------------------------------------------------------------
       Closed particle / Maxwell-field / source momentum state.
       Every elementary update transfers one exact four-vector between two
       compartments. No free residual or caller-supplied conservation proof.
+      ----------------------------------------------------------------------
     -}
-    ------------------------------------------------------------------------
 
     record ClosedMomentumSnapshot : Set where
       constructor closedSnapshot
@@ -553,12 +565,12 @@ module RSEDClosedExchange where
         (runExchanges-conserves es (applyMomentumExchange e s))
         (exchange-conserves e s)
 
-------------------------------------------------------------------------
 {-
+  ----------------------------------------------------------------------
   MODULE 4: Q5-A DEPENDENT RSED MOTIVE
   Inlined from SovereignRSEDMotive.agda; no local module imports.
+  ----------------------------------------------------------------------
 -}
-------------------------------------------------------------------------
 module SovereignRSEDMotive where
 
 
@@ -588,9 +600,11 @@ module SovereignRSEDMotive where
           Nonnegative (a *ℚ b)
     open RationalPositiveCone public
 
-    ------------------------------------------------------------------------
-    -- Finite cell labels and list-valued cochains.
-    ------------------------------------------------------------------------
+    {-
+      ----------------------------------------------------------------------
+      Finite cell labels and list-valued cochains.
+      ----------------------------------------------------------------------
+    -}
 
 
     {-
@@ -603,12 +617,12 @@ module SovereignRSEDMotive where
     zeroCochain : {n : Nat} → Cochain n
     zeroCochain {n} = replicateVec n 0ℚ
 
-    ------------------------------------------------------------------------
     {-
+      ----------------------------------------------------------------------
       A finite oriented cochain complex C⁰ → C¹ → C² → C³.
       Incidence maps satisfy d² = 0 by intensional equality on list encodings.
+      ----------------------------------------------------------------------
     -}
-    ------------------------------------------------------------------------
 
     record FiniteOrientedCochainComplex : Set₁ where
       field
@@ -627,13 +641,13 @@ module SovereignRSEDMotive where
       _≡_ (d₂ K (d₁ K A)) zeroCochain
     faradayFromPotential K A = d₂d₁-zero K A
 
-    ------------------------------------------------------------------------
     {-
+      ----------------------------------------------------------------------
       Finite rational ensemble over complete time trajectories.
       A single sample index selects one value at every time/mode, so temporal
       correlations are retained rather than resampling independently per time.
+      ----------------------------------------------------------------------
     -}
-    ------------------------------------------------------------------------
 
     record FiniteRationalTemporalNoise
       (Nonnegative : Rational → Set)
@@ -690,9 +704,11 @@ module SovereignRSEDMotive where
               (sampleAmplitude N ω t m -ℚ noiseMean N t m)
               (sampleAmplitude N ω u n -ℚ noiseMean N u n)))
 
-    ------------------------------------------------------------------------
-    -- Context and world.  Q5-A: one dependent family over complete worlds.
-    ------------------------------------------------------------------------
+    {-
+      ----------------------------------------------------------------------
+      Context and world.  Q5-A: one dependent family over complete worlds.
+      ----------------------------------------------------------------------
+    -}
 
     record RSEDContext : Set₃ where
       field
@@ -720,14 +736,14 @@ module SovereignRSEDMotive where
       {V : RSEDContext} → RSEDWorld V → ClosedMomentumSnapshot
     worldMomentum W = runExchanges (momentumExchanges W) (initialMomentum W)
 
-    ------------------------------------------------------------------------
     {-
+      ----------------------------------------------------------------------
       Dependent motive. Q5-A indexes one invariant package over context and
       complete semantic world. Only the sourced Maxwell equation is a model
       obligation; Faraday, normalized noise, covariance symmetry, and total
       momentum conservation are derived from the world structure.
+      ----------------------------------------------------------------------
     -}
-    ------------------------------------------------------------------------
 
     motiveNoiseNormalization :
       (V : RSEDContext) (W : RSEDWorld V) →
@@ -802,8 +818,8 @@ module SovereignRSEDMotive where
           RSEDMotive V world → RSEDMotive W (mapWorld world)
     open RSEDWorldMap public
 
-------------------------------------------------------------------------
 {-
+  ----------------------------------------------------------------------
   PHYSICAL FOUNDATIONS: NJ WILDBERGER / FINITE HODGE-MAXWELL / SED
 
   This module is additive: the foundational packages and their single outer
@@ -811,8 +827,8 @@ module SovereignRSEDMotive where
   the physical layer actual types, equations, and proof
   obligations rather than treating an arbitrary star map or arbitrary
   exchange list as a physical realization.
+  ----------------------------------------------------------------------
 -}
-------------------------------------------------------------------------
 
 module RSEDPhysicalFoundations (Q : RationalRingInterface) where
 
@@ -822,16 +838,16 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
   module Relativity = RationalSED Q
   module Exchange = RSEDClosedExchange.WithRationalRing Q
 
-  ----------------------------------------------------------------------
   {-
+    --------------------------------------------------------------------
     1. NJ WILDBERGER RATIONAL EUCLIDEAN GEOMETRY
 
     Coordinates, quadrance, dot product, cross product, and spread are
     algebraic.  A quotient is represented by an exact numerator,
     denominator, and a proof that the denominator is nonzero; no square
     roots, angles, or floating-point operations occur.
+    --------------------------------------------------------------------
   -}
-  ----------------------------------------------------------------------
 
   record PlaneVector₂ : Set where
     constructor planeVector₂
@@ -898,13 +914,13 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
   pointQuadrance₃ : Point₃ → Point₃ → Rational
   pointQuadrance₃ p q = quadrance₃ (difference₃ p q)
 
-  ----------------------------------------------------------------------
   {-
+    --------------------------------------------------------------------
     Rational electromagnetic 3-fields and relativistic Lorentz force.
     Units use c = 1.  The state carries electric and magnetic vectors;
     every component is rational and every norm is a quadrance.
+    --------------------------------------------------------------------
   -}
-  ----------------------------------------------------------------------
 
   record RationalEMField : Set where
     no-eta-equality; pattern
@@ -968,14 +984,14 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
          (charge *ℚ
            ((Relativity.ct u *ℚ vz₃ E) +ℚ vz₃ vCrossB))
 
-  ----------------------------------------------------------------------
   {-
+    --------------------------------------------------------------------
     Lorentz frame data for the electromagnetic two-point law.
     The event action is the already-certified rational Cayley boost.
     The field action is explicit semantic data with its two quadratic
     Maxwell invariants certified.  This isolates tensor-convention choices.
+    --------------------------------------------------------------------
   -}
-  ----------------------------------------------------------------------
 
   record CertifiedRationalSEDFrame : Set₁ where
     field
@@ -1029,16 +1045,16 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
       (quadrance₃ u *ℚ quadrance₃ v)
       denominator-proof
 
-  ----------------------------------------------------------------------
   {-
+    --------------------------------------------------------------------
     Spacetime quadrance and spread.
 
     The Minkowski Gram determinant is the signed analogue of the
     Euclidean cross-product quadrance.  Its quotient by Q(u)Q(v) is
     defined only for non-null directions.  In Lorentzian signature this
     spread is signed; it is not assumed to lie in [0,1].
+    --------------------------------------------------------------------
   -}
-  ----------------------------------------------------------------------
 
   minkowskiQuadrance₄ : Relativity.Rational4Vector → Rational
   minkowskiQuadrance₄ = Relativity.minkowskiQuadrance
@@ -1063,13 +1079,13 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
       (minkowskiQuadrance₄ u *ℚ minkowskiQuadrance₄ v)
       denominator-proof
 
-  ----------------------------------------------------------------------
   {-
+    --------------------------------------------------------------------
     Spread polynomials.  These are polynomial recurrences over the
     rational ring, not calls to sine, cosine, inverse functions, or roots.
     Under the usual real interpretation, S_n(sin² θ)=sin²(nθ).
+    --------------------------------------------------------------------
   -}
-  ----------------------------------------------------------------------
 
   twoRational : Rational
   twoRational = 1ℚ +ℚ 1ℚ
@@ -1178,8 +1194,8 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
         lineMeetResidual₂ m (intersectionFormula₂ l m det-nonzero) ≡ 0ℚ
   open RationalTrigonometryLawWitness public
 
-  ----------------------------------------------------------------------
   {-
+    --------------------------------------------------------------------
     2. FINITE SPATIAL COCHAIN COMPLEX AND METRIC HODGE STRUCTURE
 
     Spatial primal cochains have degrees 0,1,2,3.  Incidence maps are
@@ -1187,8 +1203,8 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
     adjoints are separate metric data.  This distinction is essential:
     the spatial Hodge metric is positive definite, while the spacetime
     Minkowski metric is Lorentzian.
+    --------------------------------------------------------------------
   -}
-  ----------------------------------------------------------------------
 
 
   {-
@@ -1217,13 +1233,13 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
   scaleCochain {n} r xs =
     tabulateVec n (λ i → r *ℚ lookupVecOr 0ℚ i xs)
 
-  ----------------------------------------------------------------------
   {-
+    --------------------------------------------------------------------
     A finite embedded rational 3D cell complex.  Incidence coefficients
     are typed signs (−1,0,+1), not arbitrary floating weights.  Edge
     lengths/quadrances come from the embedded rational vertex positions.
+    --------------------------------------------------------------------
   -}
-  ----------------------------------------------------------------------
 
   record OrientedEdge (vertices : Nat) : Set where
     constructor orientedEdge
@@ -1652,16 +1668,16 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
           (δ₃ H coexactPotential) harmonicPart ≡ 0ℚ
   open HodgeDecomposition₂ public
 
-  ----------------------------------------------------------------------
   {-
+    --------------------------------------------------------------------
     3. HODGE-MAXWELL: SPATIAL FINITE-DIMENSIONAL EQUATIONS
 
     E is a primal 1-cochain and B is a primal 2-cochain.  The equations
     use the metric adjoints δ, not an arbitrary untyped star₂.  A midpoint
     step is a proof-carrying exact rational update.  Its work identity is
     part of the step contract and can be checked from a concrete solver.
+    --------------------------------------------------------------------
   -}
-  ----------------------------------------------------------------------
 
   record MaxwellState {P : RationalPositivity} (H : MetricHodgeComplex P) : Set₁ where
     field
@@ -1717,8 +1733,8 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
             current)
   open MaxwellMidpointStep public
 
-  ----------------------------------------------------------------------
   {-
+    --------------------------------------------------------------------
     Relativistic point charges.
 
     The proper-time update is the discrete Lorentz equation in c = 1
@@ -1726,8 +1742,8 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
     sourced by the other charges, any applied field, and the regularized
     self-field.  A self-field prescription is explicit input: a point
     charge's unregularized field is singular on its own worldline.
+    --------------------------------------------------------------------
   -}
-  ----------------------------------------------------------------------
 
   record RelativisticPointCharge
     (P : RationalPositivity) : Set₁ where
@@ -1770,15 +1786,15 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
               (fourVelocity sample time))
   open RelativisticPointCharge public
 
-  ----------------------------------------------------------------------
   {-
+    --------------------------------------------------------------------
     Finite charged-matter / Maxwell coupling.
 
     Charge and current cochains are finite depositions of the point
     charges for each sample and time. The Maxwell update, sampled field,
     and particle Lorentz equation all share that same realization.
+    --------------------------------------------------------------------
   -}
-  ----------------------------------------------------------------------
 
   record FiniteChargedMatterMaxwellWorld
     (P : RationalPositivity)
@@ -1831,8 +1847,8 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
           (maxwellState sample time) (maxwellState sample (suc time))
   open FiniteChargedMatterMaxwellWorld public
 
-  ----------------------------------------------------------------------
   {-
+    --------------------------------------------------------------------
     4. FINITE RATIONAL STOCHASTIC ELECTRODYNAMICS: AXIOM INPUT
 
     Standard SED core assumptions (Boyer):
@@ -1863,8 +1879,8 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
 
     Keep assumptions in FiniteSEDVacuumAxioms. Derived finite identities
     and theorems belong in the later sections, outside this record.
+    --------------------------------------------------------------------
   -}
-  ----------------------------------------------------------------------
 
   record FiniteTimeAction (times : Nat) : Set₁ where
     field
@@ -2034,16 +2050,16 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
            (modeFrequency m *ℚ modeFrequency m)))
   open FiniteSEDVacuumAxioms public
 
-  ----------------------------------------------------------------------
   {-
+    --------------------------------------------------------------------
     CONATURAL INFINITE-HORIZON STATIONARY COVARIANCE ORBIT
 
     The finite solver remains indexed by finite time labels.  The finite
     time-translation action induces a productive, potentially infinite
     orbit of covariance observations.  This is an infinite translation
     history over the finite model, not a claim of a continuum-time limit.
+    --------------------------------------------------------------------
   -}
-  ----------------------------------------------------------------------
 
   advanceCovarianceShift : {times : Nat} →
     (A : FiniteTimeAction times) → Nat → Nat
@@ -2145,16 +2161,16 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
     covarianceOrbitPrefix V depth t u m n e b
       (timeOrigin (timeAction V))
 
-  ----------------------------------------------------------------------
   {-
+    --------------------------------------------------------------------
     Exact rational Cayley evolution of each stochastic normal mode.
     For h = omega*dt, the oscillator rotation has
     c=(4-h²)/(4+h²), s=4h/(4+h²).  Cross multiplication keeps all
     equations inside the rational ring and the positive denominator proof
     makes the update domain explicit.  The energy law is part of the
     certificate and can be checked against any concrete finite trajectory.
+    --------------------------------------------------------------------
   -}
-  ----------------------------------------------------------------------
 
   fourRational : Rational
   fourRational = twice +ℚ twice
@@ -2188,16 +2204,16 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
          (magneticBefore *ℚ magneticBefore))
   open RationalCayleyModeStep public
 
-  ----------------------------------------------------------------------
   {-
+    --------------------------------------------------------------------
     CONSTRUCTIVE FINITE MODE EVALUATOR
 
     Exact Cayley update as numerator/denominator pairs.  This evaluator
     computes the finite rational step without floating-point trigonometry
     or a partial division operation.  The caller supplies the proof that
     the common denominator is nonzero.
+    --------------------------------------------------------------------
   -}
-  ----------------------------------------------------------------------
 
   cayleyModeDenominator : Rational → Rational
   cayleyModeDenominator h =
@@ -2275,16 +2291,16 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
         cayleyModeEnergyResidual (omega *ℚ dt) electric magnetic ≡ 0ℚ
   open VerifiedRationalCayleyModeFractions public
 
-  ----------------------------------------------------------------------
   {-
+    --------------------------------------------------------------------
     5. RECONSTRUCTION OF STOCHASTIC ELECTROMAGNETIC FIELDS
 
     A finite mode basis maps stochastic mode amplitudes into actual spatial
     electric 1-cochains and magnetic 2-cochains.  The basis obeys Maxwell's
     discrete curl eigen-relations.  No continuum Lorentz-invariance claim
     is made by this finite-band representation.
+    --------------------------------------------------------------------
   -}
-  ----------------------------------------------------------------------
 
   record MaxwellModeBasis
     {P : RationalPositivity}
@@ -2331,15 +2347,15 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
     sumCochain modes (λ m →
       scaleCochain (magneticAmplitude N w t m) (magneticMode B m))
 
-  ----------------------------------------------------------------------
   {-
+    --------------------------------------------------------------------
     6. FINITE SED VACUUM-MAXWELL WORLD
 
     This is the source-free zero-point background sector. Charged particle
     deposition, self-consistent source current, and recoil are a separate
     coupled-matter layer and are not claimed by this record.
+    --------------------------------------------------------------------
   -}
-  ----------------------------------------------------------------------
 
   record FiniteSEDVacuumMaxwellWorld
     (P : RationalPositivity)
@@ -2394,8 +2410,8 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
       euclideanLaws : RationalTrigonometryLawWitness
   open FiniteSEDVacuumMaxwellWorld public
 
-  ----------------------------------------------------------------------
   {-
+    --------------------------------------------------------------------
     Rational SED core axiom bundle.
 
     SED-1: the charged matter world is coupled to Maxwell evolution with
@@ -2408,8 +2424,8 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
     These are the physical inputs of the finite rational model.  The
     algebraic trigonometry and conservation theorems do not derive the
     random vacuum or the Lorentz-force law from ring theory.
+    --------------------------------------------------------------------
   -}
-  ----------------------------------------------------------------------
 
   record FiniteRationalSEDCoreAxioms
     (P : RationalPositivity)
@@ -2444,26 +2460,26 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
         spectralDensity (zpfVacuum vacuumWorld) m
   open FiniteRationalSEDCoreAxioms public
 
-  ----------------------------------------------------------------------
   {-
+    --------------------------------------------------------------------
     Rational tail-stability theorem for recurrent state dynamics.
 
     A shared input stream is represented by a time-indexed transition.
     A uniform contraction factor rho < 1 makes two trajectories driven by
     that same stream forget their initial-state discrepancy geometrically.
     This is incremental/tail stability, not boundedness of one trajectory.
+    --------------------------------------------------------------------
   -}
-  ----------------------------------------------------------------------
 
-  ----------------------------------------------------------------------
   {-
+    --------------------------------------------------------------------
     7. DERIVED CERTIFICATE BUNDLE OVER THE COMPLETE FINITE WORLD
 
     This is deliberately downstream of the axiom input. It packages
     finite consequences and world-specific certificates; it is not part
     of the SED axiom list. It is indexed by the complete world value.
+    --------------------------------------------------------------------
   -}
-  ----------------------------------------------------------------------
 
   record FiniteSEDVacuumMotive
     (P : RationalPositivity)
@@ -2571,6 +2587,8 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
     }
 
 
-------------------------------------------------------------------------
--- End RSEDPhysicalFoundations
-------------------------------------------------------------------------
+{-
+  ----------------------------------------------------------------------
+  End RSEDPhysicalFoundations
+  ----------------------------------------------------------------------
+-}
