@@ -1274,8 +1274,8 @@ open NetworkShape public
 withNetworkShape :
   ∀ {a : Set} -> NetworkShape ->
   (Nat -> Nat -> Nat -> Nat -> a) -> a
-withNetworkShape (MkNetworkShape observation hidden layers actions) k =
-  k observation hidden layers actions
+withNetworkShape (MkNetworkShape observation hiddenWidth layers actions) k =
+  k observation hiddenWidth layers actions
 
 {-# COMPILE AGDA2HS NetworkShape #-}
 {-# COMPILE AGDA2HS withNetworkShape #-}
@@ -1286,7 +1286,7 @@ networkObservationDim shape =
 
 networkHiddenDim : NetworkShape -> Nat
 networkHiddenDim shape =
-  withNetworkShape shape (λ _ hidden _ _ -> hidden)
+  withNetworkShape shape (λ _ hiddenWidth _ _ -> hiddenWidth)
 
 networkRecurrentLayers : NetworkShape -> Nat
 networkRecurrentLayers shape =
@@ -1298,8 +1298,8 @@ networkActionCount shape =
 
 networkShapeValid : NetworkShape -> Bool
 networkShapeValid shape =
-  withNetworkShape shape (λ observation hidden layers actions ->
-    natLeBool 1 observation && natLeBool 1 hidden &&
+  withNetworkShape shape (λ observation hiddenWidth layers actions ->
+    natLeBool 1 observation && natLeBool 1 hiddenWidth &&
     natLeBool 1 layers && natLeBool 1 actions)
 
 networkRangeFrom : Nat -> Nat -> List Nat
@@ -1869,20 +1869,20 @@ cotMinGruLayerUnits :
   List CotExpr × List CotExpr
 cotMinGruLayerUnits _ _ _ _ [] _ _ _ = ([] , [])
 cotMinGruLayerUnits _ _ _ _ (_ ∷ _) [] _ _ = ([] , [])
-cotMinGruLayerUnits params noise offset hidden
+cotMinGruLayerUnits params noise offset hiddenWidth
   (unit ∷ units) (previous ∷ previousStates)
   (inputUnit ∷ inputUnits) inputVector =
   let candidate =
         CotPufferCandidate
-          (cotLinearRow params noise offset hidden unit inputVector)
+          (cotLinearRow params noise offset hiddenWidth unit inputVector)
       gate =
         CotSigmoid
-          (cotLinearRow params noise offset hidden
-            (hidden + unit) inputVector)
+          (cotLinearRow params noise offset hiddenWidth
+            (hiddenWidth + unit) inputVector)
       highway =
         CotSigmoid
-          (cotLinearRow params noise offset hidden
-            (2 * hidden + unit) inputVector)
+          (cotLinearRow params noise offset hiddenWidth
+            (2 * hiddenWidth + unit) inputVector)
       nextState =
         CotAdd previous
           (CotMul gate (CotAdd candidate (CotNeg previous)))
@@ -1893,7 +1893,7 @@ cotMinGruLayerUnits params noise offset hidden
             (CotAdd (CotConst 1.0) (CotNeg highway))
             inputUnit)
   in withPair
-       (cotMinGruLayerUnits params noise offset hidden units
+       (cotMinGruLayerUnits params noise offset hiddenWidth units
          previousStates inputUnits inputVector)
        (λ nextStates outputs ->
          (nextState ∷ nextStates , output ∷ outputs))
@@ -3424,7 +3424,7 @@ module ReflectionAudit where
 
   isVisibleArg : ArgInfo -> Bool
   isVisibleArg (arg-info visible _)   = True
-  isVisibleArg (arg-info hidden _)    = False
+  isVisibleArg (arg-info hiddenWidth _)    = False
   isVisibleArg (arg-info instance′ _) = False
 
   auditNatEq : Nat -> Nat -> Bool
