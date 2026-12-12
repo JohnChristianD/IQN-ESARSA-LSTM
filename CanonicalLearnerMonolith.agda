@@ -4720,17 +4720,17 @@ module ReflectionAudit where
   unitCopyAdapterAccepted = refl
 
   @0 approvedPrimitiveCopiesRemainClosed :
-    isContractionType (quote Double) ≡ True ×
-    isContractionType (quote Word) ≡ True ×
-    isContractionType (quote ⊤) ≡ True ×
-    isContractionType (quote AffPair) ≡ False
+    (isContractionType (quote Double) ≡ True) ×
+    ((isContractionType (quote Word) ≡ True) ×
+      ((isContractionType (quote ⊤) ≡ True) ×
+       (isContractionType (quote AffPair) ≡ False)))
   approvedPrimitiveCopiesRemainClosed = refl , (refl , (refl , refl))
 
   @0 structuredRuntimeDataRemainAffine :
-    isContractionType (quote List) ≡ False ×
-    isContractionType (quote AffPair) ≡ False ×
-    isContractionType (quote ParamState) ≡ False ×
-    isContractionType (quote CotExpr) ≡ False
+    (isContractionType (quote List) ≡ False) ×
+    ((isContractionType (quote AffPair) ≡ False) ×
+      ((isContractionType (quote ParamState) ≡ False) ×
+       (isContractionType (quote CotExpr) ≡ False)))
   structuredRuntimeDataRemainAffine =
     refl , (refl , (refl , refl))
 
