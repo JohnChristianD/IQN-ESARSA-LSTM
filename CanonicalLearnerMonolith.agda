@@ -956,6 +956,9 @@ split2 :
   (a -> a × a) -> a -> (a -> a -> b) -> b
 split2 duplicate x k = withPair (duplicate x) k
 
+falseEvidence : ∀ {b : Bool} → (@0 proof : b ≡ False) → @0 IsFalse b
+falseEvidence refl = Haskell.Prelude.IsFalse.itsFalse
+
 @0 split2Spec :
   ∀ {@0 a b : Set}
     (duplicate : a -> a × a) ->
@@ -1594,7 +1597,7 @@ optimizerNoiseStreamFrom :
   Int -> Int -> Nat -> Nat -> Nat -> Bool -> Nat -> Nat -> NoiseStream i
 optimizerNoiseStreamFrom key0 key1 episode stepIndex site anti index count =
   split2 dupNat count (λ countHead countTail →
-    if countHead < 1 then NoiseNil else λ {{_}} →
+    if countHead < 1 then NoiseNil else λ {{countPositive}} →
       split2 dupInt key0 (λ key0Head key0Tail →
       split2 dupInt key1 (λ key1Head key1Tail →
       split2 dupNat episode (λ episodeHead episodeTail →
@@ -1611,7 +1614,7 @@ optimizerNoiseStreamFrom key0 key1 episode stepIndex site anti index count =
                  optimizerNoiseStreamFrom
                    key0Tail key1Tail episodeTail stepTail siteTail antiTail
                    (suc indexTail)
-                   Haskell.Prim.monusNat countTail 1
+                   (countTail - 1 {{falseEvidence countPositive}})
       )))))))))
 {-# COMPILE AGDA2HS optimizerNoiseStreamFrom #-}
 
